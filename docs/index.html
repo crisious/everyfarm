@@ -184,11 +184,15 @@
         <div class="stress-wrap" id="growthStressBox"></div>
         <h3>3교시 육성 스케줄 짜기 (수업 · 아르바이트 · 휴식)</h3>
         <div class="sched-slots" id="schedSlots"></div>
+        <div id="schedProgressWrap" class="stress-wrap hidden" style="margin-top:8px;">
+          <div id="schedProgressLabel" style="font-size:12px;font-weight:700;color:#2e8658;margin-bottom:3px;"></div>
+          <div class="bar-track"><div id="schedProgressFill" class="bar-fill" style="width:0%;background:#54b27a;"></div></div>
+        </div>
         <div class="mp-row" style="margin-top:8px;">
           <button class="pill-btn accent" id="btnRunSchedule">3일 스케줄 실행!</button>
-          <span class="hint-text">능력치·벨 변화와 돌발 이벤트 발생!</span>
+          <span class="hint-text" id="schedHint">1~3교시가 차례로 진행되며 돌발 주민 이벤트가 발생해요!</span>
         </div>
-        <h3>수확제 콘테스트 도전 (우승 시 +600벨 &amp; 트로피)</h3>
+        <h3 id="contestTitle">수확제 콘테스트 도전 (우승 시 +600벨 &amp; 트로피)</h3>
         <div class="picker-row" id="contestButtons"></div>
         <h3>최근 육성 일기</h3>
         <div id="growthDiary" class="diary-box"></div>

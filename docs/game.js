@@ -1115,6 +1115,66 @@
     saveProgress(); mp.broadcast(myAppearanceMsg('move')); renderProfileModal();
   });
 
+  const SCHED_SLOT_SECS = 1.8;
+  const SCHED_COOLDOWN_MS = 20000;
+  const CONTEST_COOLDOWN_MS = 12000;
+  let schedActiveSlot = -1; // -1 = idle, 0..2 = running period
+  let schedSlotTimer = 0;
+  let schedActivePlan = ['art', 'cafe', 'picnic'];
+
+  function schedCooldownLeftSec() {
+    return Math.max(0, Math.ceil(((growth.nextScheduleAt || 0) - Date.now()) / 1000));
+  }
+  function contestCooldownLeftSec() {
+    return Math.max(0, Math.ceil(((growth.nextContestAt || 0) - Date.now()) / 1000));
+  }
+  function canStartSchedule() {
+    return schedActiveSlot < 0 && Date.now() >= (growth.nextScheduleAt || 0);
+  }
+  function canEnterContest() {
+    return schedActiveSlot < 0 && Date.now() >= (growth.nextContestAt || 0);
+  }
+
+  function updateScheduleControls() {
+    const btn = document.getElementById('btnRunSchedule');
+    const hint = document.getElementById('schedHint');
+    const progWrap = document.getElementById('schedProgressWrap');
+    const progLbl = document.getElementById('schedProgressLabel');
+    const progFill = document.getElementById('schedProgressFill');
+    if (!btn) return;
+    const isRunning = schedActiveSlot >= 0;
+    const cd = schedCooldownLeftSec();
+    btn.disabled = !canStartSchedule();
+    if (isRunning) {
+      const act = ACTIVITIES.find(a => a.id === schedActivePlan[schedActiveSlot]) || ACTIVITIES[0];
+      const pct = Math.min(100, ((schedActiveSlot * SCHED_SLOT_SECS + schedSlotTimer) / (3 * SCHED_SLOT_SECS)) * 100);
+      btn.textContent = `스케줄 진행 중 (${schedActiveSlot + 1}/3교시)`;
+      hint.textContent = '하루씩 차례대로 일정을 진행하고 있어요!';
+      progWrap.classList.remove('hidden');
+      progLbl.textContent = `진행 중: ${schedActiveSlot + 1}교시 · ${act.name} 수행 중... (${schedActiveSlot + 1}/3)`;
+      progFill.style.width = `${pct.toFixed(1)}%`;
+    } else if (cd > 0) {
+      btn.textContent = `다음 일정 대기 (${cd}초)`;
+      hint.textContent = '3일 일정 후 휴식 대기 시간이에요. 섬을 탐험하며 기다려 보세요!';
+      progWrap.classList.add('hidden');
+    } else {
+      btn.textContent = '3일 스케줄 실행!';
+      hint.textContent = '실행 시 1~3교시가 차례로 진행되며 돌발 주민 이벤트가 발생해요!';
+      progWrap.classList.add('hidden');
+    }
+
+    const cTitle = document.getElementById('contestTitle');
+    const cCd = contestCooldownLeftSec();
+    if (cTitle) {
+      cTitle.textContent = cCd > 0
+        ? `수확제 콘테스트 도전 (다음 참가까지 ${cCd}초 대기)`
+        : '수확제 콘테스트 도전 (우승 시 +600벨 & 트로피)';
+    }
+    const cAllowed = canEnterContest();
+    document.querySelectorAll('#contestButtons button').forEach(b => { b.disabled = !cAllowed; });
+    document.querySelectorAll('#schedSlots select').forEach(s => { s.disabled = isRunning; });
+  }
+
   function renderGrowthModal() {
     const [rankName, rankDesc] = growthRank();
     const trophyTxt = growth.trophies.length ? `<div style="margin-top:4px;color:#b87818;font-weight:700;">획득 트로피: ${growth.trophies.join(' · ')}</div>` : '';
@@ -1138,6 +1198,7 @@
       row.className = 'sched-row';
       row.innerHTML = `<span>${i + 1}교시</span>`;
       const sel = document.createElement('select');
+      sel.disabled = schedActiveSlot >= 0;
       ACTIVITIES.forEach(a => {
         const opt = document.createElement('option');
         opt.value = a.id;
@@ -1156,7 +1217,10 @@
       const b = document.createElement('button');
       b.className = 'pill-btn small';
       b.textContent = c.name;
+      b.disabled = !canEnterContest();
       b.onclick = () => {
+        if (!canEnterContest()) return showToast('스케줄 진행 중이거나 콘테스트 대기 시간이에요!');
+        growth.nextContestAt = Date.now() + CONTEST_COOLDOWN_MS;
         const score = c.score(growth) + Math.floor(Math.random() * 18);
         const rival = 135 + Math.floor(Math.random() * 35);
         growth.day++;
@@ -1180,45 +1244,77 @@
     });
 
     document.getElementById('growthDiary').innerHTML = growth.diary.slice(-6).map(l => `<div>• ${l}</div>`).join('');
+    updateScheduleControls();
   }
 
   document.getElementById('btnRunSchedule').addEventListener('click', () => {
-    let lastLog = '';
-    for (let i = 0; i < 3; i++) {
-      const act = ACTIVITIES.find(a => a.id === growth.plan[i]) || ACTIVITIES[0];
-      growth.day++;
-      if (act.bell < 0 && bells < -act.bell) {
-        lastLog = `${growth.day}일차 [${i + 1}교시] 벨 부족으로 광장에서 휴식 (스트레스-10)`;
-        addGrowth(1, 0, 0, 0, 1, 0, -10);
-      } else if (growth.stress >= 85 && act.cat !== '휴식') {
-        lastLog = `${growth.day}일차 [${i + 1}교시] 피로가 쌓여 ${act.name} 실패! 휴식이 필요해요!`;
-        addGrowth(0, 0, 0, 0, 0, 0, 4);
-      } else {
-        bells = Math.max(0, bells + act.bell);
-        addGrowth(...act.d);
-        lastLog = `${growth.day}일차 [${i + 1}교시] ${act.name} 완료! (${act.desc})`;
-      }
-      growth.diary.push(lastLog);
+    if (!canStartSchedule()) {
+      const cd = schedCooldownLeftSec();
+      return showToast(schedActiveSlot >= 0 ? '이미 3일 스케줄이 진행 중이에요!' : `잠시 휴식 중이에요! ${cd}초 뒤에 실행할 수 있어요.`);
     }
-    let hadEvent = false;
-    if (Math.random() < 0.72) {
-      hadEvent = true;
-      const evs = [
-        () => { addGrowth(0, 5, 0, 0, 2, 3, -4); return '돌발 이벤트! 밤토리가 별자리 책을 선물해 주었어요! (지성+5, 기품+3)'; },
-        () => { addGrowth(2, 0, 0, 3, 4, 0, -10); return '돌발 이벤트! 복실이가 도토리 쿠키를 나눠 주었어요! (사교+4, 스트레스-10)'; },
-        () => { bells += 180; addGrowth(0, 0, 4, 3, 0, 0, -5); return '돌발 이벤트! 모찌와 강가에서 황금 조개를 발견했어요! (+180벨, 감성+4)'; },
-        () => { addGrowth(0, 0, 5, 5, 2, 2, -8); return '돌발 이벤트! 두부와 꽃밭에서 미니 연주회를 열었어요! (감성+5, 매력+5)'; },
-      ];
-      lastLog = evs[Math.floor(Math.random() * evs.length)]();
-      growth.diary.push(lastLog);
-    }
-    if (growth.diary.length > 24) growth.diary = growth.diary.slice(-24);
-    audio.playSfx(hadEvent ? 'fanfare' : 'coin');
-    player.emote = { kind: hadEvent ? 'sparkle' : 'joy', t: 4 };
-    addChat('육성', lastLog, true);
-    showToast(lastLog);
-    saveProgress(); updateStatusHud(); renderGrowthModal();
+    schedActivePlan = [...growth.plan];
+    schedActiveSlot = 0;
+    schedSlotTimer = 0;
+    audio.playSfx('pop');
+    showToast('3일 육성 스케줄을 시작했어요! 1교시부터 차례로 진행됩니다!');
+    updateScheduleControls();
   });
+
+  function tickGrowthSchedule(dt) {
+    if (schedActiveSlot >= 0) {
+      schedSlotTimer += dt;
+      if (schedSlotTimer >= SCHED_SLOT_SECS) {
+        schedSlotTimer = 0;
+        const i = schedActiveSlot;
+        const act = ACTIVITIES.find(a => a.id === schedActivePlan[i]) || ACTIVITIES[0];
+        growth.day++;
+        let log = '';
+        if (act.bell < 0 && bells < -act.bell) {
+          log = `${growth.day}일차 [${i + 1}교시] 벨 부족으로 광장에서 휴식 (스트레스-10)`;
+          addGrowth(1, 0, 0, 0, 1, 0, -10);
+        } else if (growth.stress >= 85 && act.cat !== '휴식') {
+          log = `${growth.day}일차 [${i + 1}교시] 피로가 쌓여 ${act.name} 실패! 휴식이 필요해요!`;
+          addGrowth(0, 0, 0, 0, 0, 0, 4);
+        } else {
+          bells = Math.max(0, bells + act.bell);
+          addGrowth(...act.d);
+          log = `${growth.day}일차 [${i + 1}교시] ${act.name} 완료! (${act.desc})`;
+        }
+        growth.diary.push(log);
+
+        if (i < 2) {
+          schedActiveSlot = i + 1;
+          audio.playSfx('pop');
+          showToast(log);
+        } else {
+          schedActiveSlot = -1;
+          growth.nextScheduleAt = Date.now() + SCHED_COOLDOWN_MS;
+          let hadEvent = false;
+          if (Math.random() < 0.72) {
+            hadEvent = true;
+            const evs = [
+              () => { addGrowth(0, 5, 0, 0, 2, 3, -4); return '돌발 이벤트! 밤토리가 별자리 책을 선물해 주었어요! (지성+5, 기품+3)'; },
+              () => { addGrowth(2, 0, 0, 3, 4, 0, -10); return '돌발 이벤트! 복실이가 도토리 쿠키를 나눠 주었어요! (사교+4, 스트레스-10)'; },
+              () => { bells += 180; addGrowth(0, 0, 4, 3, 0, 0, -5); return '돌발 이벤트! 모찌와 강가에서 황금 조개를 발견했어요! (+180벨, 감성+4)'; },
+              () => { addGrowth(0, 0, 5, 5, 2, 2, -8); return '돌발 이벤트! 두부와 꽃밭에서 미니 연주회를 열었어요! (감성+5, 매력+5)'; },
+            ];
+            log = evs[Math.floor(Math.random() * evs.length)]();
+            growth.diary.push(log);
+          }
+          audio.playSfx(hadEvent ? 'fanfare' : 'coin');
+          player.emote = { kind: hadEvent ? 'sparkle' : 'joy', t: 4 };
+          addChat('육성', log, true);
+          showToast(log);
+        }
+        if (growth.diary.length > 24) growth.diary = growth.diary.slice(-24);
+        saveProgress(); updateStatusHud();
+        if (!document.getElementById('modalGrowth').classList.contains('hidden')) renderGrowthModal();
+      }
+    }
+    if (!document.getElementById('modalGrowth').classList.contains('hidden')) {
+      updateScheduleControls();
+    }
+  }
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeModals));
   backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModals(); });
 
@@ -1346,6 +1442,7 @@
 
   function update(dt) {
     elapsed += dt;
+    tickGrowthSchedule(dt);
     if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
     if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
