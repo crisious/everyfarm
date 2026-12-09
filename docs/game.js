@@ -1,6 +1,8 @@
-// 나뭇잎 섬 이야기 - GitHub Pages 멀티플레이어 동물의 숲 스타일 게임
+// 나뭇잎 섬 이야기 - GitHub Pages 멀티플레이어 힐링 섬 생활 게임
 // 집 내부 인테리어 꾸미기 + 계절별 축제 이벤트 + Web Audio 배경음악 & 효과음 포함
+// 육성으로 올린 능력치가 섬 콘텐츠에 주는 효과(밸런스)의 공식과 표는 balance.js(LeafBalance)에 있다.
 (() => {
+  const B = window.LeafBalance;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -270,7 +272,8 @@
     [21, 43, 'orange'], [23, 45, 'peach'], [41, 43, 'orange'], [43, 45, 'apple'], [14, 48, 'peach'], [49, 48, 'orange'],
     [21, 11, 'pine'], [24, 6, 'pine'], [28, 7, 'pine'], [29, 12, 'pine'], [33, 7, 'pine'], [40, 7, 'pine'], [42, 11, 'pine'], [45, 11, 'pine'], [38, 12, 'pine'],
   ].filter(([x, y]) => map[y][x] === TILES.GRASS || map[y][x] === TILES.FOREST || map[y][x] === TILES.SNOW).map(([tx, ty, kind], i) => ({
-    id: i + 1, tx, ty, kind, fruits: kind === 'pine' ? 0 : 3, shake: 0, regrow: 0,
+    // readyAt = 흔든 뒤 열매가 다시 열리는 시각(ms)
+    id: i + 1, tx, ty, kind, fruits: kind === 'pine' ? 0 : 3, shake: 0, readyAt: 0,
   }));
 
   const flowers = [
@@ -281,7 +284,8 @@
     [VOX + 22, VOY + 14, 'hyacinth_blue'], [VOX + 11, VOY + 8, 'tulip_red'], [VOX + 14, VOY + 8, 'tulip_yellow'],
     [51, 26, 'tulip_yellow'], [51, 28, 'tulip_red'], [57, 22, 'cosmos_pink'], [57, 32, 'hyacinth_blue'],
     [30, 42, 'cosmos_pink'], [33, 42, 'tulip_yellow'], [22, 44, 'hyacinth_blue'], [42, 44, 'rose_white'],
-  ].filter(([x, y]) => map[y][x] === TILES.GRASS || map[y][x] === TILES.FOREST).map(([tx, ty, kind]) => ({ tx, ty, kind, watered: (tx + ty) % 3 === 0 }));
+  // 물을 준 꽃은 dry 초가 지나면 다시 마른다 (마른 꽃에 물을 줘야 보람이 있다).
+  ].filter(([x, y]) => map[y][x] === TILES.GRASS || map[y][x] === TILES.FOREST).map(([tx, ty, kind]) => ({ tx, ty, kind, watered: (tx + ty) % 3 === 0, dry: B.FLOWER_DRY_SECS }));
 
   const furniture = [
     { tx: VOX + 11, ty: VOY + 10, kind: 'lamp' }, { tx: VOX + 15, ty: VOY + 10, kind: 'lamp' },
@@ -301,16 +305,18 @@
     fishList.push({ x: fx * TILE, y: fy * TILE, angle: Math.random() * 6.28, size: 1.25, speed: 22, phase: i + 5, ocean: true });
   });
 
-  const butterflies = [
-    { x: (VOX + 10.5) * TILE, y: (VOY + 11.5) * TILE, hx: (VOX + 10.5) * TILE, hy: (VOY + 11.5) * TILE, phase: 0.5, color: '#ffe05c', name: '노랑나비', price: 160 },
-    { x: (VOX + 16.5) * TILE, y: (VOY + 11.0) * TILE, hx: (VOX + 16.5) * TILE, hy: (VOY + 11.0) * TILE, phase: 2.0, color: '#6ec8ff', name: '모르포나비', price: 420 },
-    { x: (VOX + 15.0) * TILE, y: (VOY + 15.0) * TILE, hx: (VOX + 15.0) * TILE, hy: (VOY + 15.0) * TILE, phase: 3.7, color: '#ff96be', name: '분홍호랑나비', price: 260 },
-    { x: (VOX + 22.5) * TILE, y: (VOY + 13.5) * TILE, hx: (VOX + 22.5) * TILE, hy: (VOY + 13.5) * TILE, phase: 5.1, color: '#fffaf0', name: '배추흰나비', price: 140 },
-    { x: 54.5 * TILE, y: 24.5 * TILE, hx: 54.5 * TILE, hy: 24.5 * TILE, phase: 1.2, color: '#ffd648', name: '황금농장나비', price: 320 },
-    { x: 60.5 * TILE, y: 30.5 * TILE, hx: 60.5 * TILE, hy: 30.5 * TILE, phase: 4.1, color: '#88e892', name: '숲속청나비', price: 350 },
-    { x: 22.5 * TILE, y: 43.5 * TILE, hx: 22.5 * TILE, hy: 43.5 * TILE, phase: 2.8, color: '#60e2f6', name: '남국산호나비', price: 460 },
-    { x: 41.5 * TILE, y: 43.5 * TILE, hx: 41.5 * TILE, hy: 43.5 * TILE, phase: 5.5, color: '#ffa87a', name: '바다노을나비', price: 440 },
+  // 나비: 자리·색은 여기서, 이름·판매가·희귀도는 밸런스 표(LeafBalance.BUGS)에서 같은 순서로 가져온다.
+  const BUG_SPOTS = [
+    [VOX + 10.5, VOY + 11.5, 0.5, '#ffe05c'], [VOX + 16.5, VOY + 11.0, 2.0, '#6ec8ff'],
+    [VOX + 15.0, VOY + 15.0, 3.7, '#ff96be'], [VOX + 22.5, VOY + 13.5, 5.1, '#fffaf0'],
+    [54.5, 24.5, 1.2, '#ffd648'], [60.5, 30.5, 4.1, '#88e892'],
+    [22.5, 43.5, 2.8, '#60e2f6'], [41.5, 43.5, 5.5, '#ffa87a'],
   ];
+  // hidden = 잡혔거나 놀라 달아나서 보이지 않는 남은 시간(초)
+  const butterflies = BUG_SPOTS.map(([bx, by, phase, color], i) => ({
+    x: bx * TILE, y: by * TILE, hx: bx * TILE, hy: by * TILE, phase, color,
+    name: B.BUGS[i].name, price: B.BUGS[i].price, rarity: B.BUGS[i].rarity, hidden: 0,
+  }));
 
   const villagers = [
     {
@@ -373,8 +379,21 @@
   const PROF_BADGES = ['나뭇잎', '하트', '별빛', '왕관', '음표', '꽃송이'];
   const PROF_HOBBIES = ['섬 탐험 & 낚시', '꽃 정원 가꾸기', '인테리어 장인', '축제 매니아', '육성 마스터'];
 
-  let bells = saved?.bells ?? 1250;
-  let inventory = saved?.inventory || [{ name: '사과', count: 3, price: 120 }, { name: '복숭아', count: 2, price: 150 }];
+  // 수집품의 기준 판매가는 밸런스 표가 기준이다 (예전 저장 데이터의 가격도 새 표에 맞춘다).
+  const FRUIT_INFO = {
+    apple: ['사과', B.FRUIT_PRICES[0]], peach: ['복숭아', B.FRUIT_PRICES[1]], orange: ['오렌지', B.FRUIT_PRICES[2]],
+  };
+  const ITEM_BASE_PRICE = new Map();
+  B.FISH.forEach(pool => pool.forEach(f => ITEM_BASE_PRICE.set(f.name, f.price)));
+  B.BUGS.forEach(b => ITEM_BASE_PRICE.set(b.name, b.price));
+  for (let c = 0; c < 4; c++) for (let q = 0; q < 3; q++) ITEM_BASE_PRICE.set(B.cropItemName(c, q), B.cropPrice(c, q));
+  Object.values(FRUIT_INFO).forEach(([name, price]) => ITEM_BASE_PRICE.set(name, price));
+  ITEM_BASE_PRICE.set(B.BOUQUET_NAME, B.BOUQUET_PRICE);
+
+  let bells = Math.max(0, Math.floor(Number(saved?.bells ?? 1250)) || 0);
+  let inventory = (Array.isArray(saved?.inventory) ? saved.inventory : [{ name: '사과', count: 3 }, { name: '복숭아', count: 2 }])
+    .filter(i => i && typeof i.name === 'string' && i.count > 0)
+    .map(i => ({ name: i.name, count: Math.floor(i.count), price: ITEM_BASE_PRICE.get(i.name) ?? Math.max(0, Math.floor(Number(i.price)) || 0) }));
   let ownedFurn = saved?.ownedFurn || { bench: 2, lamp: 1, campfire: 1, picnic: 1, arch: 0, sign: 0 };
   let ownedIndoor = saved?.ownedIndoor || { bed: 1, table: 1, plant: 2, musicbox: 1, bookshelf: 1, fireplace: 1, rug: 1, sofa: 1 };
   let house = saved?.house || {
@@ -388,63 +407,267 @@
     ],
   };
 
-  // Princess Maker-inspired Growth & Schedule State
+  // 육성 & 스케줄 상태 — 능력치가 섬 콘텐츠에 주는 효과의 공식과 표는 balance.js(LeafBalance)에 모여 있다.
+  const STAT_KEYS = ['stamina', 'intellect', 'artistry', 'charm', 'social', 'grace'];
+  const STAT_NAMES = ['체력', '지성', '감성', '매력', '사교', '기품'];
+  const STAT_COLORS = ['#e86c5c', '#5c98e8', '#b87ce0', '#f280a8', '#56b87e', '#e8b23e'];
+  // 컨디션(최상·좋음·피곤·지침)별 배경색과 글자색
+  const COND_COLORS = [
+    { bg: '#def6ea', fg: '#2a845c' }, { bg: '#ecf4d6', fg: '#62822c' },
+    { bg: '#feeed2', fg: '#c4762a' }, { bg: '#fee0dc', fg: '#d03e38' },
+  ];
+  const KIND_LABEL = { class: '수업', job: '아르바이트', rest: '휴식' };
+  // d = 기본 변화량 [체력, 지성, 감성, 매력, 사교, 기품, 스트레스], bell = 기본 벨 변화
+  // key = 수업: 수강료 단계를 정하는 주 능력치 / 아르바이트: 급여를 올려 주는 관련 능력치
   const ACTIVITIES = [
-    { id: 'library', cat: '수업', name: '도서관 공부', desc: '지성+8 기품+3 스트레스+6 (-120벨)', bell: -120, d: [0, 8, 1, 0, 0, 3, 6] },
-    { id: 'art', cat: '수업', name: '미술·음악 레슨', desc: '감성+9 매력+4 스트레스+5 (-140벨)', bell: -140, d: [0, 1, 9, 4, 0, 2, 5] },
-    { id: 'etiquette', cat: '수업', name: '섬 예절 교실', desc: '기품+9 사교+4 스트레스+5 (-130벨)', bell: -130, d: [0, 2, 0, 2, 4, 9, 5] },
-    { id: 'train', cat: '수업', name: '숲속 체력 훈련', desc: '체력+9 매력+2 스트레스+7 (-100벨)', bell: -100, d: [9, 0, 0, 2, 1, 1, 7] },
-    { id: 'orchard', cat: '알바', name: '과수원 수확 알바', desc: '체력+5 사교+2 스트레스+8 (+220벨)', bell: 220, d: [5, 0, 0, 1, 2, 0, 8] },
-    { id: 'shop', cat: '알바', name: '도토리 상점 알바', desc: '사교+6 지성+3 스트레스+9 (+250벨)', bell: 250, d: [1, 3, 0, 2, 6, 1, 9] },
-    { id: 'flower', cat: '알바', name: '꽃집 정원 알바', desc: '감성+6 매력+3 스트레스+7 (+200벨)', bell: 200, d: [1, 0, 6, 3, 2, 2, 7] },
-    { id: 'cafe', cat: '알바', name: '마을 카페 알바', desc: '매력+6 기품+3 스트레스+8 (+240벨)', bell: 240, d: [1, 1, 2, 6, 3, 3, 8] },
-    { id: 'picnic', cat: '휴식', name: '광장 피크닉 휴식', desc: '스트레스-24 체력+3 사교+2 (무료)', bell: 0, d: [3, 0, 2, 1, 2, 0, -24] },
-    { id: 'beach', cat: '휴식', name: '해변 바캉스 여행', desc: '스트레스-42 감성+5 매력+4 (-180벨)', bell: -180, d: [2, 0, 5, 4, 2, 2, -42] },
+    { id: 'library', kind: 'class', name: '도서관 공부', bell: -120, d: [0, 8, 1, 0, 0, 3, 6], key: 'intellect' },
+    { id: 'art', kind: 'class', name: '미술·음악 레슨', bell: -140, d: [0, 1, 9, 4, 0, 2, 5], key: 'artistry' },
+    { id: 'etiquette', kind: 'class', name: '섬 예절 교실', bell: -130, d: [0, 2, 0, 2, 4, 9, 5], key: 'grace' },
+    { id: 'train', kind: 'class', name: '숲속 체력 훈련', bell: -100, d: [9, 0, 0, 2, 1, 1, 7], key: 'stamina' },
+    { id: 'orchard', kind: 'job', name: '과수원 수확 알바', bell: 220, d: [5, 0, 0, 1, 2, 0, 8], key: 'stamina' },
+    { id: 'shop', kind: 'job', name: '도토리 상점 알바', bell: 250, d: [1, 3, 0, 2, 6, 1, 9], key: 'social' },
+    { id: 'flower', kind: 'job', name: '꽃집 정원 알바', bell: 200, d: [1, 0, 6, 3, 2, 2, 7], key: 'artistry' },
+    { id: 'cafe', kind: 'job', name: '마을 카페 알바', bell: 240, d: [1, 1, 2, 6, 3, 3, 8], key: 'charm' },
+    { id: 'picnic', kind: 'rest', name: '광장 피크닉 휴식', bell: 0, d: [3, 0, 2, 1, 2, 0, -24], key: null },
+    { id: 'beach', kind: 'rest', name: '해변 바캉스 여행', bell: -180, d: [2, 0, 5, 4, 2, 2, -42], key: null },
   ];
+  // 종목 순서는 LeafBalance.contestBaseScore 의 종목 번호(0~3)와 같다.
   const CONTESTS = [
-    { id: 'art', name: '예술·음악 콩쿠르', score: (g) => g.artistry * 2 + g.charm + g.grace },
-    { id: 'charm', name: '매력·기품 콘테스트', score: (g) => g.charm * 2 + g.grace * 2 + g.social },
-    { id: 'stamina', name: '섬 체력·무술 대회', score: (g) => g.stamina * 2 + g.grace + g.social },
-    { id: 'quiz', name: '현자 지식 퀴즈 대회', score: (g) => g.intellect * 2 + g.grace + g.artistry },
+    { id: 'art', name: '예술·음악 콩쿠르', formula: '감성×2 + 매력 + 기품', primary: 'artistry' },
+    { id: 'charm', name: '매력·기품 콘테스트', formula: '매력×1.5 + 기품×1.5 + 사교', primary: 'charm' },
+    { id: 'stamina', name: '섬 체력·무술 대회', formula: '체력×2 + 기품 + 사교', primary: 'stamina' },
+    { id: 'quiz', name: '현자 지식 퀴즈 대회', formula: '지성×2 + 기품 + 감성', primary: 'intellect' },
   ];
-  let growth = saved?.growth || {
-    day: 1, stamina: 25, intellect: 22, artistry: 26, charm: 24, social: 28, grace: 22, stress: 8,
-    plan: ['art', 'cafe', 'picnic'],
-    trophies: [],
-    diary: ['1일차: 나뭇잎 섬에서 나만의 육성 일기를 시작했어요!'],
-    islandActions: 3,
-    nextScheduleAt: 0,
-    nextContestAt: 0,
-  };
-  if (typeof growth.islandActions !== 'number') growth.islandActions = 3;
   const REQUIRED_ISLAND_ACTIONS = 3;
+  const SCHED_SLOT_SECS = 1.8;
+  const SCHED_COOLDOWN_MS = 20000;
+  const CONTEST_COOLDOWN_MS = 15000;
+  const BALANCE_VER = 2;
+
+  function defaultGrowth() {
+    return {
+      day: 1, stamina: 25, intellect: 22, artistry: 26, charm: 24, social: 28, grace: 22, stress: 8,
+      plan: ['art', 'cafe', 'picnic'],
+      trophies: [],
+      diary: [
+        '1일차: 나뭇잎 섬에서 나만의 육성 일기를 시작했어요!',
+        "팁: 능력치가 오르면 낚시·채집·농장·투기장·상점·콘테스트 성과가 함께 좋아져요! '능력 효과' 탭을 확인해 보세요.",
+      ],
+      islandActions: REQUIRED_ISLAND_ACTIONS, // 첫 3일 스케줄은 바로 실행할 수 있다
+      nextScheduleAt: 0,
+      nextContestAt: 0,
+      contestLeague: [0, 0, 0, 0], // 종목별 현재 도전 리그 (0 새싹컵 ~ 4 전설컵)
+      contestTickets: 1,           // 콘테스트 참가권 (3일 스케줄을 마칠 때마다 1장, 최대 3장)
+      arenaRank: 0,                // 투기장 현재 도전 랭크 (0 ~ 4)
+      arenaWins: 0,                // 현재 랭크에서 쌓은 승수 (3승이면 승급)
+      friendship: [0, 0, 0, 0],    // 주민별 우정 점수 (20점 = 하트 1개, 최대 100점)
+      // 다시 할 수 있게 되는 시각(ms). 새로고침으로 대기 시간을 건너뛸 수 없게 저장한다.
+      cd: { arena: 0, meditate: 0, emote: 0, decor: 0, talk: [0, 0, 0, 0], practice: [0, 0, 0, 0, 0] },
+      balanceVer: BALANCE_VER,
+    };
+  }
+
+  /** 저장 데이터를 지금 규칙에 맞게 다듬는다. 예전 데이터는 능력치·벨을 그대로 두고 새 항목만 채운다. */
+  function normalizeGrowth(g) {
+    const d = defaultGrowth();
+    if (!g || typeof g !== 'object') return d;
+    const now = Date.now();
+    const num = (v, fallback, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : fallback);
+    // 대기 시각은 그 대기의 최대 길이를 넘지 않게 한다 (기기 시계가 바뀌어도 영영 잠기지 않도록).
+    const ts = (v, maxSecs) => (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(v, now + maxSecs * 1000)) : 0);
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    const out = { ...d };
+    STAT_KEYS.forEach(k => { out[k] = num(g[k], d[k], 0, 999); });
+    out.stress = num(g.stress, d.stress, 0, 100);
+    out.day = num(g.day, 1, 1, 9999999);
+    out.plan = [0, 1, 2].map(i => (ACTIVITIES.some(a => a.id === arr(g.plan)[i]) ? g.plan[i] : d.plan[i]));
+    out.trophies = arr(g.trophies).filter(t => typeof t === 'string').slice(0, 60);
+    const diary = arr(g.diary).filter(l => typeof l === 'string');
+    out.diary = diary.length ? diary.slice(-24) : d.diary;
+    out.islandActions = num(g.islandActions, REQUIRED_ISLAND_ACTIONS, 0, REQUIRED_ISLAND_ACTIONS);
+    out.nextScheduleAt = ts(g.nextScheduleAt, SCHED_SLOT_SECS * 3 + SCHED_COOLDOWN_MS / 1000);
+    out.nextContestAt = ts(g.nextContestAt, CONTEST_COOLDOWN_MS / 1000);
+    out.contestLeague = [0, 1, 2, 3].map(i => num(arr(g.contestLeague)[i], 0, 0, B.LEAGUES.length - 1));
+    out.contestTickets = num(g.contestTickets, d.contestTickets, 0, B.CONTEST_MAX_TICKETS);
+    out.arenaRank = num(g.arenaRank, 0, 0, B.ARENA_RANKS.length - 1);
+    out.arenaWins = num(g.arenaWins, 0, 0, B.ARENA_WINS_TO_PROMOTE - 1);
+    const maxPoints = B.FRIEND_POINTS_PER_HEART * B.FRIEND_MAX_HEARTS;
+    out.friendship = [0, 1, 2, 3].map(i => num(arr(g.friendship)[i], 0, 0, maxPoints));
+    const cd = g.cd && typeof g.cd === 'object' ? g.cd : {};
+    out.cd = {
+      arena: ts(cd.arena, B.ARENA_COOLDOWN_SECS),
+      meditate: ts(cd.meditate, B.MEDITATE_COOLDOWN_SECS),
+      emote: ts(cd.emote, B.EMOTE_COOLDOWN_SECS),
+      decor: ts(cd.decor, B.DECOR_COOLDOWN_SECS),
+      talk: [0, 1, 2, 3].map(i => ts(arr(cd.talk)[i], B.TALK_COOLDOWN_SECS)),
+      practice: [0, 1, 2, 3, 4].map(i => ts(arr(cd.practice)[i], B.PRACTICE_COOLDOWN_SECS)),
+    };
+    out.balanceVer = g.balanceVer;
+    return out;
+  }
+
+  let growth = normalizeGrowth(saved?.growth);
+  // 밸런스 개편 전에 저장한 데이터로 이어서 할 때 한 번만 안내한다 (안내는 화면이 준비된 뒤에 띄운다).
+  const cameFromOldBalance = !!saved?.growth && saved.growth.balanceVer !== BALANCE_VER;
+  growth.balanceVer = BALANCE_VER;
+
+  // 수확한 밭과 흔든 나무가 다시 자라는 시각(ms). 새로고침으로 되돌릴 수 없게 저장한다.
+  const farmReadyAt = {};
+  {
+    const now = Date.now();
+    const farmCap = now + B.FARM_REGROW_SECS * 1000;
+    for (const [k, ts] of Object.entries(saved?.farm || {})) {
+      if (typeof ts === 'number' && ts > now) farmReadyAt[k] = Math.min(ts, farmCap);
+    }
+    const treeCap = now + B.TREE_REGROW_SECS * 1000;
+    for (const tr of trees) {
+      const ts = saved?.treeTimers?.[tr.id];
+      if (tr.kind !== 'pine' && typeof ts === 'number' && ts > now) { tr.fruits = 0; tr.readyAt = Math.min(ts, treeCap); }
+    }
+  }
+
+  /** 그 시각(ms)까지 남은 초. 이미 지났으면 0. */
+  function cdLeft(ts) { return Math.max(0, ((ts || 0) - Date.now()) / 1000); }
+  /** 지금부터 secs 초 뒤의 시각(ms) */
+  function cdAfter(secs) { return Date.now() + Math.round(secs * 1000); }
+  function pct(x) { return Math.round(x * 100); }
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function updateCondChip() {
+    const el = document.getElementById('condChip');
+    if (!el) return;
+    const c = B.condition(growth.stress);
+    el.textContent = `컨디션 ${B.CONDITION_NAMES[c]}`;
+    el.style.background = COND_COLORS[c].bg;
+    el.style.color = COND_COLORS[c].fg;
+    el.title = `스트레스 ${growth.stress}/100 · 활동 성과 x${B.CONDITION_MULT[c].toFixed(2)}`;
+  }
+
   function recordIslandAction() {
     if (growth.islandActions < REQUIRED_ISLAND_ACTIONS) {
       growth.islandActions++;
-      saveProgress();
       if (growth.islandActions >= REQUIRED_ISLAND_ACTIONS) {
-        showToast('섬 활동 3회 완료! 다음 3일 육성 스케줄 에너지가 충전되었어요!');
+        addChat('육성', '섬 활동 3회 완료! 다음 3일 육성 스케줄을 실행할 수 있어요!', true);
       }
     }
   }
   function addGrowth(sta, int_, art, cha, soc, gra, str) {
-    growth.stamina = Math.max(0, Math.min(999, growth.stamina + sta));
-    growth.intellect = Math.max(0, Math.min(999, growth.intellect + int_));
-    growth.artistry = Math.max(0, Math.min(999, growth.artistry + art));
-    growth.charm = Math.max(0, Math.min(999, growth.charm + cha));
-    growth.social = Math.max(0, Math.min(999, growth.social + soc));
-    growth.grace = Math.max(0, Math.min(999, growth.grace + gra));
-    growth.stress = Math.max(0, Math.min(100, growth.stress + str));
+    const clamp = (v, hi) => Math.max(0, Math.min(hi, v));
+    growth.stamina = clamp(growth.stamina + sta, 999);
+    growth.intellect = clamp(growth.intellect + int_, 999);
+    growth.artistry = clamp(growth.artistry + art, 999);
+    growth.charm = clamp(growth.charm + cha, 999);
+    growth.social = clamp(growth.social + soc, 999);
+    growth.grace = clamp(growth.grace + gra, 999);
+    growth.stress = clamp(growth.stress + str, 100);
+    updateCondChip();
   }
+  /** [체력, 지성, 감성, 매력, 사교, 기품, 스트레스] 변화량 표 한 줄을 그대로 더한다. */
+  function applyGain(g) { addGrowth(g[0], g[1], g[2], g[3], g[4], g[5], g[6]); }
+  function addStat(statIdx, delta) {
+    const g = [0, 0, 0, 0, 0, 0, 0];
+    g[statIdx] = delta;
+    applyGain(g);
+  }
+  /** 변화량을 "기품+1 스트레스-3" 처럼 적는다. */
+  function gainText(g) {
+    const names = [...STAT_NAMES, '스트레스'];
+    const parts = [];
+    for (let i = 0; i < 7; i++) {
+      if (g[i] > 0) parts.push(`${names[i]}+${g[i]}`);
+      else if (g[i] < 0) parts.push(`${names[i]}${g[i]}`);
+    }
+    return parts.join(' ');
+  }
+  /** 우정 하트 5칸을 "♥♥♡♡♡" 처럼 적는다. */
+  function heartText(hearts) {
+    const filled = Math.max(0, Math.min(B.FRIEND_MAX_HEARTS, hearts));
+    return '♥'.repeat(filled) + '♡'.repeat(B.FRIEND_MAX_HEARTS - filled);
+  }
+  function pushDiary(line) {
+    growth.diary.push(line);
+    if (growth.diary.length > 24) growth.diary = growth.diary.slice(-24);
+  }
+  function addTrophy(trophy) {
+    if (growth.trophies.includes(trophy)) return false;
+    growth.trophies.push(trophy);
+    return true;
+  }
+
+  /**
+   * 섬 활동 한 번을 마쳤을 때 부른다 (0 낚시, 1 나비 채집, 2 농장 수확, 3 나무 흔들기, 4 꽃 물주기).
+   * 스케줄 해금용 활동 횟수는 매번 세지만, 능력치·스트레스 "보람"은 같은 종류에 10초에 한 번만 반영된다.
+   * 반영되었으면 그 변화량을 돌려준다.
+   */
+  function practice(kindIdx) {
+    recordIslandAction();
+    if (cdLeft(growth.cd.practice[kindIdx]) > 0) return null;
+    growth.cd.practice[kindIdx] = cdAfter(B.PRACTICE_COOLDOWN_SECS);
+    const g = B.PRACTICE_GAINS[kindIdx];
+    applyGain(g);
+    return g;
+  }
+  /** 감정표현·집 꾸미기처럼 잠깐씩만 능력치가 오르는 행동 */
+  function tryTimedGain(key, secs, gain) {
+    if (cdLeft(growth.cd[key]) > 0) return false;
+    growth.cd[key] = cdAfter(secs);
+    applyGain(gain);
+    return true;
+  }
+
+  /**
+   * 지금 능력치로 이 활동을 하면 실제로 얼마나 오르고 얼마가 드는지 계산한다.
+   * 수업: 주 능력치 등급이 높을수록 상급반(수강료↑), 지성이 높을수록 성장량↑.
+   * 아르바이트: 관련 능력치가 높을수록 급여↑. 스트레스 증가는 기품이 줄여 준다.
+   */
+  function activityPreview(act) {
+    const deltas = act.d.slice();
+    let bellDelta = act.bell;
+    let tier = null;
+    if (act.kind === 'class') {
+      for (let i = 0; i < 6; i++) deltas[i] = B.scaledGain(deltas[i], growth.intellect);
+      const stat = growth[act.key];
+      tier = B.grade(stat);
+      bellDelta = -B.tuition(-act.bell, stat);
+    } else if (act.kind === 'job') {
+      bellDelta = B.jobPay(act.bell, growth[act.key]);
+    }
+    deltas[6] = B.stressGain(act.d[6], growth.grace);
+    return { deltas, bells: bellDelta, tier };
+  }
+  function previewSummary(pv) {
+    const order = [0, 1, 2, 3, 4, 5].filter(i => pv.deltas[i] > 0).sort((a, b) => pv.deltas[b] - pv.deltas[a]);
+    const parts = order.slice(0, 2).map(i => `${STAT_NAMES[i]}+${pv.deltas[i]}`);
+    const stress = pv.deltas[6];
+    const stressTxt = stress >= 0 ? `스트레스+${stress}` : `스트레스${stress}`;
+    if (stress < 0) parts.unshift(stressTxt); else parts.push(stressTxt);
+    const bellTxt = pv.bells > 0 ? `(+${pv.bells}벨)` : pv.bells < 0 ? `(${pv.bells}벨)` : '(무료)';
+    return `${parts.join(' ')} ${bellTxt}`;
+  }
+  /** 스케줄 선택 칸에 보여 줄 활동 이름 (수업은 현재 반 단계를 함께 표시) */
+  function activityLabel(act) {
+    const pv = activityPreview(act);
+    const cat = KIND_LABEL[act.kind];
+    return pv.tier !== null
+      ? `[${cat}·${B.CLASS_TIER_NAMES[pv.tier]}] ${act.name} — ${previewSummary(pv)}`
+      : `[${cat}] ${act.name} — ${previewSummary(pv)}`;
+  }
+
+  function arenaPowerNow() { return B.arenaPower(growth.stamina, growth.grace, growth.intellect, growth.stress); }
+  function arenaRankNow() { return B.ARENA_RANKS[Math.min(growth.arenaRank, B.ARENA_RANKS.length - 1)]; }
+  function arenaWinChanceNow() { return B.arenaWinChance(arenaPowerNow(), arenaRankNow().power); }
+
   function growthRank() {
     const total = growth.stamina + growth.intellect + growth.artistry + growth.charm + growth.social + growth.grace;
-    if (total >= 420 && growth.grace >= 75 && growth.charm >= 75) return ['전설의 나뭇잎 여왕·왕', '모든 능력치가 빛나는 섬 최고의 전설적인 지도자!'];
-    if (growth.intellect >= 70 && growth.intellect >= growth.artistry && growth.intellect >= growth.stamina) return ['섬의 대현자', '지혜와 기품으로 마을의 수수께끼를 푸는 학자!'];
-    if (growth.artistry >= 70 && growth.artistry >= growth.charm) return ['숲속의 천재 예술가', '그림과 음악으로 섬 주민들을 감동시키는 예술가!'];
-    if (growth.charm >= 70 || growth.social >= 75) return ['마을 최고의 인기 스타', '웃음과 매력으로 모든 주민의 사랑을 받는 아이돌!'];
-    if (growth.stamina >= 70) return ['든든한 섬의 수호기사', '강인한 체력과 용기로 나뭇잎 섬을 지키는 기사!'];
-    if (bells >= 3000) return ['다정한 도토리 거상', '탁월한 장사 수완으로 섬 경제를 이끄는 큰손!'];
-    return ['꿈꾸는 새싹 주민', '일정과 섬 생활로 나만의 엔딩을 만들어 가는 중!'];
+    if (total >= 900 && growth.grace >= 170 && growth.charm >= 170) return ['전설의 나뭇잎 여왕·왕', '모든 능력치가 빛나는 섬 최고의 전설적인 지도자!'];
+    if (growth.intellect >= 110 && growth.intellect >= growth.artistry && growth.intellect >= growth.stamina) return ['섬의 대현자', '지혜와 기품으로 마을의 수수께끼를 푸는 학자!'];
+    if (growth.artistry >= 110 && growth.artistry >= growth.charm) return ['숲속의 천재 예술가', '그림과 음악으로 섬 주민들을 감동시키는 예술가!'];
+    if (growth.charm >= 110 || growth.social >= 120) return ['마을 최고의 인기 스타', '웃음과 매력으로 모든 주민의 사랑을 받는 아이돌!'];
+    if (growth.stamina >= 110) return ['든든한 섬의 수호기사', '강인한 체력과 용기로 나뭇잎 섬을 지키는 기사!'];
+    if (bells >= 8000) return ['다정한 도토리 거상', '탁월한 장사 수완으로 섬 경제를 이끄는 큰손!'];
+    return ['꿈꾸는 새싹 주민', '능력치 110(숙련 등급)을 넘기면 새로운 칭호가 열려요!'];
   }
 
   let isIndoors = false;
@@ -466,10 +689,18 @@
 
   function saveProgress() {
     try {
+      // 아직 다시 자라는 중인 밭과 나무만 적어 둔다.
+      const now = Date.now();
+      const farm = {};
+      for (const k of Object.keys(farmReadyAt)) {
+        if (farmReadyAt[k] > now) farm[k] = farmReadyAt[k]; else delete farmReadyAt[k];
+      }
+      const treeTimers = {};
+      for (const tr of trees) if (tr.kind !== 'pine' && tr.fruits === 0 && tr.readyAt > now) treeTimers[tr.id] = tr.readyAt;
       localStorage.setItem('leaf_island_save_v2', JSON.stringify({
         name: player.name, shirt: player.shirt, hat: player.hat,
         bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
-        profile, bells, inventory, ownedFurn, ownedIndoor, house, growth,
+        profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
       }));
     } catch (_) {}
   }
@@ -522,6 +753,7 @@
     document.getElementById('seasonEmblem').style.background = s.badge;
     document.getElementById('onlineCount').textContent = `접속 ${1 + realRemoteCount}명`;
     document.getElementById('bellsLabel').textContent = `${bells.toLocaleString()} 벨`;
+    updateCondChip();
     document.getElementById('timeLabel').textContent = TIMES[timeIdx].label;
     const reg = regionAt(player.x, player.y);
     const rp = document.getElementById('regionPill');
@@ -702,7 +934,7 @@
         if (r) r.emote = { kind: msg.emote, t: 4.5 };
         audio.playSfx(`emote_${msg.emote}`);
       } else if (msg.type === 'flower') {
-        if (!flowers.some(f => f.tx === msg.tx && f.ty === msg.ty)) flowers.push({ tx: msg.tx, ty: msg.ty, kind: msg.kind, watered: true });
+        if (!flowers.some(f => f.tx === msg.tx && f.ty === msg.ty)) flowers.push({ tx: msg.tx, ty: msg.ty, kind: msg.kind, watered: true, dry: B.FLOWER_DRY_SECS });
       } else if (msg.type === 'furniture') {
         furniture.push({ tx: msg.tx, ty: msg.ty, kind: msg.kind });
       } else if (msg.type === 'season') {
@@ -760,30 +992,390 @@
     for (let i = 0; i < count; i++) particles.push({ x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 60, vy: -15 - Math.random() * 35, life: 0.9, maxLife: 0.9, color });
   }
 
+  // ---- 섬 활동: 육성으로 올린 능력치가 성과에 반영된다 (공식은 balance.js) ----
+
+  /** 그 자리가 물이면 낚시터 번호(0 강·호수, 1 마을 앞바다, 2 남쪽 다도해), 아니면 null */
+  function fishSpotAt(x, y) {
+    const t = tileAt(Math.floor(x / TILE), Math.floor(y / TILE));
+    if (t === TILES.RIVER) return 0;
+    if (t === TILES.OCEAN) return regionAt(x, y).id === 'south' ? 2 : 1;
+    return null;
+  }
+
+  /** 입질이 온 물고기를 낚아 올린다. 어종은 낚시터별 표에서 감성(행운)에 따라 뽑힌다. */
+  function landFish(f) {
+    const weights = B.fishWeights(f.spot, growth.artistry, growth.stress);
+    const fish = B.FISH[f.spot][B.pickWeighted(weights, Math.random())];
+    addItem(fish.name, fish.price);
+    const gain = practice(0);
+    const rare = fish.rarity >= 2;
+    audio.playSfx(rare ? 'fanfare' : 'pickup');
+    player.emote = { kind: rare ? 'sparkle' : 'joy', t: 3 };
+    spawnParticles(f.bx, f.by, '#a8e8ff', 12);
+    const sell = B.sellPrice(fish.price, growth.intellect);
+    let msg = `[${B.RARITY_NAMES[fish.rarity]}] '${fish.name}'을(를) 낚았어요! (판매가 ${sell}벨)`;
+    if (gain) msg += ` · ${gainText(gain)}`;
+    showToast(msg);
+    if (rare) addChat('낚시', `${player.name} 님이 [${B.RARITY_NAMES[fish.rarity]}] ${fish.name}을(를) 낚았습니다!`, true);
+    saveProgress();
+  }
+
+  /** 주민과 대화: 사교가 높을수록 우정이 빨리 쌓이고, 매력이 높을수록 선물을 자주 받는다. */
+  function talkToVillager(idx) {
+    const v = villagers[idx];
+    const line = v.lines[Math.floor(Math.random() * v.lines.length)];
+    v.bubble = { text: line, t: 6.5 };
+    audio.playSfx('chat');
+    addChat(v.name, line);
+    // 같은 주민과는 25초에 한 번만 우정이 오른다.
+    const wait = cdLeft(growth.cd.talk[idx]);
+    if (wait > 0) {
+      showToast(`${v.name}와(과) 수다를 떨었어요. (우정은 ${Math.ceil(wait)}초 뒤에 다시 올라요)`);
+      return;
+    }
+    growth.cd.talk[idx] = cdAfter(B.TALK_COOLDOWN_SECS);
+    recordIslandAction();
+    v.emote = { kind: 'heart', t: 4 };
+    const maxPoints = B.FRIEND_POINTS_PER_HEART * B.FRIEND_MAX_HEARTS;
+    const oldPoints = growth.friendship[idx];
+    const before = B.friendshipHearts(oldPoints);
+    growth.friendship[idx] = Math.min(maxPoints, oldPoints + B.friendshipGain(growth.social));
+    const gained = growth.friendship[idx] - oldPoints;
+    const hearts = B.friendshipHearts(growth.friendship[idx]);
+    const newHeart = hearts > before;
+    applyGain(B.GAIN_TALK);
+    if (newHeart) applyGain(B.GAIN_NEW_HEART);
+    let gift = 0;
+    if (Math.random() < B.giftChance(growth.charm, hearts)) {
+      gift = B.giftBells(growth.charm, hearts);
+      bells += gift;
+    }
+    const bestFriend = newHeart && hearts >= B.FRIEND_MAX_HEARTS;
+    if (bestFriend) {
+      bells += B.BEST_FRIEND_BONUS;
+      addTrophy(`${v.name}의 단짝 친구`);
+      pushDiary(`${v.name}와(과) 단짝 친구가 되었어요! (우정 하트 5개 · 축하금 +${B.BEST_FRIEND_BONUS}벨)`);
+    }
+    const heartsTxt = heartText(hearts);
+    let msg;
+    if (bestFriend) msg = `${v.name}와(과) 단짝 친구가 되었어요! ${heartsTxt} 축하금 +${B.BEST_FRIEND_BONUS}벨 & 트로피!`;
+    else if (newHeart) msg = `${v.name}와(과)의 우정 하트가 늘었어요! ${heartsTxt} (${gainText(B.GAIN_NEW_HEART)})`;
+    else if (gained > 0) msg = `${v.name}와(과) 이야기했어요! 우정 +${gained} ${heartsTxt}`;
+    else msg = `단짝 ${v.name}와(과) 즐겁게 이야기했어요! ${heartsTxt}`;
+    if (gift > 0) { msg += ` · 선물로 ${gift}벨을 받았어요!`; audio.playSfx('coin'); }
+    if (bestFriend) audio.playSfx('fanfare');
+    showToast(msg);
+    saveProgress(); updateStatusHud();
+  }
+
+  /** 나무 흔들기: 체력이 높으면 덤으로 열매가 더 떨어진다. 열매는 90초 뒤에 다시 열린다. */
+  function shakeTree(tr) {
+    const tx = (tr.tx + 0.5) * TILE, ty = (tr.ty + 0.7) * TILE;
+    tr.shake = 0.55;
+    audio.playSfx('pop');
+    spawnParticles(tx, ty - 28, '#68c65c', 10);
+    if (tr.fruits <= 0) {
+      showToast(tr.kind === 'pine' ? '솔잎이 살랑 흔들렸어요.' : '열매가 아직 자라는 중이에요. 나뭇잎만 살랑 흔들렸어요.');
+      return;
+    }
+    const count = tr.fruits;
+    tr.fruits = 0;
+    tr.readyAt = cdAfter(B.TREE_REGROW_SECS);
+    const bonus = B.bonusFruitCount(growth.stamina, growth.stress, Math.random(), Math.random());
+    const total = count + bonus;
+    for (let k = 0; k < total; k++) {
+      const a = k * 2.1 + 0.4;
+      drops.push({ x: tx + Math.cos(a) * 14, y: ty + 14 + Math.sin(a) * 8, z: 32, vz: 76, vx: Math.cos(a) * 40, vy: Math.sin(a) * 20 + 18, kind: tr.kind });
+    }
+    const gain = practice(3);
+    const fruitName = (FRUIT_INFO[tr.kind] || FRUIT_INFO.orange)[0];
+    let msg = bonus > 0
+      ? `힘껏 흔들어 ${fruitName} ${total}개가 떨어졌어요! (체력 덤 +${bonus}개)`
+      : `나무를 흔들어 ${fruitName} ${total}개가 떨어졌어요!`;
+    if (gain) msg += ` · ${gainText(gain)}`;
+    showToast(msg);
+    saveProgress();
+  }
+
+  /** 이 밭 타일의 작물이 다시 자랄 때까지 남은 시간(초). 밭이 아니면 null. */
+  function farmSecondsLeft(tx, ty) {
+    if (tileAt(tx, ty) !== TILES.FARMLAND) return null;
+    return cdLeft(farmReadyAt[ty * MAP_W + tx]);
+  }
+  function farmReady(tx, ty) { return farmSecondsLeft(tx, ty) === 0; }
+  /** 작물 성장도 (0.0 방금 수확 ~ 1.0 다 자람) */
+  function farmGrowth(tx, ty) {
+    return Math.max(0, Math.min(1, 1 - cdLeft(farmReadyAt[ty * MAP_W + tx]) / B.FARM_REGROW_SECS));
+  }
+
+  /**
+   * 밭 수확: 앞쪽 타일 -> 발밑 타일 순으로 다 자란 작물을 찾는다. 수확한 밭은 180초 뒤에 다시 자란다.
+   * 지성이 높을수록 상급·특상 작물이, 체력이 높을수록 2개 수확이 잘 나온다.
+   */
+  function harvestCrop(candidates) {
+    const ready = candidates.find(([x, y]) => farmReady(x, y));
+    if (!ready) {
+      let wait = Infinity;
+      for (const [x, y] of candidates) {
+        const s = farmSecondsLeft(x, y);
+        if (s !== null) wait = Math.min(wait, s);
+      }
+      audio.playSfx('pop');
+      showToast(`이 밭은 다시 자라는 중이에요! (약 ${Math.ceil(wait)}초 뒤 수확 가능) 다 자란 작물을 찾아보세요.`);
+      return;
+    }
+    const [fx, fy] = ready;
+    const crop = B.cropIndexForTile(fx, fy);
+    const quality = B.pickWeighted(B.cropQualityWeights(growth.intellect, growth.stress), Math.random());
+    const isDouble = Math.random() < B.doubleHarvestChance(growth.stamina, growth.stress);
+    const count = isDouble ? 2 : 1;
+    const name = B.cropItemName(crop, quality), price = B.cropPrice(crop, quality);
+    for (let i = 0; i < count; i++) addItem(name, price);
+    farmReadyAt[fy * MAP_W + fx] = cdAfter(B.FARM_REGROW_SECS);
+    const gain = practice(2);
+    audio.playSfx('pickup');
+    player.emote = { kind: quality > 0 ? 'sparkle' : 'joy', t: 3 };
+    spawnParticles((fx + 0.5) * TILE, (fy + 0.5) * TILE, '#f8d44a', 10);
+    const sell = B.sellPrice(price, growth.intellect);
+    let msg = `'${name}' ${count}개 수확! (개당 판매가 ${sell}벨)`;
+    if (isDouble) msg += ' · 체력 덕분에 2개!';
+    if (gain) msg += ` · ${gainText(gain)}`;
+    showToast(msg);
+    saveProgress();
+  }
+
+  /** 투기장 대련: 전투력(체력 중심)과 현재 랭크 상대의 전투력 차이로 승패가 갈린다. */
+  function arenaDuel() {
+    const wait = cdLeft(growth.cd.arena);
+    if (wait > 0) {
+      showToast(`숨을 고르는 중이에요! ${Math.ceil(wait)}초 뒤에 다시 대련할 수 있어요.`);
+      return;
+    }
+    if (growth.stress >= B.ARENA_STRESS_LIMIT) {
+      showToast(`너무 지쳐서 대련할 수 없어요! (스트레스 ${B.ARENA_STRESS_LIMIT} 이상) 휴식이나 설산 명상으로 회복하세요.`);
+      return;
+    }
+    growth.cd.arena = cdAfter(B.ARENA_COOLDOWN_SECS);
+    recordIslandAction();
+    const last = B.ARENA_RANKS.length - 1;
+    const rankIdx = Math.min(growth.arenaRank, last);
+    const rank = B.ARENA_RANKS[rankIdx];
+    const power = arenaPowerNow();
+    const chance = B.arenaWinChance(power, rank.power);
+    const won = Math.random() < chance;
+    const chancePct = pct(chance), myPower = Math.round(power), enemyPower = Math.round(rank.power);
+    let msg;
+    if (won) {
+      bells += rank.prize;
+      const tired = B.stressGain(B.ARENA_STRESS_WIN, growth.grace);
+      applyGain(B.GAIN_ARENA_WIN);
+      addGrowth(0, 0, 0, 0, 0, 0, tired);
+      growth.arenaWins++;
+      if (rankIdx < last && growth.arenaWins >= B.ARENA_WINS_TO_PROMOTE) {
+        growth.arenaRank = rankIdx + 1;
+        growth.arenaWins = 0;
+        const next = B.ARENA_RANKS[rankIdx + 1];
+        msg = `투기장 승급! '${rank.name}'을(를) 3번 꺾었어요! 상금 +${rank.prize}벨 — 다음 상대는 '${next.name}' (전투력 ${Math.round(next.power)})`;
+        pushDiary(msg);
+        addChat('투기장', msg, true);
+      } else if (rankIdx === last) {
+        if (addTrophy('투기장 챔피언 격파')) pushDiary('전설의 투기장 챔피언을 꺾고 사막의 영웅이 되었어요!');
+        msg = `'${rank.name}' 격파! (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 상금 +${rank.prize}벨 & 체력+2 기품+1`;
+      } else {
+        msg = `대련 승리! '${rank.name}' (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 상금 +${rank.prize}벨 · 승급까지 ${growth.arenaWins}/${B.ARENA_WINS_TO_PROMOTE}승`;
+      }
+      audio.playSfx('fanfare');
+      player.emote = { kind: 'sparkle', t: 3.5 };
+      spawnFirework(player.x, player.y - 30, '#ffc648');
+    } else {
+      const consolation = B.arenaConsolation(rank.prize);
+      bells += consolation;
+      const tired = B.stressGain(B.ARENA_STRESS_LOSE, growth.grace);
+      applyGain(B.GAIN_ARENA_LOSE);
+      addGrowth(0, 0, 0, 0, 0, 0, tired);
+      msg = `'${rank.name}'에게 아쉽게 패배... (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 격려금 +${consolation}벨 — 체력을 키워 다시 도전해요!`;
+      audio.playSfx('pop');
+      spawnParticles(player.x, player.y - 18, '#dec6a0', 8);
+    }
+    showToast(msg);
+    saveProgress(); updateStatusHud();
+  }
+
+  /** 설산 명상: 기품이 높을수록 스트레스가 더 많이 풀린다 (40초에 한 번). */
+  function meditate() {
+    const wait = cdLeft(growth.cd.meditate);
+    if (wait > 0) {
+      showToast(`방금 명상을 마쳤어요. ${Math.ceil(wait)}초 뒤에 다시 마음을 가다듬을 수 있어요.`);
+      return;
+    }
+    growth.cd.meditate = cdAfter(B.MEDITATE_COOLDOWN_SECS);
+    recordIslandAction();
+    const relief = B.meditationRelief(growth.grace);
+    applyGain(B.GAIN_MEDITATE);
+    addGrowth(0, 0, 0, 0, 0, 0, -relief);
+    audio.playSfx('emote_music');
+    player.emote = { kind: 'heart', t: 3.5 };
+    spawnParticles(player.x, player.y - 24, '#d8f0ff', 12);
+    showToast(`북쪽 설산의 맑은 눈바람 속에서 명상했어요! (스트레스 -${relief} · ${gainText(B.GAIN_MEDITATE)})`);
+    saveProgress();
+  }
+
+  function castFishingLine() {
+    const bx = player.x + player.fx * 76, by = player.y + player.fy * 76;
+    const spot = fishSpotAt(bx, by);
+    if (spot === null) {
+      showToast('강가나 남쪽 바다 부두를 바라보고 낚싯대를 던져 보세요!');
+      return;
+    }
+    audio.playSfx('splash');
+    const wait = B.FISH_WAIT_MIN + Math.random() * (B.FISH_WAIT_MAX - B.FISH_WAIT_MIN);
+    fishing = { bx, by, wait, biting: false, window: 0, spot };
+    showToast(`${B.FISH_SPOT_NAMES[spot]}에 찌를 던졌어요! 물고기가 물면 Space를 누르세요!`);
+  }
+
+  /** 잠자리채: 감성이 높을수록 잘 잡힌다. 놓치면 나비가 잠깐 달아난다. */
+  function swingNet(rx, ry) {
+    if (SEASONS[seasonIdx].id === 'winter') {
+      audio.playSfx('pop');
+      showToast('겨울에는 나비가 모두 숨어 있어요. 다른 계절에 채집해 보세요!');
+      return;
+    }
+    const b = butterflies.find(bf => bf.hidden <= 0 && Math.hypot(bf.x - rx, bf.y - ry) < 54);
+    if (!b) {
+      audio.playSfx('pop');
+      showToast('잠자리채를 휘둘렀어요! 나비 가까이에서 잡아 보세요.');
+      return;
+    }
+    const chance = B.bugCatchChance(b.rarity, growth.artistry, growth.stress);
+    const chancePct = pct(chance);
+    if (Math.random() < chance) {
+      b.hidden = B.BUG_RESPAWN_SECS;
+      addItem(b.name, b.price);
+      const gain = practice(1);
+      audio.playSfx(b.rarity >= 2 ? 'fanfare' : 'pickup');
+      spawnParticles(b.x, b.y, '#ffe870', 10);
+      player.emote = { kind: 'sparkle', t: 3 };
+      const sell = B.sellPrice(b.price, growth.intellect);
+      let msg = `[${B.RARITY_NAMES[Math.min(3, b.rarity)]}] '${b.name}'을(를) 잡았어요! (판매가 ${sell}벨 · 포획률 ${chancePct}%)`;
+      if (gain) msg += ` · ${gainText(gain)}`;
+      showToast(msg);
+      saveProgress();
+    } else {
+      b.hidden = B.BUG_FLEE_SECS;
+      audio.playSfx('pop');
+      spawnParticles(b.x, b.y, '#fff4c8', 5);
+      showToast(`앗! '${b.name}'이(가) 팔랑 달아났어요. (포획률 ${chancePct}% · 감성이 높을수록 잘 잡혀요)`);
+    }
+  }
+
+  /** 물뿌리개: 마른 꽃에 물을 주면 보람이 있고, 감성이 높을수록 꽃다발을 얻기 쉽다. */
+  function waterFlowers(rx, ry) {
+    audio.playSfx('splash');
+    spawnParticles(rx, ry, '#76cefc', 10);
+    let inReach = false, revived = false;
+    for (const f of flowers) {
+      if (Math.hypot((f.tx + 0.5) * TILE - rx, (f.ty + 0.5) * TILE - ry) < 54) {
+        inReach = true;
+        if (!f.watered) { f.watered = true; f.dry = B.FLOWER_DRY_SECS; revived = true; }
+      }
+    }
+    if (revived) {
+      const gotBouquet = Math.random() < B.bouquetChance(growth.artistry, growth.stress);
+      const gain = practice(4);
+      let msg;
+      if (gotBouquet) {
+        addItem(B.BOUQUET_NAME, B.BOUQUET_PRICE);
+        audio.playSfx('pickup');
+        msg = `꽃이 활짝 피어 '${B.BOUQUET_NAME}'을(를) 얻었어요!`;
+      } else {
+        msg = '목마른 꽃에 물을 듬뿍 주었어요! 반짝반짝!';
+      }
+      if (gain) msg += ` · ${gainText(gain)}`;
+      showToast(msg);
+      saveProgress();
+    } else if (inReach) {
+      showToast('이미 촉촉한 꽃이에요. 꽃이 마르면 다시 물을 주세요!');
+    } else {
+      showToast('물뿌리개를 뿌렸어요! 꽃 가까이에서 물을 주세요.');
+    }
+  }
+
+  /** 맨손 도구: 주민 대화 -> 집·상점 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 대련, 설산 명상) 순으로 시도한다. */
+  function useHand(rx, ry) {
+    const vIdx = villagers.findIndex(v => Math.hypot(v.x - player.x, v.y - player.y) < 70);
+    if (vIdx >= 0) { talkToVillager(vIdx); return; }
+    for (const c of cottages) {
+      if (Math.hypot((c.tx + 1) * TILE - player.x, (c.ty + 1.8) * TILE - player.y) < 76) {
+        if (c.isHome) { toggleHouse(); return; }
+        if (c.isShop) { audio.playSfx('door'); openModal('modalShop'); return; }
+      }
+    }
+    for (const tr of trees) {
+      if (Math.hypot((tr.tx + 0.5) * TILE - player.x, (tr.ty + 0.7) * TILE - player.y) < 68) { shakeTree(tr); return; }
+    }
+    const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
+    const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
+    const under = tileAt(cur[0], cur[1]), ahead = tileAt(front[0], front[1]);
+    if (under === TILES.FARMLAND || ahead === TILES.FARMLAND) harvestCrop([front, cur]);
+    else if (under === TILES.ARENA || ahead === TILES.ARENA) arenaDuel();
+    else if (regionAt(player.x, player.y).id === 'north') meditate();
+    else showToast('나무, 주민, 내 집 문, 농장 밭, 사막 투기장 근처에서 사용해 보세요!');
+  }
+
+  /** 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과를 한 줄로 알려 준다 (없으면 null). */
+  function contextHint() {
+    if (fishing) return fishing.biting ? '물고기가 물었어요! 지금 Space를 눌러 당기세요!' : '찌가 움직이길 기다리는 중...';
+    if (isIndoors || !backdrop.classList.contains('hidden')) return null;
+    if (activeTool === 0) {
+      const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
+      const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
+      const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
+      const under = tileAt(cur[0], cur[1]), ahead = tileAt(front[0], front[1]);
+      if (under === TILES.FARMLAND || ahead === TILES.FARMLAND) {
+        if (farmReady(front[0], front[1]) || farmReady(cur[0], cur[1])) {
+          return `밭 수확 (Space/E) · 상급 이상 ${pct(B.cropFineChance(growth.intellect, growth.stress))}% · 2개 수확 ${pct(B.doubleHarvestChance(growth.stamina, growth.stress))}%`;
+        }
+        return '이 밭은 다시 자라는 중이에요. 다 자란 작물을 찾아보세요!';
+      }
+      if (under === TILES.ARENA || ahead === TILES.ARENA) {
+        const wait = cdLeft(growth.cd.arena);
+        if (wait > 0) return `투기장 · 숨 고르는 중 (${Math.ceil(wait)}초)`;
+        const rank = arenaRankNow();
+        return `투기장 대련 (Space/E) · 상대 '${rank.name}' · 승률 ${pct(arenaWinChanceNow())}% · 상금 ${rank.prize}벨`;
+      }
+      if (regionAt(player.x, player.y).id === 'north') {
+        const wait = cdLeft(growth.cd.meditate);
+        if (wait > 0) return `설산 명상 · 다시 하려면 ${Math.ceil(wait)}초`;
+        return `설산 명상 (Space/E) · 스트레스 -${B.meditationRelief(growth.grace)}`;
+      }
+      return null;
+    }
+    if (activeTool === 1) {
+      const spot = fishSpotAt(player.x + player.fx * 76, player.y + player.fy * 76);
+      if (spot === null) return null;
+      return `${B.FISH_SPOT_NAMES[spot]} 낚시터 (Space/E) · 희귀 어종 ${pct(B.fishRareChance(spot, growth.artistry, growth.stress))}% · 입질 판정 ${B.biteWindow(spot, growth.grace).toFixed(1)}초`;
+    }
+    if (activeTool === 2) {
+      if (SEASONS[seasonIdx].id === 'winter') return null;
+      let best = null, bestDist = 130;
+      for (const b of butterflies) {
+        if (b.hidden > 0) continue;
+        const d = Math.hypot(b.x - player.x, b.y - player.y);
+        if (d < bestDist) { bestDist = d; best = b; }
+      }
+      if (!best) return null;
+      return `'${best.name}' [${B.RARITY_NAMES[Math.min(3, best.rarity)]}] 포획률 ${pct(B.bugCatchChance(best.rarity, growth.artistry, growth.stress))}% · 가까이에서 Space/E`;
+    }
+    return null;
+  }
+
   function performAction() {
     if (isIndoors) return;
     if (fishing) {
-      if (fishing.biting) {
-        const inSouthSea = regionAt(fishing.bx, fishing.by).id === 'south';
-        const pool = fishing.ocean
-          ? (inSouthSea
-            ? [['무지개 산호돔', 640], ['별빛 해마', 520], ['남국 청새치', 780], ['전설의 황금 참치', 1250]]
-            : [['참돔', 520], ['농어', 240], ['흰동가리', 380], ['황금도미', 950]])
-          : [['비단잉어', 480], ['붕어', 180], ['은어', 310], ['황금송어', 880]];
-        const [name, price] = pool[Math.floor(Math.random() * pool.length)];
-        addItem(name, price);
-        addGrowth(1, 0, 2, 0, 0, 0, -4);
-        recordIslandAction();
-        audio.playSfx('fanfare');
-        player.emote = { kind: 'joy', t: 3 };
-        spawnParticles(fishing.bx, fishing.by, '#a8e8ff', 12);
-        showToast(`대박! '${name}'을(를) 낚았어요! (${price} 벨)`);
-        addChat('낚시', `${player.name} 님이 ${name}을(를) 낚았습니다!`, true);
-      } else {
-        audio.playSfx('pop');
-        showToast('낚싯줄을 거두었어요.');
-      }
+      const f = fishing;
       fishing = null;
+      if (f.biting) landFish(f);
+      else { audio.playSfx('pop'); showToast('낚싯줄을 거두었어요.'); }
       return;
     }
 
@@ -791,99 +1383,17 @@
     const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
 
     if (activeTool === 0) {
-      for (const v of villagers) {
-        if (Math.hypot(v.x - player.x, v.y - player.y) < 70) {
-          const line = v.lines[Math.floor(Math.random() * v.lines.length)];
-          v.bubble = { text: line, t: 6.5 }; v.emote = { kind: 'heart', t: 4 };
-          addGrowth(0, 0, 0, 1, 2, 0, -2);
-          recordIslandAction();
-          audio.playSfx('chat');
-          addChat(v.name, line);
-          return;
-        }
-      }
-      for (const c of cottages) {
-        if (Math.hypot((c.tx + 1) * TILE - player.x, (c.ty + 1.8) * TILE - player.y) < 76) {
-          if (c.isHome) { toggleHouse(); return; }
-          if (c.isShop) { audio.playSfx('door'); openModal('modalShop'); return; }
-        }
-      }
-      for (const tr of trees) {
-        const tx = (tr.tx + 0.5) * TILE, ty = (tr.ty + 0.7) * TILE;
-        if (Math.hypot(tx - player.x, ty - player.y) < 68) {
-          tr.shake = 0.55;
-          addGrowth(2, 0, 0, 0, 0, 0, -1);
-          recordIslandAction();
-          audio.playSfx('pop');
-          spawnParticles(tx, ty - 28, '#68c65c', 10);
-          if (tr.fruits > 0) {
-            const cnt = tr.fruits; tr.fruits = 0;
-            for (let k = 0; k < cnt; k++) {
-              const a = k * 2.1 + 0.4;
-              drops.push({ x: tx + Math.cos(a) * 14, y: ty + 14 + Math.sin(a) * 8, z: 32, vz: 76, vx: Math.cos(a) * 40, vy: Math.sin(a) * 20 + 18, kind: tr.kind });
-            }
-            showToast(`나무를 흔들어 과일 ${cnt}개가 떨어졌어요!`);
-          } else showToast('나뭇잎이 살랑 흔들렸어요.');
-          return;
-        }
-      }
-      const under = tileAt(Math.floor(player.x / TILE), Math.floor(player.y / TILE));
-      const front = tileAt(Math.floor(rx / TILE), Math.floor(ry / TILE));
-      if (under === TILES.FARMLAND || front === TILES.FARMLAND) {
-        const crops = [['황금 밀', 180], ['신선 당근', 160], ['달콤 딸기', 220], ['수확 호박', 260]];
-        const [cname, cprice] = crops[Math.floor(Math.random() * crops.length)];
-        addItem(cname, cprice); addGrowth(2, 0, 1, 0, 0, 0, -2); recordIslandAction(); audio.playSfx('pickup');
-        player.emote = { kind: 'joy', t: 3 }; spawnParticles(rx, ry, '#f8d44a', 10);
-        showToast(`동쪽 숲 농장에서 '${cname}'을(를) 수확했어요! (+체력2)`);
-      } else if (under === TILES.ARENA || front === TILES.ARENA) {
-        const reward = 180 + Math.min(120, growth.stamina);
-        bells += reward; addGrowth(4, 0, 0, 1, 0, 2, 4); recordIslandAction(); audio.playSfx('fanfare');
-        player.emote = { kind: 'sparkle', t: 3.5 }; spawnFirework(player.x, player.y - 30, '#ffc648');
-        saveProgress(); updateStatusHud();
-        showToast(`서쪽 사막 투기장 대련 승리! 상금 +${reward}벨 & 체력+4 기품+2!`);
-      } else if (regionAt(player.x, player.y).id === 'north') {
-        addGrowth(0, 2, 2, 0, 0, 1, -15); recordIslandAction(); audio.playSfx('emote_music');
-        player.emote = { kind: 'heart', t: 3.5 }; spawnParticles(player.x, player.y - 24, '#d8f0ff', 12);
-        saveProgress();
-        showToast('북쪽 설산의 맑은 눈바람 속에서 휴식했어요! (스트레스 -15, 지성+2, 감성+2)');
-      } else {
-        showToast('나무, 주민, 내 집 문, 농장 밭, 사막 투기장 근처에서 사용해 보세요!');
-      }
+      useHand(rx, ry);
     } else if (activeTool === 1) {
-      const bx = player.x + player.fx * 76, by = player.y + player.fy * 76;
-      const t = tileAt(Math.floor(bx / TILE), Math.floor(by / TILE));
-      if (t === TILES.OCEAN || t === TILES.RIVER) {
-        audio.playSfx('splash');
-        fishing = { bx, by, wait: 1.8 + Math.random() * 2.0, biting: false, window: 0, ocean: t === TILES.OCEAN };
-        showToast('찌를 던졌어요! 물고기가 물면 Space를 누르세요!');
-      } else showToast('강가나 남쪽 부두를 바라보고 낚싯대를 던져 보세요!');
+      castFishingLine();
     } else if (activeTool === 2) {
-      for (const b of butterflies) {
-        if (Math.hypot(b.x - rx, b.y - ry) < 54) {
-          addItem(b.name, b.price);
-          addGrowth(1, 0, 2, 1, 0, 0, -3);
-          recordIslandAction();
-          audio.playSfx('fanfare');
-          spawnParticles(b.x, b.y, '#ffe870', 10);
-          player.emote = { kind: 'sparkle', t: 3 };
-          showToast(`우와! '${b.name}'을(를) 잡았어요! (${b.price} 벨)`);
-          b.hx = (VOX + 9 + Math.random() * 13) * TILE; b.hy = (VOY + 9 + Math.random() * 7) * TILE;
-          return;
-        }
-      }
-      audio.playSfx('pop');
-      showToast('잠자리채를 휘둘렀어요! 나비 가까이에서 잡아 보세요.');
+      swingNet(rx, ry);
     } else if (activeTool === 3) {
-      audio.playSfx('splash');
-      spawnParticles(rx, ry, '#76cefc', 10);
-      for (const f of flowers) if (Math.hypot((f.tx + 0.5) * TILE - rx, (f.ty + 0.5) * TILE - ry) < 54) f.watered = true;
-      addGrowth(0, 0, 2, 0, 0, 1, -3);
-      recordIslandAction();
-      showToast('꽃에 물을 듬뿍 주었어요! 반짝반짝!');
+      waterFlowers(rx, ry);
     } else if (activeTool === 4) {
       const tx = Math.floor(rx / TILE), ty = Math.floor(ry / TILE);
       if (tileAt(tx, ty) === TILES.GRASS && !flowers.some(f => f.tx === tx && f.ty === ty)) {
-        flowers.push({ tx, ty, kind: selectedFlower, watered: true });
+        flowers.push({ tx, ty, kind: selectedFlower, watered: true, dry: B.FLOWER_DRY_SECS });
         audio.playSfx('place');
         mp.broadcast({ type: 'flower', tx, ty, kind: selectedFlower });
         spawnParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, '#ffd282', 8);
@@ -949,10 +1459,12 @@
         if ((ownedIndoor[indoorBrush] || 0) > 0) {
           ownedIndoor[indoorBrush]--;
           house.items.push({ tx: gx, ty: gy, kind: indoorBrush });
+          // 집 꾸미기의 보람은 잠깐씩만 능력치에 반영된다 (연속 배치로 올릴 수 없다).
+          const cozy = tryTimedGain('decor', B.DECOR_COOLDOWN_SECS, B.GAIN_DECOR);
           audio.playSfx('place');
           saveProgress();
           renderIndoorDock();
-          showToast('실내 가구를 예쁘게 배치했어요!');
+          showToast(cozy ? `실내 가구를 예쁘게 배치했어요! (${gainText(B.GAIN_DECOR)})` : '실내 가구를 예쁘게 배치했어요!');
         } else showToast('보유 수량이 부족해요! 도토리 상점에서 구매해 보세요.');
       }
       return;
@@ -985,7 +1497,8 @@
         if (Math.hypot(v.x - player.x, v.y - player.y) < 130) v.emote = { kind: em, t: 4.0 };
       }
     }
-    addGrowth(0, 0, 0, 1, 1, 0, -1);
+    // 감정표현의 보람(매력·사교)은 25초에 한 번만 반영된다.
+    if (tryTimedGain('emote', B.EMOTE_COOLDOWN_SECS, B.GAIN_EMOTE)) saveProgress();
     mp.broadcast({ type: 'emote', id: localId, emote: em });
   }));
 
@@ -1134,165 +1647,373 @@
     saveProgress(); mp.broadcast(myAppearanceMsg('move')); renderProfileModal();
   });
 
-  const SCHED_SLOT_SECS = 1.8;
-  const SCHED_COOLDOWN_MS = 20000;
-  const CONTEST_COOLDOWN_MS = 15000;
+  // ---- 육성 창: 스케줄 · 능력 효과 · 도전 · 일기 ----
   let schedActiveSlot = -1; // -1 = idle, 0..2 = running period
   let schedSlotTimer = 0;
   let schedActivePlan = ['art', 'cafe', 'picnic'];
+  let growthTab = 0; // 0 스케줄, 1 능력 효과, 2 도전, 3 일기·트로피
+  let resetArmedUntil = 0;
 
-  function schedCooldownLeftSec() {
-    return Math.max(0, Math.ceil(((growth.nextScheduleAt || 0) - Date.now()) / 1000));
-  }
-  function contestCooldownLeftSec() {
-    return Math.max(0, Math.ceil(((growth.nextContestAt || 0) - Date.now()) / 1000));
-  }
+  function schedCooldownLeftSec() { return Math.ceil(cdLeft(growth.nextScheduleAt)); }
+  function contestCooldownLeftSec() { return Math.ceil(cdLeft(growth.nextContestAt)); }
   function canStartSchedule() {
     return schedActiveSlot < 0
       && growth.islandActions >= REQUIRED_ISLAND_ACTIONS
       && Date.now() >= (growth.nextScheduleAt || 0);
   }
   function canEnterContest() {
-    return schedActiveSlot < 0 && Date.now() >= (growth.nextContestAt || 0);
+    return schedActiveSlot < 0 && Date.now() >= (growth.nextContestAt || 0) && growth.contestTickets > 0;
+  }
+  function activityById(id) { return ACTIVITIES.find(a => a.id === id) || ACTIVITIES[0]; }
+
+  // 화면 글자가 실제로 바뀔 때만 DOM을 건드린다 (매 프레임 불리는 갱신용).
+  function setHtml(el, html) { if (el && el._lastHtml !== html) { el._lastHtml = html; el.innerHTML = html; } }
+  function setText(el, text) { if (el && el._lastText !== text) { el._lastText = text; el.textContent = text; } }
+  function condChipHtml(stress) {
+    const c = B.condition(stress);
+    return `<span class="cond-chip" style="background:${COND_COLORS[c].bg};color:${COND_COLORS[c].fg};">컨디션 ${B.CONDITION_NAMES[c]}</span>`;
   }
 
+  /** 육성 창이 열려 있는 동안 매 프레임 불려서 남은 시간과 버튼 상태만 고친다. */
   function updateScheduleControls() {
     const btn = document.getElementById('btnRunSchedule');
-    const hint = document.getElementById('schedHint');
-    const energyBox = document.getElementById('schedEnergyBox');
-    const progWrap = document.getElementById('schedProgressWrap');
-    const progLbl = document.getElementById('schedProgressLabel');
-    const progFill = document.getElementById('schedProgressFill');
     if (!btn) return;
+    const hint = document.getElementById('schedHint');
+    const progWrap = document.getElementById('schedProgressWrap');
     const isRunning = schedActiveSlot >= 0;
     const cd = schedCooldownLeftSec();
     const actCnt = growth.islandActions || 0;
     const hasEnergy = actCnt >= REQUIRED_ISLAND_ACTIONS;
-    if (energyBox) {
-      const ecol = hasEnergy ? '#389e60' : '#c4762a';
-      const pct = Math.min(100, (actCnt / REQUIRED_ISLAND_ACTIONS) * 100);
-      energyBox.innerHTML = `<span style="color:${ecol};font-weight:700;">일정 실행 에너지 (섬 활동): ${actCnt}/${REQUIRED_ISLAND_ACTIONS}</span><div class="bar-track" style="margin-top:3px;"><div class="bar-fill" style="width:${pct}%;background:${ecol};"></div></div>`;
-    }
-    const allowed = canStartSchedule();
-    btn.disabled = !allowed;
+    const ecol = hasEnergy ? '#389e60' : '#c4762a';
+    const epct = Math.min(100, (actCnt / REQUIRED_ISLAND_ACTIONS) * 100);
+    setHtml(document.getElementById('schedEnergyBox'),
+      `<span style="color:${ecol};font-weight:700;">일정 실행 에너지 (섬 활동): ${actCnt}/${REQUIRED_ISLAND_ACTIONS}</span><div class="bar-track" style="margin-top:3px;"><div class="bar-fill" style="width:${epct}%;background:${ecol};"></div></div>`);
+    btn.disabled = !canStartSchedule();
+    let btnText, hintText;
     if (isRunning) {
-      const act = ACTIVITIES.find(a => a.id === schedActivePlan[schedActiveSlot]) || ACTIVITIES[0];
-      const pct = Math.min(100, ((schedActiveSlot * SCHED_SLOT_SECS + schedSlotTimer) / (3 * SCHED_SLOT_SECS)) * 100);
-      btn.textContent = `스케줄 진행 중 (${schedActiveSlot + 1}/3교시)`;
-      hint.textContent = '하루씩 차례대로 일정을 진행하고 있어요!';
-      progWrap.classList.remove('hidden');
-      progLbl.textContent = `진행 중: ${schedActiveSlot + 1}교시 · ${act.name} 수행 중... (${schedActiveSlot + 1}/3)`;
-      progFill.style.width = `${pct.toFixed(1)}%`;
+      const act = activityById(schedActivePlan[schedActiveSlot]);
+      const p = Math.min(100, ((schedActiveSlot * SCHED_SLOT_SECS + schedSlotTimer) / (3 * SCHED_SLOT_SECS)) * 100);
+      btnText = `스케줄 진행 중 (${schedActiveSlot + 1}/3교시)`;
+      hintText = '하루씩 차례대로 일정을 진행하고 있어요!';
+      setText(document.getElementById('schedProgressLabel'), `진행 중: ${schedActiveSlot + 1}교시 · ${act.name} 수행 중... (${schedActiveSlot + 1}/3)`);
+      document.getElementById('schedProgressFill').style.width = `${p.toFixed(1)}%`;
     } else if (cd > 0 && !hasEnergy) {
-      btn.textContent = `잠금: 섬 활동 ${actCnt}/${REQUIRED_ISLAND_ACTIONS} · ${cd}초 대기`;
-      hint.textContent = '낚시·채집·농장 수확·투기장 대련·대화 등 섬 활동 3회를 하면 열려요!';
-      progWrap.classList.add('hidden');
+      btnText = `잠금: 섬 활동 ${actCnt}/${REQUIRED_ISLAND_ACTIONS} · ${cd}초 대기`;
+      hintText = '낚시·채집·농장 수확·투기장 대련·대화 등 섬 활동 3회를 하면 열려요!';
     } else if (!hasEnergy) {
-      btn.textContent = `잠금: 섬 활동 ${actCnt}/${REQUIRED_ISLAND_ACTIONS} 필요`;
-      hint.textContent = '낚시·채집·농장 수확·투기장 대련·대화 등 섬 활동 3회를 하면 열려요!';
-      progWrap.classList.add('hidden');
+      btnText = `잠금: 섬 활동 ${actCnt}/${REQUIRED_ISLAND_ACTIONS} 필요`;
+      hintText = '낚시·채집·농장 수확·투기장 대련·대화 등 섬 활동 3회를 하면 열려요!';
     } else if (cd > 0) {
-      btn.textContent = `다음 일정 대기 (${cd}초)`;
-      hint.textContent = '잠시 휴식 대기 중이에요!';
-      progWrap.classList.add('hidden');
+      btnText = `다음 일정 대기 (${cd}초)`;
+      hintText = '잠시 휴식 대기 중이에요!';
     } else {
-      btn.textContent = '3일 스케줄 실행!';
-      hint.textContent = '준비 완료! 1~3교시가 차례로 진행됩니다.';
-      progWrap.classList.add('hidden');
+      btnText = '3일 스케줄 실행!';
+      hintText = '준비 완료! 마치면 콘테스트 참가권 1장을 받아요.';
     }
-
-    const cTitle = document.getElementById('contestTitle');
-    const cCd = contestCooldownLeftSec();
-    if (cTitle) {
-      cTitle.textContent = cCd > 0
-        ? `수확제 콘테스트 도전 (다음 참가까지 ${cCd}초 대기)`
-        : '수확제 콘테스트 도전 (우승 시 +600벨 & 트로피)';
-    }
-    const cAllowed = canEnterContest();
-    document.querySelectorAll('#contestButtons button').forEach(b => { b.disabled = !cAllowed; });
+    setText(btn, btnText);
+    setText(hint, hintText);
+    progWrap.classList.toggle('hidden', !isRunning);
     document.querySelectorAll('#schedSlots select').forEach(s => { s.disabled = isRunning; });
+
+    // 도전 탭: 남은 대기 시간과 '도전' 버튼 상태
+    const cCd = contestCooldownLeftSec();
+    setText(document.getElementById('contestCdNote'), cCd > 0 ? `다음 참가까지 ${cCd}초` : '');
+    const cAllowed = canEnterContest();
+    document.querySelectorAll('#growthPanelChallenge [data-contest]').forEach(b => { b.disabled = !cAllowed; });
+    const aCd = Math.ceil(cdLeft(growth.cd.arena));
+    setText(document.getElementById('arenaCdNote'), aCd > 0 ? `숨 고르는 중 (${aCd}초)` : '');
   }
 
-  function renderGrowthModal() {
+  function renderGrowthHeader() {
     const [rankName, rankDesc] = growthRank();
-    const trophyTxt = growth.trophies.length ? `<div style="margin-top:4px;color:#b87818;font-weight:700;">획득 트로피: ${growth.trophies.join(' · ')}</div>` : '';
-    document.getElementById('growthRankBox').innerHTML = `<strong>${growth.day}일차 · 현재 칭호: ${rankName}</strong><br/><span>${rankDesc}</span>${trophyTxt}`;
+    document.getElementById('growthRankBox').innerHTML =
+      `<strong>${growth.day}일차 · 현재 칭호: ${rankName}</strong><span class="rank-bells">보유 ${bells.toLocaleString()}벨</span><br/><span>${rankDesc}</span>`;
 
-    const stats = [
-      ['체력', growth.stamina, '#e86c5c'], ['지성', growth.intellect, '#5c98e8'],
-      ['감성', growth.artistry, '#b87ce0'], ['매력', growth.charm, '#f280a8'],
-      ['사교', growth.social, '#56b87e'], ['기품', growth.grace, '#e8b23e'],
-    ];
-    document.getElementById('growthStatGrid').innerHTML = stats.map(([l, v, c]) =>
-      `<div class="stat-row"><span>${l}: ${v}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, (v / 120) * 100)}%;background:${c};"></div></div></div>`
-    ).join('');
-    const scol = growth.stress >= 75 ? '#e44444' : '#eea648';
-    document.getElementById('growthStressBox').innerHTML = `스트레스: ${growth.stress}/100<div class="bar-track" style="margin-top:3px;"><div class="bar-fill" style="width:${growth.stress}%;background:${scol};"></div></div>`;
+    document.getElementById('growthStatGrid').innerHTML = STAT_KEYS.map((k, i) => {
+      const v = growth[k], g = B.grade(v), next = B.nextGradeAt(v);
+      const lo = B.GRADE_MIN[g];
+      const fill = next === null ? 100 : Math.max(4, ((v - lo) / (next - lo)) * 100);
+      const nextTxt = next === null ? '최고 등급' : `${B.GRADE_NAMES[g + 1]}까지 ${next - v}`;
+      return `<div class="stat-row" title="${B.GRADE_NAMES[g]} 등급 · ${nextTxt}"><span><b style="color:${STAT_COLORS[i]}">${STAT_NAMES[i]} ${v}</b><span class="grade-tag">${B.GRADE_NAMES[g]}</span><span class="next-note">${nextTxt}</span></span><div class="bar-track"><div class="bar-fill" style="width:${fill}%;background:${STAT_COLORS[i]};"></div></div></div>`;
+    }).join('');
 
+    const cond = B.condition(growth.stress);
+    document.getElementById('growthStressBox').innerHTML =
+      `<div class="stress-head"><span>스트레스: ${growth.stress}/100</span>${condChipHtml(growth.stress)}<span class="small-note">활동 성과 x${B.CONDITION_MULT[cond].toFixed(2)}</span></div><div class="bar-track" style="margin-top:3px;"><div class="bar-fill" style="width:${growth.stress}%;background:${COND_COLORS[cond].fg};"></div></div>`;
+  }
+
+  /** 이번 계획의 예상 결과 (지금 능력치 기준) */
+  function renderScheduleForecast() {
+    const total = [0, 0, 0, 0, 0, 0, 0];
+    let totalBells = 0, cost = 0;
+    for (const id of growth.plan) {
+      const pv = activityPreview(activityById(id));
+      pv.deltas.forEach((d, i) => { total[i] += d; });
+      totalBells += pv.bells;
+      if (pv.bells < 0) cost -= pv.bells;
+    }
+    const bellTxt = totalBells >= 0 ? `+${totalBells}벨` : `${totalBells}벨`;
+    const short = cost > 0 && bells < cost;
+    const el = document.getElementById('schedForecast');
+    el.className = 'sched-forecast' + (short ? ' short' : '');
+    el.innerHTML = `이번 계획 예상: ${bellTxt} · ${gainText(total)}`
+      + (short ? `<div class="small-note">수강료·여행비로 ${cost}벨이 필요해요. 벨이 모자란 교시는 대신 쉬게 돼요.</div>` : '');
+  }
+
+  function renderGrowthScheduleTab() {
     const sl = document.getElementById('schedSlots');
     sl.innerHTML = '';
+    const labels = ACTIVITIES.map(a => [a.id, activityLabel(a)]);
     for (let i = 0; i < 3; i++) {
       const row = document.createElement('div');
       row.className = 'sched-row';
-      row.innerHTML = `<span>${i + 1}교시</span>`;
+      const lbl = document.createElement('span');
+      lbl.textContent = `${i + 1}교시`;
+      row.appendChild(lbl);
       const sel = document.createElement('select');
       sel.disabled = schedActiveSlot >= 0;
-      ACTIVITIES.forEach(a => {
+      labels.forEach(([id, text]) => {
         const opt = document.createElement('option');
-        opt.value = a.id;
-        opt.textContent = `[${a.cat}] ${a.name} (${a.desc})`;
-        if (growth.plan[i] === a.id) opt.selected = true;
+        opt.value = id;
+        opt.textContent = text;
+        if (growth.plan[i] === id) opt.selected = true;
         sel.appendChild(opt);
       });
-      sel.onchange = () => { growth.plan[i] = sel.value; saveProgress(); };
+      sel.onchange = () => { growth.plan[i] = sel.value; saveProgress(); renderScheduleForecast(); };
       row.appendChild(sel);
       sl.appendChild(row);
     }
+    renderScheduleForecast();
+  }
 
-    const cb = document.getElementById('contestButtons');
-    cb.innerHTML = '';
-    CONTESTS.forEach(c => {
-      const b = document.createElement('button');
-      b.className = 'pill-btn small';
-      b.textContent = c.name;
-      b.disabled = !canEnterContest();
-      b.onclick = () => {
-        if (!canEnterContest()) return showToast('스케줄 진행 중이거나 콘테스트 대기 시간이에요!');
-        growth.nextContestAt = Date.now() + CONTEST_COOLDOWN_MS;
-        const score = c.score(growth) + Math.floor(Math.random() * 18);
-        const rival = 135 + Math.floor(Math.random() * 35);
-        growth.day++;
-        if (score >= rival) {
-          bells += 600; addGrowth(2, 2, 3, 4, 4, 5, -15);
-          const tr = `${c.name} 우승`;
-          if (!growth.trophies.includes(tr)) growth.trophies.push(tr);
-          const msg = `축하합니다! '${c.name}' 우승! (내 점수 ${score} vs 라이벌 ${rival}) +600벨!`;
-          growth.diary.push(msg); addChat('콘테스트', msg, true);
-          launchFireworks(); audio.playSfx('fanfare'); showToast(msg);
-        } else {
-          bells += 120; addGrowth(1, 2, 2, 1, 2, 1, 4);
-          const msg = `'${c.name}' 아쉽게 준우승! (내 점수 ${score} vs 라이벌 ${rival}) 참가상 +120벨`;
-          growth.diary.push(msg); addChat('콘테스트', msg, true);
-          audio.playSfx('pop'); showToast(msg);
-        }
-        if (growth.diary.length > 24) growth.diary = growth.diary.slice(-24);
-        saveProgress(); updateStatusHud(); renderGrowthModal();
-      };
-      cb.appendChild(b);
-    });
+  /** '능력 효과' 탭: 능력치별로 지금 받고 있는 효과를 실제 숫자로 적는다 (체력, 지성, 감성, 매력, 사교, 기품 순서). */
+  function statEffectLines() {
+    const g = growth;
+    const rank = arenaRankNow();
+    const pay = (id) => activityPreview(activityById(id)).bells;
+    return [
+      [
+        `이동 속도 +${pct(B.moveSpeedMult(g.stamina, 0) - 1)}%`,
+        `투기장 전투력 ${Math.round(arenaPowerNow())} · '${rank.name}' 상대 승률 ${pct(arenaWinChanceNow())}%`,
+        `밭에서 2개 수확 ${pct(B.doubleHarvestChance(g.stamina, g.stress))}% · 나무 열매 덤 ${pct(B.bonusFruitChance(g.stamina, g.stress))}%`,
+        `과수원 알바 급여 ${pay('orchard')}벨`,
+      ],
+      [
+        `수업 성장량 +${pct(B.learnMult(g.intellect) - 1)}%`,
+        `상점 판매가 +${pct(B.sellMult(g.intellect) - 1)}%`,
+        `작물 상급 이상 확률 ${pct(B.cropFineChance(g.intellect, g.stress))}%`,
+        '지식 퀴즈 대회의 중심 능력 · 투기장 전투력 보조',
+      ],
+      [
+        `희귀 물고기: 강 ${pct(B.fishRareChance(0, g.artistry, g.stress))}% · 앞바다 ${pct(B.fishRareChance(1, g.artistry, g.stress))}% · 다도해 ${pct(B.fishRareChance(2, g.artistry, g.stress))}%`,
+        `나비 포획률: 일반 ${pct(B.bugCatchChance(0, g.artistry, g.stress))}% · 고급 ${pct(B.bugCatchChance(1, g.artistry, g.stress))}% · 희귀 ${pct(B.bugCatchChance(2, g.artistry, g.stress))}%`,
+        `물 줄 때 꽃다발 확률 ${pct(B.bouquetChance(g.artistry, g.stress))}%`,
+        `꽃집 알바 급여 ${pay('flower')}벨`,
+      ],
+      [
+        `주민 선물 확률 ${pct(B.giftChance(g.charm, 0))}% · 선물 ${B.giftBells(g.charm, 0)}벨부터`,
+        `돌발 이벤트 벨 보상 ${B.eventBells(g.charm)}벨`,
+        `카페 알바 급여 ${pay('cafe')}벨`,
+        '매력·기품 콘테스트와 예술 콩쿠르 점수에 반영',
+      ],
+      [
+        `대화 한 번에 우정 +${B.friendshipGain(g.social)}`,
+        `상점 구매 할인 ${pct(B.buyDiscount(g.social))}%`,
+        `스케줄 뒤 돌발 이벤트 확률 ${pct(B.eventChance(g.social))}%`,
+        `상점 알바 급여 ${pay('shop')}벨`,
+      ],
+      [
+        `스트레스가 ${pct(B.stressResist(g.grace))}% 덜 쌓임`,
+        `입질 판정: 강 ${B.biteWindow(0, g.grace).toFixed(1)}초 · 앞바다 ${B.biteWindow(1, g.grace).toFixed(1)}초 · 다도해 ${B.biteWindow(2, g.grace).toFixed(1)}초`,
+        `설산 명상 한 번에 스트레스 -${B.meditationRelief(g.grace)}`,
+        '모든 콘테스트 점수와 투기장 전투력 보조',
+      ],
+    ];
+  }
 
-    document.getElementById('growthDiary').innerHTML = growth.diary.slice(-6).map(l => `<div>• ${l}</div>`).join('');
+  function renderGrowthEffectsTab() {
+    const cond = B.condition(growth.stress);
+    const lines = statEffectLines();
+    const cards = STAT_KEYS.map((k, i) => {
+      const v = growth[k], g = B.grade(v), next = B.nextGradeAt(v);
+      const nextTxt = next === null ? '최고 등급' : `${B.GRADE_NAMES[g + 1]}까지 ${next - v}`;
+      return `<div class="effect-card" style="border-color:${STAT_COLORS[i]};">`
+        + `<div class="effect-head"><strong style="color:${STAT_COLORS[i]}">${STAT_NAMES[i]} ${v}</strong><span class="grade-tag">${B.GRADE_NAMES[g]}</span><span class="small-note">${nextTxt}</span></div>`
+        + lines[i].map(l => `<div class="effect-line">· ${esc(l)}</div>`).join('')
+        + '</div>';
+    }).join('');
+    document.getElementById('growthPanelEffects').innerHTML =
+      '<h3>육성으로 올린 능력치가 지금 섬 생활에 주는 효과</h3>'
+      + `<p class="small-note">컨디션 '${B.CONDITION_NAMES[cond]}': 확률·전투력·콘테스트 점수에 x${B.CONDITION_MULT[cond].toFixed(2)} 적용 중 (스트레스 25 미만이면 최상 x1.10, 75 이상이면 지침 x0.75)</p>`
+      + `<div class="effect-grid">${cards}</div>`;
+  }
+
+  function renderGrowthChallengeTab() {
+    const mult = B.conditionMult(growth.stress);
+    const cards = CONTESTS.map((c, k) => {
+      const lgIdx = Math.min(growth.contestLeague[k], B.LEAGUES.length - 1);
+      const lg = B.LEAGUES[lgIdx];
+      const base = B.contestBaseScore(k, growth);
+      const chance = B.contestWinChance(base, growth.stress, lgIdx);
+      const pi = STAT_KEYS.indexOf(c.primary);
+      return '<div class="challenge-card">'
+        + `<div class="challenge-head"><strong>${c.name} · ${lg.name}</strong><button class="pill-btn small accent" data-contest="${k}">도전</button></div>`
+        + `<div class="small-note">점수 = ${c.formula}</div>`
+        + `<div>내 점수 약 ${Math.round(base * mult)} vs 라이벌 약 ${Math.round(lg.rival)} · 예상 승률 ${pct(chance)}%</div>`
+        + `<div class="gold-text">우승 +${lg.prize}벨 · ${STAT_NAMES[pi]}+${B.CONTEST_WIN_PRIMARY} · 참가상 ${B.contestConsolation(lg.prize)}벨</div>`
+        + '</div>';
+    }).join('');
+
+    const last = B.ARENA_RANKS.length - 1;
+    const rankIdx = Math.min(growth.arenaRank, last);
+    const rank = B.ARENA_RANKS[rankIdx];
+    const promo = rankIdx < last
+      ? `<span>· 승급까지 ${growth.arenaWins}/${B.ARENA_WINS_TO_PROMOTE}승</span><div class="bar-track mini"><div class="bar-fill" style="width:${Math.min(100, (growth.arenaWins / B.ARENA_WINS_TO_PROMOTE) * 100)}%;background:#e89448;"></div></div>`
+      : '<span>· 최고 랭크 도전 중</span>';
+
+    const maxPoints = B.FRIEND_POINTS_PER_HEART * B.FRIEND_MAX_HEARTS;
+    const friends = villagers.map((v, i) => {
+      const pts = growth.friendship[i] || 0;
+      return `<span class="friend-chip"><b>${esc(v.name)}</b><span class="hearts">${heartText(B.friendshipHearts(pts))}</span><span class="small-note">${pts}/${maxPoints}</span></span>`;
+    }).join('');
+
+    document.getElementById('growthPanelChallenge').innerHTML =
+      `<div class="challenge-title"><h3>수확제 콘테스트 (리그전)</h3><span class="gold-text">참가권 ${growth.contestTickets}/${B.CONTEST_MAX_TICKETS}장</span><span class="small-note" id="contestCdNote"></span></div>`
+      + '<p class="small-note">3일 스케줄을 마칠 때마다 참가권 1장. 우승하면 상금과 트로피를 받고 다음 리그로 올라가요.</p>'
+      + `<div class="challenge-grid">${cards}</div>`
+      + `<div class="challenge-title section"><h3>서쪽 사막 투기장 (랭크 ${rankIdx + 1}/${B.ARENA_RANKS.length})</h3><span class="small-note" id="arenaCdNote"></span></div>`
+      + `<div>현재 상대 '${rank.name}' (전투력 ${Math.round(rank.power)}) · 승리 +${rank.prize}벨 · 격려금 ${B.arenaConsolation(rank.prize)}벨</div>`
+      + `<div class="arena-line"><b>내 전투력 ${Math.round(arenaPowerNow())} · 예상 승률 ${pct(arenaWinChanceNow())}%</b>${promo}</div>`
+      + `<p class="small-note">전투력 = (체력 + 기품×0.35 + 지성×0.15) × 컨디션. 투기장 바닥에서 Space/E로 대련 (${B.ARENA_COOLDOWN_SECS}초 간격, 스트레스 ${B.ARENA_STRESS_LIMIT} 이상이면 불가)</p>`
+      + '<div class="challenge-title section"><h3>동물 주민 우정</h3></div>'
+      + `<div class="friend-row">${friends}</div>`
+      + `<p class="small-note">대화 한 번에 우정 +${B.friendshipGain(growth.social)} (주민마다 ${B.TALK_COOLDOWN_SECS}초에 한 번). 하트가 늘면 매력·사교가 오르고, 5칸을 채우면 단짝 축하금 ${B.BEST_FRIEND_BONUS}벨!</p>`;
+    // 방금 새로 그렸으니 남은 시간 글자를 다시 채우게 한다.
     updateScheduleControls();
   }
 
-  document.getElementById('btnRunSchedule').addEventListener('click', () => {
+  function renderGrowthDiaryTab() {
+    const trophies = growth.trophies.length
+      ? `<div class="gold-text">${growth.trophies.map(esc).join(' · ')}</div>`
+      : '<p class="small-note">콘테스트 우승, 투기장 챔피언 격파, 주민과 단짝 되기로 트로피를 모아 보세요!</p>';
+    const armed = Date.now() < resetArmedUntil;
+    document.getElementById('growthPanelDiary').innerHTML =
+      `<h3>획득 트로피 ${growth.trophies.length}개</h3>${trophies}`
+      + '<h3>최근 육성 일기</h3>'
+      + `<div class="diary-box">${growth.diary.slice(-14).map(l => `<div>• ${esc(l)}</div>`).join('')}</div>`
+      + '<div class="reset-row">'
+      + `<button class="chip-btn${armed ? ' danger' : ''}" data-reset-growth>${armed ? '정말 처음부터 다시 할까요? (한 번 더 누르면 실행)' : '처음부터 다시 육성하기'}</button>`
+      + '<span class="small-note">능력치·리그·랭크·우정·트로피·일기만 처음으로 돌아가요. 벨과 수집품, 가구는 그대로예요.</span>'
+      + '</div>';
+    const box = document.querySelector('#growthPanelDiary .diary-box');
+    if (box) box.scrollTop = box.scrollHeight;
+  }
+
+  function renderGrowthModal() {
+    renderGrowthHeader();
+    document.querySelectorAll('#growthTabs [data-growth-tab]').forEach(b => b.classList.toggle('active', Number(b.dataset.growthTab) === growthTab));
+    ['growthPanelSchedule', 'growthPanelEffects', 'growthPanelChallenge', 'growthPanelDiary'].forEach((id, i) => {
+      document.getElementById(id).classList.toggle('hidden', i !== growthTab);
+    });
+    if (growthTab === 0) renderGrowthScheduleTab();
+    else if (growthTab === 1) renderGrowthEffectsTab();
+    else if (growthTab === 2) renderGrowthChallengeTab();
+    else renderGrowthDiaryTab();
+    updateScheduleControls();
+  }
+  function refreshGrowthModalIfOpen() {
+    if (!document.getElementById('modalGrowth').classList.contains('hidden')) renderGrowthModal();
+  }
+
+  document.querySelectorAll('#growthTabs [data-growth-tab]').forEach(b => b.addEventListener('click', () => {
+    growthTab = Number(b.dataset.growthTab) || 0;
+    audio.playSfx('pop');
+    renderGrowthModal();
+  }));
+  document.getElementById('growthPanelChallenge').addEventListener('click', (e) => {
+    const b = e.target.closest ? e.target.closest('[data-contest]') : null;
+    if (b) enterContest(Number(b.dataset.contest));
+  });
+  document.getElementById('growthPanelDiary').addEventListener('click', (e) => {
+    const b = e.target.closest ? e.target.closest('[data-reset-growth]') : null;
+    if (!b) return;
+    if (Date.now() < resetArmedUntil) { resetGrowth(); return; }
+    // 실수로 지우지 않도록 두 번 눌러야 실행된다.
+    resetArmedUntil = Date.now() + 5000;
+    audio.playSfx('pop');
+    renderGrowthDiaryTab();
+  });
+
+  /** 육성 기록만 처음으로 되돌린다 (벨·수집품·가구는 그대로). */
+  function resetGrowth() {
+    growth = defaultGrowth();
+    schedActiveSlot = -1;
+    schedSlotTimer = 0;
+    resetArmedUntil = 0;
+    growthTab = 0;
+    audio.playSfx('fanfare');
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
+    showToast('육성 기록을 처음부터 다시 시작했어요! (벨·수집품·가구는 그대로예요)');
+  }
+
+  /** 콘테스트 참가 (종목 번호 0~3). 참가권 1장을 쓰고, 종목별 현재 리그의 라이벌과 점수를 겨룬다. */
+  function enterContest(k) {
+    const c = CONTESTS[k];
+    if (!c) return;
+    if (schedActiveSlot >= 0 || contestCooldownLeftSec() > 0) {
+      showToast('스케줄 진행 중이거나 콘테스트 대기 시간이에요!');
+      return;
+    }
+    if (growth.contestTickets <= 0) {
+      showToast('콘테스트 참가권이 없어요! 3일 스케줄을 마치면 1장을 받아요.');
+      return;
+    }
+    growth.contestTickets--;
+    growth.nextContestAt = Date.now() + CONTEST_COOLDOWN_MS;
+    const lgIdx = Math.min(growth.contestLeague[k], B.LEAGUES.length - 1);
+    const lg = B.LEAGUES[lgIdx];
+    const base = B.contestBaseScore(k, growth);
+    const score = B.contestPlayerScore(base, growth.stress, Math.random());
+    const rival = B.contestRivalScore(lgIdx, Math.random());
+    const pi = STAT_KEYS.indexOf(c.primary);
+    growth.day++;
+    let msg;
+    if (score >= rival) {
+      bells += lg.prize;
+      addStat(pi, B.CONTEST_WIN_PRIMARY);
+      applyGain(B.GAIN_CONTEST_WIN);
+      addTrophy(`${c.name} ${lg.name} 우승`);
+      if (lgIdx + 1 < B.LEAGUES.length) {
+        growth.contestLeague[k] = lgIdx + 1;
+        msg = `축하합니다! '${c.name}' ${lg.name} 우승! (내 점수 ${score} vs 라이벌 ${rival}) 상금 +${lg.prize}벨 & 트로피 — 다음은 ${B.LEAGUES[lgIdx + 1].name} 도전!`;
+      } else {
+        msg = `축하합니다! '${c.name}' ${lg.name} 우승! (내 점수 ${score} vs 라이벌 ${rival}) 상금 +${lg.prize}벨 — 최고 리그의 왕좌를 지켰어요!`;
+      }
+      pushDiary(msg);
+      addChat('콘테스트', msg, true);
+      launchFireworks();
+      audio.playSfx('fanfare');
+    } else {
+      const consolation = B.contestConsolation(lg.prize);
+      bells += consolation;
+      addStat(pi, B.CONTEST_LOSE_PRIMARY);
+      addGrowth(0, 0, 0, 0, 0, 0, B.stressGain(B.CONTEST_LOSE_STRESS, growth.grace));
+      msg = `'${c.name}' ${lg.name} 아쉽게 준우승! (내 점수 ${score} vs 라이벌 ${rival}) 참가상 +${consolation}벨 — ${STAT_NAMES[pi]}을(를) 더 키워 다시 도전해 보세요!`;
+      pushDiary(msg);
+      addChat('콘테스트', msg, true);
+      audio.playSfx('pop');
+    }
+    showToast(msg);
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
+  }
+
+  function startSchedule() {
     if (!canStartSchedule()) {
-      const cd = schedCooldownLeftSec();
       if (schedActiveSlot >= 0) return showToast('이미 3일 스케줄이 진행 중이에요!');
       if (growth.islandActions < REQUIRED_ISLAND_ACTIONS) {
         return showToast(`섬 활동 ${growth.islandActions}/${REQUIRED_ISLAND_ACTIONS} 완료 후 다음 스케줄을 실행할 수 있어요!`);
       }
-      return showToast(`잠시 휴식 중이에요! ${cd}초 뒤에 실행할 수 있어요.`);
+      return showToast(`잠시 휴식 중이에요! ${schedCooldownLeftSec()}초 뒤에 실행할 수 있어요.`);
     }
     // Consume energy & persist cooldown IMMEDIATELY so refresh/double-click can never bypass it!
     growth.islandActions = 0;
@@ -1304,7 +2025,52 @@
     audio.playSfx('pop');
     showToast('3일 육성 스케줄을 시작했어요! 1교시부터 차례로 진행됩니다!');
     updateScheduleControls();
-  });
+  }
+  document.getElementById('btnRunSchedule').addEventListener('click', startSchedule);
+
+  /** 한 교시를 실제로 수행하고 일기에 적을 문장을 돌려준다. 효과는 그 순간의 능력치로 계산한다. */
+  function resolveScheduleSlot(i) {
+    const act = activityById(schedActivePlan[i]);
+    growth.day++;
+    const pv = activityPreview(act);
+    if (pv.bells < 0 && bells < -pv.bells) {
+      addGrowth(1, 0, 0, 0, 1, 0, -10);
+      return `${growth.day}일차 [${i + 1}교시] ${act.name} — 벨이 부족해(${-pv.bells}벨 필요) 대신 광장에서 쉬었어요 (스트레스 -10)`;
+    }
+    if (growth.stress >= 85 && act.kind !== 'rest') {
+      addGrowth(0, 0, 0, 0, 0, 0, 4);
+      return `${growth.day}일차 [${i + 1}교시] 피로가 쌓여 ${act.name}에 집중하지 못했어요! 휴식이 필요해요!`;
+    }
+    bells = Math.max(0, bells + pv.bells);
+    applyGain(pv.deltas);
+    const tierTxt = pv.tier !== null ? ` ${B.CLASS_TIER_NAMES[pv.tier]}` : '';
+    return `${growth.day}일차 [${i + 1}교시] ${act.name}${tierTxt} 완료! (${previewSummary(pv)})`;
+  }
+
+  /** 3일 스케줄을 마친 뒤의 돌발 주민 이벤트 하나를 적용하고 그 문장을 돌려준다. */
+  function rollScheduleEvent() {
+    switch (Math.floor(Math.random() * 5)) {
+      case 0:
+        addGrowth(0, 5, 0, 0, 2, 3, -4);
+        return '돌발 이벤트! 밤토리가 희귀한 별자리 책을 선물해 주었어요! (지성+5, 기품+3)';
+      case 1:
+        addGrowth(2, 0, 0, 3, 4, 0, -10);
+        return '돌발 이벤트! 복실이가 따뜻한 도토리 쿠키를 나눠 주었어요! (사교+4, 스트레스-10)';
+      case 2: {
+        // 매력이 높을수록 더 값진 조개를 선물받는다 (180 ~ 360벨)
+        const gift = B.eventBells(growth.charm);
+        bells += gift;
+        addGrowth(0, 0, 4, 3, 0, 0, -5);
+        return `돌발 이벤트! 모찌와 강가에서 반짝이는 황금 조개를 발견했어요! (+${gift}벨, 감성+4)`;
+      }
+      case 3:
+        addGrowth(0, 0, 5, 5, 2, 2, -8);
+        return '돌발 이벤트! 두부와 꽃밭에서 즉흥 미니 연주회를 열었어요! (감성+5, 매력+5)';
+      default:
+        addGrowth(4, 2, 2, 2, 2, 2, -6);
+        return '돌발 이벤트! 섬에 행운의 무지개가 떠서 모두 기운이 솟았어요! (전 능력치 상승!)';
+    }
+  }
 
   function tickGrowthSchedule(dt) {
     if (schedActiveSlot >= 0) {
@@ -1312,49 +2078,31 @@
       if (schedSlotTimer >= SCHED_SLOT_SECS) {
         schedSlotTimer = 0;
         const i = schedActiveSlot;
-        const act = ACTIVITIES.find(a => a.id === schedActivePlan[i]) || ACTIVITIES[0];
-        growth.day++;
-        let log = '';
-        if (act.bell < 0 && bells < -act.bell) {
-          log = `${growth.day}일차 [${i + 1}교시] 벨 부족으로 광장에서 휴식 (스트레스-10)`;
-          addGrowth(1, 0, 0, 0, 1, 0, -10);
-        } else if (growth.stress >= 85 && act.cat !== '휴식') {
-          log = `${growth.day}일차 [${i + 1}교시] 피로가 쌓여 ${act.name} 실패! 휴식이 필요해요!`;
-          addGrowth(0, 0, 0, 0, 0, 0, 4);
-        } else {
-          bells = Math.max(0, bells + act.bell);
-          addGrowth(...act.d);
-          log = `${growth.day}일차 [${i + 1}교시] ${act.name} 완료! (${act.desc})`;
-        }
-        growth.diary.push(log);
+        let log = resolveScheduleSlot(i);
+        pushDiary(log);
 
         if (i < 2) {
           schedActiveSlot = i + 1;
           audio.playSfx('pop');
           showToast(log);
         } else {
+          // 3교시까지 마쳤다: 콘테스트 참가권 1장, 돌발 주민 이벤트 판정, 다음 스케줄 대기 시작
           schedActiveSlot = -1;
           growth.nextScheduleAt = Date.now() + SCHED_COOLDOWN_MS;
-          let hadEvent = false;
-          if (Math.random() < 0.72) {
-            hadEvent = true;
-            const evs = [
-              () => { addGrowth(0, 5, 0, 0, 2, 3, -4); return '돌발 이벤트! 밤토리가 별자리 책을 선물해 주었어요! (지성+5, 기품+3)'; },
-              () => { addGrowth(2, 0, 0, 3, 4, 0, -10); return '돌발 이벤트! 복실이가 도토리 쿠키를 나눠 주었어요! (사교+4, 스트레스-10)'; },
-              () => { bells += 180; addGrowth(0, 0, 4, 3, 0, 0, -5); return '돌발 이벤트! 모찌와 강가에서 황금 조개를 발견했어요! (+180벨, 감성+4)'; },
-              () => { addGrowth(0, 0, 5, 5, 2, 2, -8); return '돌발 이벤트! 두부와 꽃밭에서 미니 연주회를 열었어요! (감성+5, 매력+5)'; },
-            ];
-            log = evs[Math.floor(Math.random() * evs.length)]();
-            growth.diary.push(log);
+          growth.contestTickets = Math.min(B.CONTEST_MAX_TICKETS, growth.contestTickets + 1);
+          // 사교가 높을수록 주민들이 더 자주 찾아온다 (40% ~ 85%)
+          const hadEvent = Math.random() < B.eventChance(growth.social);
+          if (hadEvent) {
+            log = rollScheduleEvent();
+            pushDiary(log);
           }
           audio.playSfx(hadEvent ? 'fanfare' : 'coin');
           player.emote = { kind: hadEvent ? 'sparkle' : 'joy', t: 4 };
           addChat('육성', log, true);
           showToast(log);
         }
-        if (growth.diary.length > 24) growth.diary = growth.diary.slice(-24);
         saveProgress(); updateStatusHud();
-        if (!document.getElementById('modalGrowth').classList.contains('hidden')) renderGrowthModal();
+        refreshGrowthModalIfOpen();
       }
     }
     if (!document.getElementById('modalGrowth').classList.contains('hidden')) {
@@ -1381,9 +2129,12 @@
 
   function renderBagModal() {
     const list = document.getElementById('bagList');
+    // 판매가는 지성(흥정)이 높을수록 오른다.
+    const sellPct = pct(B.sellMult(growth.intellect) - 1);
     list.innerHTML = inventory.length === 0
       ? '<div class="item-row">가방이 비어 있어요. 나무를 흔들거나 강가에서 낚시해 보세요!</div>'
-      : inventory.map(i => `<div class="item-row"><strong>${i.name} x${i.count}</strong><span>개당 ${i.price} 벨</span></div>`).join('');
+      : inventory.map(i => `<div class="item-row"><strong>${esc(i.name)} x${i.count}</strong><span>개당 ${B.sellPrice(i.price, growth.intellect)} 벨</span></div>`).join('')
+        + (sellPct > 0 ? `<div class="small-note">지성 흥정으로 판매가 +${sellPct}% 적용 중</div>` : '');
     const fp = document.getElementById('flowerPicker'); fp.innerHTML = '';
     FLOWERS.forEach(f => {
       const btn = document.createElement('button');
@@ -1403,8 +2154,12 @@
   }
 
   function renderShopModal() {
-    const total = inventory.reduce((s, i) => s + i.count * i.price, 0);
+    // 지성이 높을수록 비싸게 팔고(흥정), 사교가 높을수록 싸게 산다(단골 할인).
+    const baseTotal = inventory.reduce((s, i) => s + i.count * i.price, 0);
+    const total = inventory.reduce((s, i) => s + i.count * B.sellPrice(i.price, growth.intellect), 0);
     document.getElementById('shopBells').textContent = `보유 벨: ${bells.toLocaleString()} 벨`;
+    const perks = document.getElementById('shopPerks');
+    if (perks) perks.textContent = `지성 흥정: 판매가 +${pct(B.sellMult(growth.intellect) - 1)}% · 사교 단골 할인: 구매가 -${pct(B.buyDiscount(growth.social))}%`;
     const sellBtn = document.getElementById('btnSellAll');
     sellBtn.textContent = `수집품 모두 팔기 (+${total} 벨)`;
     sellBtn.disabled = total === 0;
@@ -1412,17 +2167,19 @@
       if (total <= 0) return;
       bells += total; inventory = []; audio.playSfx('coin');
       saveProgress(); updateStatusHud(); renderShopModal();
-      showToast(`수집품을 팔아 ${total} 벨을 얻었어요!`);
+      const haggle = total - baseTotal;
+      showToast(haggle > 0 ? `수집품을 팔아 ${total} 벨을 얻었어요! (지성 흥정 +${haggle}벨)` : `수집품을 팔아 ${total} 벨을 얻었어요!`);
     };
 
     const list = document.getElementById('shopFurnList'); list.innerHTML = '';
     FURNITURE_TYPES.forEach(f => {
+      const cost = B.buyPrice(f.cost, growth.social);
       const row = document.createElement('div'); row.className = 'item-row';
       row.innerHTML = `<span>${f.name} (보유 ${ownedFurn[f.id] || 0}개)</span>`;
-      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${f.cost} 벨 구매`; btn.disabled = bells < f.cost;
+      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${cost} 벨 구매`; btn.disabled = bells < cost;
       btn.onclick = () => {
-        if (bells < f.cost) return;
-        bells -= f.cost; ownedFurn[f.id] = (ownedFurn[f.id] || 0) + 1; selectedFurn = f.id;
+        if (bells < cost) return;
+        bells -= cost; ownedFurn[f.id] = (ownedFurn[f.id] || 0) + 1; selectedFurn = f.id;
         audio.playSfx('coin'); saveProgress(); updateStatusHud(); renderShopModal();
         showToast(`${f.name}을(를) 구매했어요!`);
       };
@@ -1431,12 +2188,13 @@
 
     const ilist = document.getElementById('shopIndoorList'); ilist.innerHTML = '';
     INDOOR_TYPES.forEach(f => {
+      const cost = B.buyPrice(f.cost, growth.social);
       const row = document.createElement('div'); row.className = 'item-row';
       row.innerHTML = `<span>${f.name} (보유 ${ownedIndoor[f.id] || 0}개)</span>`;
-      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${f.cost} 벨 구매`; btn.disabled = bells < f.cost;
+      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${cost} 벨 구매`; btn.disabled = bells < cost;
       btn.onclick = () => {
-        if (bells < f.cost) return;
-        bells -= f.cost; ownedIndoor[f.id] = (ownedIndoor[f.id] || 0) + 1; indoorBrush = f.id;
+        if (bells < cost) return;
+        bells -= cost; ownedIndoor[f.id] = (ownedIndoor[f.id] || 0) + 1; indoorBrush = f.id;
         audio.playSfx('coin'); saveProgress(); updateStatusHud(); renderShopModal();
         showToast(`실내 가구 '${f.name}'을(를) 구매했어요!`);
       };
@@ -1511,11 +2269,13 @@
       return;
     }
 
+    // 체력이 높을수록 발걸음이 빨라지고(최대 +20%), 지쳤을 때는 느려진다.
+    const speedMult = B.moveSpeedMult(growth.stamina, growth.stress);
     if (mx || my) {
       player.walkTarget = null; fishing = null;
       const len = Math.hypot(mx, my);
       player.fx = mx / len; player.fy = my / len;
-      const nx = player.x + player.fx * 165 * dt, ny = player.y + player.fy * 165 * dt;
+      const nx = player.x + player.fx * 165 * speedMult * dt, ny = player.y + player.fy * 165 * speedMult * dt;
       if (!isBlocked(nx, player.y)) player.x = nx;
       if (!isBlocked(player.x, ny)) player.y = ny;
       player.walk += dt * 10;
@@ -1523,7 +2283,7 @@
       const dx = player.walkTarget.x - player.x, dy = player.walkTarget.y - player.y, d = Math.hypot(dx, dy);
       if (d > 6) {
         player.fx = dx / d; player.fy = dy / d;
-        const nx = player.x + player.fx * 155 * dt, ny = player.y + player.fy * 155 * dt;
+        const nx = player.x + player.fx * 155 * speedMult * dt, ny = player.y + player.fy * 155 * speedMult * dt;
         let moved = false;
         if (!isBlocked(nx, player.y)) { player.x = nx; moved = true; }
         if (!isBlocked(player.x, ny)) { player.y = ny; moved = true; }
@@ -1555,7 +2315,8 @@
       if (!fishing.biting) {
         fishing.wait -= dt;
         if (fishing.wait <= 0) {
-          fishing.biting = true; fishing.window = 2.5;
+          // 입질 판정 시간: 먼 바다일수록 짧고, 기품(침착함)이 높을수록 길다.
+          fishing.biting = true; fishing.window = B.biteWindow(fishing.spot, growth.grace);
           audio.playSfx('bite');
           spawnParticles(fishing.bx, fishing.by, '#d2f5ff', 6);
           showToast('물고기가 물었어요! 지금 Space 또는 클릭!');
@@ -1585,9 +2346,15 @@
     for (const fw of fireworks) fw.age += dt;
     fireworks = fireworks.filter(fw => fw.age < fw.maxAge);
 
+    const nowMs = Date.now();
     for (const tr of trees) {
       if (tr.shake > 0) tr.shake = Math.max(0, tr.shake - dt);
-      if (tr.kind !== 'pine' && tr.fruits === 0) { tr.regrow += dt; if (tr.regrow > 22) { tr.fruits = 3; tr.regrow = 0; } }
+      // 흔든 나무의 열매는 90초 뒤에 다시 열린다.
+      if (tr.kind !== 'pine' && tr.fruits === 0 && nowMs >= tr.readyAt) tr.fruits = 3;
+    }
+    // 물을 준 꽃은 시간이 지나면 다시 마른다.
+    for (const fl of flowers) {
+      if (fl.watered) { fl.dry -= dt; if (fl.dry <= 0) { fl.watered = false; fl.dry = 0; } }
     }
     for (const d of drops) {
       if (d.z > 0 || d.vz > 0) {
@@ -1597,7 +2364,7 @@
     }
     drops = drops.filter(d => {
       if (d.z < 5 && Math.hypot(d.x - player.x, d.y - player.y) < 28) {
-        const info = d.kind === 'apple' ? ['사과', 120] : d.kind === 'peach' ? ['복숭아', 150] : ['오렌지', 130];
+        const info = FRUIT_INFO[d.kind] || FRUIT_INFO.orange;
         addItem(info[0], info[1]); audio.playSfx('pickup'); showToast(`${info[0]}을(를) 가방에 담았어요!`);
         return false;
       }
@@ -1611,7 +2378,10 @@
       const ok = f.ocean ? tile === TILES.OCEAN && ny > 36 * TILE && ny < (MAP_H - 1.5) * TILE && nx > 11 * TILE && nx < 54 * TILE : tile === TILES.RIVER && ny > (VOY + 4.5) * TILE && ny < (VOY + 17.5) * TILE;
       if (ok) { f.x = nx; f.y = ny; } else f.angle += 2.2;
     }
-    for (const b of butterflies) { b.phase += dt * 2.2; b.x = b.hx + Math.cos(b.phase * 0.7) * 44; b.y = b.hy + Math.sin(b.phase * 0.9) * 30; }
+    for (const b of butterflies) {
+      if (b.hidden > 0) b.hidden = Math.max(0, b.hidden - dt);
+      b.phase += dt * 2.2; b.x = b.hx + Math.cos(b.phase * 0.7) * 44; b.y = b.hy + Math.sin(b.phase * 0.9) * 30;
+    }
     for (const v of villagers) {
       if (v.bubble) { v.bubble.t -= dt; if (v.bubble.t <= 0) v.bubble = null; }
       if (v.emote) { v.emote.t -= dt; if (v.emote.t <= 0) v.emote = null; }
@@ -1738,13 +2508,22 @@
           ctx.fillStyle = '#7ac466'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
           ctx.fillStyle = '#8e623e'; roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 5); ctx.fill();
           const ccol = x < 57 ? (y < 28 ? '#f6ce4a' : '#ee4c6a') : (y < 28 ? '#f48630' : '#ee9a2a');
+          // 수확한 밭은 새싹 -> 잎 -> 열매 순으로 다시 자란다 (다 자라야 수확할 수 있다).
+          const grown = farmGrowth(x, y);
           for (let r = 0; r < 3; r++) {
             const ry = py + 10 + r * 14;
             ctx.strokeStyle = '#6c482a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + 5, ry); ctx.lineTo(px + TILE - 5, ry); ctx.stroke();
+            const sway = Math.sin(elapsed * 2.4 + x + r) * 1.4;
             for (let c = 0; c < 3; c++) {
-              const cx = px + 11 + c * 13 + Math.sin(elapsed * 2.4 + x + r) * 1.4;
-              ctx.fillStyle = '#52a644'; ctx.beginPath(); ctx.arc(cx, ry - 2, 3.8, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = ccol; ctx.beginPath(); ctx.arc(cx, ry - 4, 2.8, 0, Math.PI * 2); ctx.fill();
+              const bx = px + 11 + c * 13;
+              if (grown >= 1) {
+                ctx.fillStyle = '#52a644'; ctx.beginPath(); ctx.arc(bx + sway, ry - 2, 3.8, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = ccol; ctx.beginPath(); ctx.arc(bx + sway, ry - 4, 2.8, 0, Math.PI * 2); ctx.fill();
+              } else if (grown >= 0.5) {
+                ctx.fillStyle = '#60b04e'; ctx.beginPath(); ctx.arc(bx + sway * 0.6, ry - 1.5, 3, 0, Math.PI * 2); ctx.fill();
+              } else {
+                ctx.fillStyle = '#84cc68'; ctx.beginPath(); ctx.arc(bx, ry - 1, 1.6, 0, Math.PI * 2); ctx.fill();
+              }
             }
           }
         } else if (t === TILES.DESERT) {
@@ -1782,6 +2561,11 @@
         ctx.strokeStyle = '#429a3e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + ox, py + oy); ctx.lineTo(px + ox, py + oy - 7); ctx.stroke();
         ctx.fillStyle = meta.color; ctx.beginPath(); ctx.arc(px + ox, py + oy - 7, 4.5, 0, Math.PI * 2); ctx.fill();
       }
+      // 물을 머금은 꽃은 반짝이고, 마른 꽃은 반짝임이 없다 (물뿌리개로 다시 살릴 수 있다).
+      if (fl.watered) {
+        ctx.fillStyle = `rgba(235,252,255,${(0.25 + 0.55 * (Math.sin(elapsed * 4.5 + fl.tx) * 0.5 + 0.5)).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(px + 8, py - 10, 2.6, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
     const drawList = [];
@@ -1799,6 +2583,8 @@
     drawFestivalPlaza(sid);
     if (sid !== 'winter') {
       for (const b of butterflies) {
+        // 잡혔거나 놀라 달아난 나비는 잠시 보이지 않는다.
+        if (b.hidden > 0) continue;
         const flap = Math.abs(Math.sin(elapsed * 16 + b.phase)) * 5 + 2.5;
         ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x - flap, b.y - 2, 4.5, 0, Math.PI * 2); ctx.arc(b.x + flap, b.y - 2, 4.5, 0, Math.PI * 2); ctx.fill();
       }
@@ -2147,12 +2933,58 @@
     mmCtx.fillStyle = '#ffe03a'; mmCtx.beginPath(); mmCtx.arc((player.x / (MAP_W * TILE)) * mmCanvas.width, (player.y / (MAP_H * TILE)) * mmCanvas.height, 4, 0, Math.PI * 2); mmCtx.fill();
   }
 
+  // 도구 막대 위의 한 줄 안내: 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과
+  const contextHintEl = document.getElementById('contextHint');
+  let lastContextHint = null;
+  function updateContextHint() {
+    if (!contextHintEl) return;
+    const hint = contextHint();
+    if (hint === lastContextHint) return;
+    lastContextHint = hint;
+    contextHintEl.textContent = hint || '';
+    contextHintEl.classList.toggle('hidden', !hint);
+  }
+
   updateStatusHud();
+  if (cameFromOldBalance) {
+    // 밸런스 개편 전 저장 데이터로 이어서 하는 경우: 능력치와 벨은 그대로 두고 한 번만 알려 준다.
+    const notice = '밸런스 개편 안내: 이제 능력치가 낚시·채집·농장·투기장·상점·콘테스트 성과에 반영돼요. 수집품 가격표도 새로 맞췄어요!';
+    pushDiary(notice);
+    addChat('육성', `${notice} (육성 창의 '능력 효과' 탭에서 확인해 보세요)`, true);
+    saveProgress();
+  }
+
+  // 주소 끝에 ?open=growth&tab=2 처럼 적으면 그 창을 연 채로 시작한다 (화면 점검용).
+  {
+    const params = new URLSearchParams(window.location.search);
+    const openId = { growth: 'modalGrowth', shop: 'modalShop', bag: 'modalBag' }[params.get('open')];
+    if (openId) {
+      growthTab = Math.max(0, Math.min(3, parseInt(params.get('tab') || '0', 10) || 0));
+      openModal(openId);
+    }
+  }
+
+  // 자동 점검(tools/web_smoke.mjs)이 게임 규칙을 직접 불러 볼 수 있게 하는 훅. 평소에는 아무 일도 하지 않는다.
+  if (typeof window.__LEAF_TEST__ === 'function') {
+    window.__LEAF_TEST__({
+      B, player, trees, flowers, butterflies, villagers, drops: () => drops, ACTIVITIES, CONTESTS, TILE,
+      state: () => ({ growth, bells, inventory, fishing, activeTool, schedActiveSlot, isIndoors, seasonIdx, growthTab, farmReadyAt }),
+      setBells: (v) => { bells = v; },
+      patchGrowth: (patch) => { Object.assign(growth, patch); },
+      setSeasonIdx: (i) => { seasonIdx = i; },
+      setGrowthTab: (i) => { growthTab = i; },
+      performAction, selectTool, update, render, openModal, closeModals, toggleHouse,
+      enterContest, startSchedule, resetGrowth, contextHint, updateContextHint, saveProgress,
+      activityPreview, activityLabel, growthRank, tileAt, fishSpotAt, farmReady,
+    });
+  }
+
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     update(dt);
     render();
+    updateContextHint();
     const profEl = document.getElementById('modalProfile');
     if (profEl && !profEl.classList.contains('hidden')) {
       const pc = document.getElementById('portraitCanvas');
