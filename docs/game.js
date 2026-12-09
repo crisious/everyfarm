@@ -83,6 +83,7 @@
     'villager_squirrel', 'villager_puppy', 'villager_cat', 'villager_bunny',
     'visitor_girl', 'visitor_boy', 'player_hero',
     'prop_flower_arch', 'prop_campfire', 'prop_picnic',
+    'emote_wave', 'emote_heart', 'emote_joy', 'emote_music', 'emote_sparkle',
   ];
   const SPRITES = {};
   SPRITE_NAMES.forEach((name) => {
@@ -505,6 +506,7 @@
       } else if (msg.type === 'emote') {
         const r = remotes.get(msg.id);
         if (r) r.emote = { kind: msg.emote, t: 4.5 };
+        audio.playSfx(`emote_${msg.emote}`);
       } else if (msg.type === 'flower') {
         if (!flowers.some(f => f.tx === msg.tx && f.ty === msg.ty)) flowers.push({ tx: msg.tx, ty: msg.ty, kind: msg.kind, watered: true });
       } else if (msg.type === 'furniture') {
@@ -749,7 +751,17 @@
   }
   document.querySelectorAll('#toolButtons .pill-btn').forEach(b => b.addEventListener('click', () => selectTool(Number(b.dataset.tool))));
   document.querySelectorAll('.chip-btn[data-emote]').forEach(b => b.addEventListener('click', () => {
-    const em = b.dataset.emote; player.emote = { kind: em, t: 4.5 }; audio.playSfx('pop');
+    const em = b.dataset.emote;
+    player.emote = { kind: em, t: 4.5 };
+    audio.playSfx(`emote_${em}`);
+    const pcols = { wave: '#ffe070', heart: '#fc7c94', joy: '#ffce48', music: '#68bafc', sparkle: '#c698fc' };
+    if (!isIndoors) {
+      spawnParticles(player.x, player.y - 34, pcols[em] || '#ffe070', 8);
+      for (const v of villagers) {
+        if (Math.hypot(v.x - player.x, v.y - player.y) < 130) v.emote = { kind: em, t: 4.0 };
+      }
+    }
+    addGrowth(0, 0, 0, 1, 1, 0, -1);
     mp.broadcast({ type: 'emote', id: localId, emote: em });
   }));
 
@@ -1445,11 +1457,36 @@
     else if (f.kind === 'sign') { ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 22); ctx.stroke(); ctx.fillStyle = '#daae7a'; roundRect(px - 17, py - 31, 34, 18, 3); ctx.fill(); ctx.fillStyle = '#5c3a20'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('광장', px, py - 19); }
   }
 
+  function drawEmoteBadge(x, y, emote) {
+    if (!emote) return;
+    const floatY = Math.sin(elapsed * 5.2) * 3.5;
+    const fade = Math.max(0, Math.min(1, emote.t / 0.5));
+    const scale = (1.0 + Math.sin(elapsed * 7.5) * 0.06) * (0.7 + 0.3 * fade);
+    const px = x, py = y + floatY;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = 'rgba(48,36,24,0.18)';
+    ctx.beginPath(); ctx.arc(px, py + 2 * scale, 17.5 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fffdf5';
+    ctx.beginPath(); ctx.arc(px, py, 17.5 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d4ae76'; ctx.lineWidth = 2 * scale; ctx.stroke();
+    ctx.beginPath(); ctx.arc(px - 10 * scale, py + 14 * scale, 3.5 * scale, 0, Math.PI * 2); ctx.fill();
+    const img = SPRITES[`emote_${emote.kind}`];
+    if (img && img.complete && img.naturalHeight > 0) {
+      const maxD = 27 * scale;
+      const w = img.naturalWidth >= img.naturalHeight ? maxD : maxD * (img.naturalWidth / img.naturalHeight);
+      const h = img.naturalHeight > img.naturalWidth ? maxD : maxD * (img.naturalHeight / img.naturalWidth);
+      ctx.drawImage(img, px - w / 2, py - h / 2, w, h);
+    }
+    ctx.restore();
+  }
+
   function drawVillager(v) {
     const by = v.y - Math.abs(Math.sin(v.walk)) * 3.5;
     ctx.fillStyle = 'rgba(20,48,24,0.24)'; ctx.beginPath(); ctx.arc(v.x, v.y + 4, 14, 0, Math.PI * 2); ctx.fill();
     const sname = v.species === 'squirrel' ? 'villager_squirrel' : v.species === 'puppy' ? 'villager_puppy' : v.species === 'cat' ? 'villager_cat' : 'villager_bunny';
     drawSpriteBottom(sname, v.x, by + 6, v.species === 'bunny' ? 62 : 56, v.fx < -0.25);
+    if (v.emote) drawEmoteBadge(v.x + 20, by - 52, v.emote);
     drawNameplate(v.x, v.y + 15, v.name, false);
   }
 
@@ -1460,6 +1497,7 @@
     if (!drawSpriteBottom(sname, p.x, by + 6, 60, p.fx < -0.25)) {
       ctx.fillStyle = p.shirt; roundRect(p.x - 10.5, by - 18, 21, 19, 8); ctx.fill();
     }
+    if (p.emote) drawEmoteBadge(p.x + 20, by - 54, p.emote);
     drawNameplate(p.x, p.y + 15, p.name, isOnline);
   }
 

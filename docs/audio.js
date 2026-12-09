@@ -144,6 +144,25 @@ class LeafAudio {
     } else if (kind === 'firework') {
       this.playTone(140, 0.22, 0.16, 'triangle', 0);
       [980, 1240, 1560].forEach((f, idx) => this.playTone(f, 0.12, 0.07, 'sine', 0.08 + idx * 0.05));
+    } else if (kind === 'emote_wave') {
+      this.playTone(587.33, 0.09, 0.13, 'sine', 0);
+      this.playTone(880.0, 0.15, 0.14, 'triangle', 0.08);
+    } else if (kind === 'emote_heart') {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) =>
+        this.playTone(f, idx === 3 ? 0.22 : 0.09, 0.12, 'sine', idx * 0.07)
+      );
+    } else if (kind === 'emote_joy') {
+      [783.99, 987.77, 1174.66, 1567.98].forEach((f, idx) =>
+        this.playTone(f, idx === 3 ? 0.18 : 0.07, 0.12, 'triangle', idx * 0.055)
+      );
+    } else if (kind === 'emote_music') {
+      [523.25, 587.33, 659.25, 783.99, 659.25].forEach((f, idx) =>
+        this.playTone(f, idx === 4 ? 0.18 : 0.09, 0.13, 'sine', idx * 0.085)
+      );
+    } else if (kind === 'emote_sparkle') {
+      [880, 1108.73, 1318.51, 1760].forEach((f, idx) =>
+        this.playTone(f, idx === 3 ? 0.22 : 0.06, 0.11, 'sine', idx * 0.05)
+      );
     }
   }
 }
