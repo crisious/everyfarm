@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>나뭇잎 섬 이야기 · 멀티플레이어 힐링 섬 생활</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top-Left Status Card -->
+  <div class="hud-card top-left">
+    <div class="leaf-emblem" id="seasonEmblem" aria-hidden="true"></div>
+    <div class="status-info">
+      <div class="status-row">
+        <span class="island-title" id="islandTitle">나뭇잎 섬 이야기</span>
+        <span class="festival-pill" id="seasonPill">벚꽃 축제</span>
+        <span class="online-pill" id="onlineCount">접속 중 3명</span>
+      </div>
+      <div class="status-sub">
+        <span id="timeLabel">오후 2:30 · 화창한 낮</span>
+        <span class="sep">|</span>
+        <span class="bells-label" id="bellsLabel">1,250 벨</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-Right Action Buttons -->
+  <div class="hud-card top-right">
+    <button class="pill-btn" id="btnHouse">내 집</button>
+    <button class="pill-btn" id="btnFestival">계절/축제</button>
+    <button class="pill-btn" id="btnBag">가방</button>
+    <button class="pill-btn" id="btnShop">상점</button>
+    <button class="pill-btn accent" id="btnMulti">멀티</button>
+    <button class="pill-btn" id="btnTime">시간</button>
+    <button class="pill-btn active" id="btnSound">소리 ON</button>
+  </div>
+
+  <!-- Top-Center Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Bottom-Left Chat -->
+  <div class="hud-card chat-panel">
+    <div id="chatLog" class="chat-log"></div>
+    <form id="chatForm" class="chat-form">
+      <input id="chatInput" type="text" maxlength="60" placeholder="친구와 주민에게 말 걸기..." autocomplete="off" />
+      <button type="submit" class="pill-btn small">전송</button>
+    </form>
+  </div>
+
+  <!-- Bottom-Center Tool & Emote Bar (Outdoors) -->
+  <div class="hud-card tool-dock" id="outdoorDock">
+    <div class="tool-row" id="toolButtons">
+      <button class="pill-btn active" data-tool="0">1. 손/대화</button>
+      <button class="pill-btn" data-tool="1">2. 낚시대</button>
+      <button class="pill-btn" data-tool="2">3. 잠자리채</button>
+      <button class="pill-btn" data-tool="3">4. 물뿌리개</button>
+      <button class="pill-btn" data-tool="4">5. 꽃심기</button>
+      <button class="pill-btn" data-tool="5">6. 가구배치</button>
+    </div>
+    <div class="emote-row">
+      <span class="hint-text">감정표현:</span>
+      <button class="chip-btn" data-emote="wave">인사</button>
+      <button class="chip-btn" data-emote="heart">하트</button>
+      <button class="chip-btn" data-emote="joy">기쁨</button>
+      <button class="chip-btn" data-emote="music">노래</button>
+      <button class="chip-btn" data-emote="sparkle">반짝</button>
+      <span class="hint-text desktop-only">이동: WASD/클릭 · 행동: Space/E</span>
+    </div>
+  </div>
+
+  <!-- Bottom-Center Interior Decorating Bar (Indoors) -->
+  <div class="hud-card tool-dock hidden" id="indoorDock">
+    <div class="tool-row" id="indoorItemPicker"></div>
+    <div class="emote-row" id="indoorThemePicker"></div>
+  </div>
+
+  <!-- Mini-Map -->
+  <div class="minimap-wrap">
+    <canvas id="minimapCanvas" width="160" height="120"></canvas>
+  </div>
+
+  <!-- Modal Backdrop -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <!-- Bag & DIY Modal -->
+    <div id="modalBag" class="modal-card hidden">
+      <div class="modal-header">
+        <h2>가방 &amp; DIY 꾸미기</h2>
+        <button class="close-btn" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <h3>수집한 과일 · 물고기 · 곤충</h3>
+        <div id="bagList" class="item-list"></div>
+        <h3>심을 꽃 선택 (5번 도구)</h3>
+        <div id="flowerPicker" class="picker-row"></div>
+        <h3>배치할 가구 선택 (6번 도구)</h3>
+        <div id="furnPicker" class="picker-row"></div>
+      </div>
+    </div>
+
+    <!-- Shop & Wardrobe Modal -->
+    <div id="modalShop" class="modal-card hidden">
+      <div class="modal-header">
+        <h2>도토리 상점 &amp; 옷장</h2>
+        <button class="close-btn" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="shop-top">
+          <span class="bells-big" id="shopBells">보유 벨: 1,250 벨</span>
+          <button class="pill-btn accent" id="btnSellAll">수집품 모두 팔기</button>
+        </div>
+        <h3>야외 가구 구매 (멀티 동기화)</h3>
+        <div id="shopFurnList" class="item-list"></div>
+        <h3>집 내부 인테리어 가구 구매</h3>
+        <div id="shopIndoorList" class="item-list"></div>
+        <h3>캐릭터 꾸미기</h3>
+        <div class="custom-row">
+          <label>닉네임 <input id="nameInput" type="text" maxlength="12" value="나뭇잎 주민" /></label>
+        </div>
+        <div class="picker-row" id="hatPicker"></div>
+        <div class="picker-row" id="shirtPicker"></div>
+      </div>
+    </div>
+
+    <!-- Seasonal Festival Modal -->
+    <div id="modalFestival" class="modal-card hidden">
+      <div class="modal-header">
+        <h2>계절별 축제 이벤트</h2>
+        <button class="close-btn" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="mp-status" id="festivalDesc"></div>
+        <h3>계절과 축제 바꾸기 (배경음악도 함께 바뀝니다!)</h3>
+        <div class="picker-row" id="seasonPicker"></div>
+        <div class="mp-section">
+          <button class="pill-btn accent" id="btnLaunchFirework">광장 축하 폭죽 쏘기!</button>
+          <p class="mp-tip">멀티플레이 중인 친구들 화면에도 축제 계절과 폭죽이 실시간으로 동기화됩니다.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multiplayer Modal -->
+    <div id="modalMulti" class="modal-card hidden">
+      <div class="modal-header">
+        <h2>멀티플레이어 섬 초대 (GitHub Pages P2P)</h2>
+        <button class="close-btn" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="mp-status" id="mpStatus">솔로 모드 · 아래 버튼으로 내 섬을 열거나 친구 섬에 놀러 가세요!</div>
+        <div class="mp-section">
+          <h3>1. 내 섬 열고 친구 초대하기</h3>
+          <p class="mp-desc">별도 서버 없이 GitHub Pages에서 WebRTC로 친구들과 실시간 함께 플레이합니다.</p>
+          <div class="mp-row">
+            <button class="pill-btn accent" id="btnHostIsland">내 섬 열기 (초대 코드 생성)</button>
+            <button class="pill-btn hidden" id="btnCopyLink">초대 링크 복사</button>
+          </div>
+          <div id="inviteBox" class="invite-box hidden"></div>
+        </div>
+        <div class="mp-section">
+          <h3>2. 친구 섬 코드로 놀러 가기</h3>
+          <div class="mp-row">
+            <input id="joinCodeInput" type="text" placeholder="예: LEAF-4821" />
+            <button class="pill-btn accent" id="btnJoinIsland">친구 섬 방문</button>
+          </div>
+        </div>
+        <div class="mp-section">
+          <label class="toggle-row">
+            <input type="checkbox" id="chkDemoVisitors" checked />
+            <span>온라인 방문객 데모 표시 (혼자일 때도 친구들과 활기찬 섬)</span>
+          </label>
+          <p class="mp-tip">팁: 같은 브라우저에서 새 탭으로 이 페이지를 열면 오프라인에서도 즉시 다중 접속 테스트가 됩니다!</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PeerJS for serverless WebRTC multiplayer on GitHub Pages (gracefully optional offline) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="audio.js" defer></script>
+  <script src="multiplayer.js" defer></script>
+  <script src="game.js" defer></script>
+</body>
+</html>

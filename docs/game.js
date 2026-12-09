@@ -1,0 +1,1266 @@
+// 나뭇잎 섬 이야기 - GitHub Pages 멀티플레이어 동물의 숲 스타일 게임
+// 집 내부 인테리어 꾸미기 + 계절별 축제 이벤트 + Web Audio 배경음악 & 효과음 포함
+(() => {
+  const MAP_W = 32;
+  const MAP_H = 24;
+  const TILE = 48;
+  const ROOM_W = 10;
+  const ROOM_H = 8;
+  const ROOM_TILE = 58;
+
+  const TILES = { OCEAN: 0, SAND: 1, GRASS: 2, PATH: 3, PLAZA: 4, RIVER: 5, BRIDGE: 6, PIER: 7 };
+
+  const FLOWERS = [
+    { id: 'tulip_red', name: '빨간 튤립', color: '#ee565e' },
+    { id: 'tulip_yellow', name: '노란 튤립', color: '#fcd440' },
+    { id: 'cosmos_pink', name: '분홍 코스모스', color: '#f88eba' },
+    { id: 'rose_white', name: '하얀 장미', color: '#fcfaf6' },
+    { id: 'hyacinth_blue', name: '파란 히아신스', color: '#68a6f6' },
+  ];
+
+  const FURNITURE_TYPES = [
+    { id: 'bench', name: '통나무 벤치', cost: 250 },
+    { id: 'lamp', name: '정원 가로등', cost: 320 },
+    { id: 'campfire', name: '모닥불', cost: 280 },
+    { id: 'arch', name: '꽃 아치', cost: 450 },
+    { id: 'picnic', name: '피크닉 돗자리', cost: 200 },
+    { id: 'sign', name: '나무 표지판', cost: 150 },
+  ];
+
+  const INDOOR_TYPES = [
+    { id: 'bed', name: '포근한 침대', cost: 360 },
+    { id: 'table', name: '원목 테이블', cost: 220 },
+    { id: 'plant', name: '화분 식물', cost: 160 },
+    { id: 'musicbox', name: '축음기 오르골', cost: 300 },
+    { id: 'bookshelf', name: '원목 책장', cost: 280 },
+    { id: 'fireplace', name: '따스한 벽난로', cost: 420 },
+    { id: 'rug', name: '폭신한 러그', cost: 190 },
+    { id: 'sofa', name: '티타임 소파', cost: 340 },
+  ];
+
+  const WALLPAPERS = [
+    { id: 'cream', name: '크림 원목', bg: '#f8ecd4', stripe: '#ecdcb8' },
+    { id: 'sakura', name: '벚꽃 핑크', bg: '#fce2ea', stripe: '#f6cedc' },
+    { id: 'mint', name: '민트 보태니컬', bg: '#daf2e4', stripe: '#c4e4d2' },
+    { id: 'starry', name: '별빛 밤하늘', bg: '#2e3a66', stripe: '#3e4c7e' },
+  ];
+
+  const FLOORS = [
+    { id: 'oak', name: '따뜻한 오크', c1: '#daae7c', c2: '#d2a472' },
+    { id: 'check', name: '체크 타일', c1: '#f8f0de', c2: '#e0ceb2' },
+    { id: 'tatami', name: '포근한 다다미', c1: '#c4ce8e', c2: '#bac686' },
+  ];
+
+  const SEASONS = [
+    { id: 'spring', name: '봄 · 벚꽃 축제', short: '벚꽃 축제', badge: '#f286a8', desc: '분홍빛 벚꽃잎이 섬 가득 흩날리고 광장에 봄 축제 가랜드가 걸렸어요!' },
+    { id: 'summer', name: '여름 · 불꽃놀이 축제', short: '불꽃 축제', badge: '#4cb272', desc: '신나는 여름 불꽃놀이가 펼쳐져요! 폭죽을 쏘며 친구들과 축하해 보세요!' },
+    { id: 'autumn', name: '가을 · 단풍 수확제', short: '단풍 수확제', badge: '#e88438', desc: '단풍잎이 붉고 노랗게 물들고 광장에 수확 호박과 따스한 등불이 켜졌어요!' },
+    { id: 'winter', name: '겨울 · 눈꽃 별빛 축제', short: '눈꽃 축제', badge: '#6cb0e8', desc: '하얀 눈이 소복이 쌓이고 광장에 귀여운 눈사람과 별빛 전구가 반짝여요!' },
+  ];
+
+  const TIMES = [
+    { id: 'morning', label: '오전 9:15 · 상쾌한 아침', ocean: '#5cc6da', tint: 'rgba(235,252,245,0.08)', glow: false },
+    { id: 'noon', label: '오후 2:30 · 화창한 낮', ocean: '#4cbcd4', tint: null, glow: false },
+    { id: 'sunset', label: '오후 6:10 · 노을 지는 저녁', ocean: '#6898bc', tint: 'rgba(255,138,72,0.20)', glow: true },
+    { id: 'night', label: '오후 9:40 · 별빛 밤', ocean: '#20446c', tint: 'rgba(18,28,72,0.38)', glow: true },
+  ];
+
+  const SHIRTS = [
+    { name: '민트', color: '#4caf84' },
+    { name: '코랄', color: '#ec7276' },
+    { name: '하늘', color: '#68a8e8' },
+    { name: '노랑', color: '#f2c648' },
+    { name: '라벤더', color: '#a888e0' },
+  ];
+  const HATS = ['없음', '나뭇잎 모자', '밀짚모자', '베레모'];
+
+  const audio = new window.LeafAudio();
+
+  // Preload illustrated PNG sprites (generated storybook assets)
+  const SPRITE_NAMES = [
+    'cottage_home', 'cottage_shop', 'cottage_blue', 'cottage_orange',
+    'tree_sakura', 'tree_fruit', 'tree_autumn', 'tree_pine', 'tree_winter',
+    'villager_squirrel', 'villager_puppy', 'villager_cat',
+    'visitor_girl', 'visitor_boy', 'player_hero',
+  ];
+  const SPRITES = {};
+  SPRITE_NAMES.forEach((name) => {
+    const img = new Image();
+    img.src = `assets/${name}.png`;
+    SPRITES[name] = img;
+  });
+
+  function drawSpriteBottom(name, bx, by, heightPx, flipX = false) {
+    const img = SPRITES[name];
+    if (!img || !img.complete || img.naturalHeight === 0) return false;
+    const w = heightPx * (img.naturalWidth / img.naturalHeight);
+    ctx.save();
+    ctx.translate(bx, by);
+    if (flipX) ctx.scale(-1, 1);
+    ctx.drawImage(img, -w / 2, -heightPx, w, heightPx);
+    ctx.restore();
+    return true;
+  }
+
+  // Canvas Setup
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const mmCanvas = document.getElementById('minimapCanvas');
+  const mmCtx = mmCanvas.getContext('2d');
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = window.innerWidth * dpr;
+    canvas.height = window.innerHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Island Map
+  const map = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(TILES.OCEAN));
+  for (let y = 0; y < MAP_H; y++) {
+    for (let x = 0; x < MAP_W; x++) {
+      const nx = (x - 15.5) / 13.0, ny = (y - 11.5) / 9.2;
+      const dist = Math.hypot(nx, ny) + Math.sin(x * 0.55) * 0.08 + Math.cos(y * 0.7) * 0.07;
+      if (dist < 0.86) map[y][x] = TILES.GRASS;
+      else if (dist < 1.0) map[y][x] = TILES.SAND;
+    }
+  }
+  for (let y = 2; y < MAP_H - 1; y++) {
+    const rx = y < 8 ? 20 : y < 14 ? 19 : y < 18 ? 20 : 21;
+    if (map[y][rx] !== TILES.OCEAN) map[y][rx] = TILES.RIVER;
+    if (y >= 5 && y <= 17 && map[y][rx + 1] !== TILES.OCEAN) map[y][rx + 1] = TILES.RIVER;
+  }
+  for (let y = 10; y <= 13; y++) for (let x = 11; x <= 15; x++) map[y][x] = TILES.PLAZA;
+  for (let x = 7; x <= 24; x++) if (map[12][x] === TILES.GRASS) map[12][x] = TILES.PATH;
+  for (let y = 11; y <= 12; y++) for (let x = 19; x <= 20; x++) if (map[y][x] === TILES.RIVER) map[y][x] = TILES.BRIDGE;
+  for (let y = 7; y <= 20; y++) if (map[y][13] === TILES.GRASS || map[y][13] === TILES.SAND) map[y][13] = TILES.PATH;
+  for (let y = 20; y <= 22; y++) { map[y][13] = TILES.PIER; map[y][14] = TILES.PIER; }
+
+  const cottages = [
+    { tx: 9, ty: 6, roof: '#e26c66', wall: '#fcf5e5', label: '내 집', isShop: false, isHome: true },
+    { tx: 15, ty: 6, roof: '#52a88e', wall: '#fdf3da', label: '도토리 상점', isShop: true, isHome: false },
+    { tx: 23, ty: 7, roof: '#7898de', wall: '#f8f6ee', label: '밤토리의 집', isShop: false, isHome: false },
+    { tx: 6, ty: 14, roof: '#e8a656', wall: '#fcf4e6', label: '복실이의 집', isShop: false, isHome: false },
+  ];
+
+  const trees = [
+    [6, 8, 'apple'], [7, 10, 'apple'], [9, 15, 'apple'], [11, 16, 'peach'],
+    [16, 15, 'peach'], [17, 9, 'orange'], [22, 10, 'orange'], [24, 13, 'apple'],
+    [25, 11, 'peach'], [23, 15, 'orange'], [8, 17, 'pine'], [12, 5, 'pine'],
+    [18, 5, 'pine'], [21, 5, 'pine'], [5, 11, 'peach'], [26, 9, 'pine'], [17, 17, 'apple'],
+  ].filter(([x, y]) => map[y][x] === TILES.GRASS).map(([tx, ty, kind], i) => ({
+    id: i + 1, tx, ty, kind, fruits: kind === 'pine' ? 0 : 3, shake: 0, regrow: 0,
+  }));
+
+  const flowers = [
+    [10, 10, 'tulip_red'], [10, 11, 'tulip_yellow'], [10, 13, 'cosmos_pink'],
+    [16, 10, 'hyacinth_blue'], [16, 11, 'rose_white'], [16, 13, 'tulip_yellow'],
+    [12, 14, 'cosmos_pink'], [14, 14, 'tulip_red'], [15, 14, 'hyacinth_blue'],
+    [8, 13, 'tulip_yellow'], [9, 13, 'cosmos_pink'], [22, 13, 'rose_white'],
+    [22, 14, 'hyacinth_blue'], [11, 8, 'tulip_red'], [14, 8, 'tulip_yellow'],
+  ].map(([tx, ty, kind]) => ({ tx, ty, kind, watered: (tx + ty) % 3 === 0 }));
+
+  const furniture = [
+    { tx: 11, ty: 10, kind: 'lamp' }, { tx: 15, ty: 10, kind: 'lamp' },
+    { tx: 12, ty: 11, kind: 'bench' }, { tx: 14, ty: 11, kind: 'campfire' },
+    { tx: 13, ty: 9, kind: 'arch' }, { tx: 17, ty: 11, kind: 'sign' },
+    { tx: 15, ty: 16, kind: 'picnic' }, { tx: 12, ty: 19, kind: 'lamp' },
+  ];
+
+  const fishList = [];
+  for (let i = 0; i < 5; i++) fishList.push({ x: (19.4 + Math.random()) * TILE, y: (6 + i * 2.2) * TILE, angle: Math.random() * 6.28, size: 1.0, speed: 18, phase: i, ocean: false });
+  for (let i = 0; i < 5; i++) fishList.push({ x: (10.5 + i * 1.4) * TILE, y: (21.5 + Math.random() * 1.3) * TILE, angle: Math.random() * 6.28, size: 1.2, speed: 22, phase: i + 5, ocean: true });
+
+  const butterflies = [
+    { x: 10.5 * TILE, y: 11.5 * TILE, hx: 10.5 * TILE, hy: 11.5 * TILE, phase: 0.5, color: '#ffe05c', name: '노랑나비', price: 160 },
+    { x: 16.5 * TILE, y: 11.0 * TILE, hx: 16.5 * TILE, hy: 11.0 * TILE, phase: 2.0, color: '#6ec8ff', name: '모르포나비', price: 420 },
+    { x: 15.0 * TILE, y: 15.0 * TILE, hx: 15.0 * TILE, hy: 15.0 * TILE, phase: 3.7, color: '#ff96be', name: '분홍호랑나비', price: 260 },
+    { x: 22.5 * TILE, y: 13.5 * TILE, hx: 22.5 * TILE, hy: 13.5 * TILE, phase: 5.1, color: '#fffaf0', name: '배추흰나비', price: 140 },
+  ];
+
+  const villagers = [
+    {
+      name: '밤토리', species: 'squirrel', x: 15.2 * TILE, y: 11.4 * TILE, tx: 15.2 * TILE, ty: 11.4 * TILE,
+      fx: -1, fy: 0.2, walk: 0, wait: 4.5, fur: '#c67e4c', shirt: '#f2c648', accent: '#f8e2c6',
+      bubble: null, emote: { kind: 'joy', t: 8 },
+      lines: ['오늘 바람이 참 포근하네, 도토리!', '계절별 축제가 열리면 섬 분위기가 확 달라져!', '집 안 인테리어도 멋지게 꾸며 보자!'],
+    },
+    {
+      name: '복실이', species: 'puppy', x: 9.2 * TILE, y: 13.8 * TILE, tx: 9.2 * TILE, ty: 13.8 * TILE,
+      fx: 1, fy: 0, walk: 0, wait: 5, fur: '#f4d6a6', shirt: '#ec7680', accent: '#b0784a',
+      bubble: { text: '꽃에 물을 주니까 향기가 솔솔~', t: 10 }, emote: { kind: 'heart', t: 8 },
+      lines: ['꽃에 물을 주니까 향기가 솔솔~', '벚꽃 잎이 날리는 광장 진짜 예쁘지, 멍!', '남쪽 부두에서 큰 물고기가 펄쩍 뛰었어!'],
+    },
+    {
+      name: '모찌', species: 'cat', x: 18.0 * TILE, y: 10.2 * TILE, tx: 18.0 * TILE, ty: 10.2 * TILE,
+      fx: 1, fy: 0.2, walk: 0, wait: 5.2, fur: '#faf6f0', shirt: '#84b2e8', accent: '#f2b0bc',
+      bubble: { text: '강가에서 낚시하기 딱 좋은 날이다냥~', t: 9 }, emote: null,
+      lines: ['강가에서 낚시하기 딱 좋은 날이다냥~', '여름 불꽃놀이 폭죽 소리 정말 신난다냥!', '겨울엔 광장에 눈사람도 생긴대~'],
+    },
+    {
+      name: '두부', species: 'bunny', x: 14.0 * TILE, y: 15.6 * TILE, tx: 14.0 * TILE, ty: 15.6 * TILE,
+      fx: 0, fy: -1, walk: 0, wait: 4.8, fur: '#fcecf0', shirt: '#98ce92', accent: '#f6aabe',
+      bubble: null, emote: { kind: 'music', t: 8 },
+      lines: ['피크닉 돗자리에서 과일 나눠 먹을래, 깡총!', '배경음악 들으면서 산책하니까 너무 평화로워!', '내 집 벽지도 바꿔 볼 수 있대!'],
+    },
+  ];
+
+  // Saved State + House Interior
+  const localId = 'u_' + Math.random().toString(36).slice(2, 9);
+  const saved = (() => {
+    try { return JSON.parse(localStorage.getItem('leaf_island_save_v2') || 'null'); } catch (_) { return null; }
+  })();
+
+  const player = {
+    name: saved?.name || '나뭇잎 주민',
+    x: 13.0 * TILE, y: 12.6 * TILE, fx: 0.3, fy: 1.0, walk: 0, walkTarget: null,
+    skin: '#ffe0c4', hair: '#603e2a', shirt: saved?.shirt || '#4caf84', hat: saved?.hat ?? 1,
+    bubble: { text: '벚꽃 축제 중인 나뭇잎 섬에 어서 와!', t: 10 }, emote: { kind: 'heart', t: 7 }, toolSwing: 0,
+  };
+
+  let bells = saved?.bells ?? 1250;
+  let inventory = saved?.inventory || [{ name: '사과', count: 3, price: 120 }, { name: '복숭아', count: 2, price: 150 }];
+  let ownedFurn = saved?.ownedFurn || { bench: 2, lamp: 1, campfire: 1, picnic: 1, arch: 0, sign: 0 };
+  let ownedIndoor = saved?.ownedIndoor || { bed: 1, table: 1, plant: 2, musicbox: 1, bookshelf: 1, fireplace: 1, rug: 1, sofa: 1 };
+  let house = saved?.house || {
+    wallpaper: 'cream',
+    floor: 'oak',
+    items: [
+      { tx: 1, ty: 1, kind: 'bed' }, { tx: 4, ty: 1, kind: 'fireplace' },
+      { tx: 7, ty: 1, kind: 'bookshelf' }, { tx: 8, ty: 1, kind: 'plant' },
+      { tx: 4, ty: 4, kind: 'rug' }, { tx: 5, ty: 4, kind: 'table' },
+      { tx: 7, ty: 4, kind: 'sofa' }, { tx: 2, ty: 5, kind: 'musicbox' },
+    ],
+  };
+
+  let isIndoors = false;
+  let indoorX = 5.0, indoorY = 6.2;
+  let indoorBrush = 'plant';
+  let hoverRoomTile = null;
+
+  let seasonIdx = 0; // Spring Cherry Blossom Festival!
+  let timeIdx = 1;
+  let activeTool = 0;
+  let selectedFlower = 'tulip_red';
+  let selectedFurn = 'bench';
+  let showDemoVisitors = true;
+  let fishing = null;
+  let drops = [];
+  let particles = [];
+  let fireworks = [];
+  let camX = player.x, camY = player.y, zoom = 1.12, elapsed = 0;
+
+  function saveProgress() {
+    try {
+      localStorage.setItem('leaf_island_save_v2', JSON.stringify({
+        name: player.name, shirt: player.shirt, hat: player.hat, bells, inventory, ownedFurn, ownedIndoor, house,
+      }));
+    } catch (_) {}
+  }
+
+  const remotes = new Map();
+  remotes.set('demo_hana', {
+    id: 'demo_hana', name: '하늘', x: 17.5 * TILE, y: 14.3 * TILE, tx: 17.5 * TILE, ty: 14.3 * TILE,
+    fx: -1, fy: -0.2, walk: 0, skin: '#ffe4cc', hair: '#48342e', shirt: '#ee7e86', hat: 2,
+    bubble: { text: '벚꽃 축제 정말 예쁘다! 같이 폭죽 볼래?', t: 12 }, emote: { kind: 'wave', t: 8 }, simulated: true, wait: 5.5,
+  });
+  remotes.set('demo_minsu', {
+    id: 'demo_minsu', name: '민수', x: 13.0 * TILE, y: 9.4 * TILE, tx: 13.0 * TILE, ty: 9.4 * TILE,
+    fx: 0, fy: 1, walk: 0, skin: '#fcdcc0', hair: '#343038', shirt: '#66a6e8', hat: 3,
+    bubble: null, emote: { kind: 'sparkle', t: 8 }, simulated: true, wait: 5,
+  });
+
+  // UI Helpers
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+  }
+
+  const chatLogEl = document.getElementById('chatLog');
+  function addChat(sender, text, isSys = false) {
+    const div = document.createElement('div');
+    div.className = 'chat-entry' + (isSys ? ' sys' : '');
+    div.textContent = `[${sender}] ${text}`;
+    chatLogEl.appendChild(div);
+    while (chatLogEl.children.length > 30) chatLogEl.removeChild(chatLogEl.firstChild);
+    chatLogEl.scrollTop = chatLogEl.scrollHeight;
+  }
+  addChat('축제', '봄 벚꽃 축제가 열렸어요! 내 집 꾸미기도 해 보세요!', true);
+  addChat('하늘', '벚꽃 축제 정말 예쁘다! 같이 폭죽 볼래?');
+  addChat('밤토리', '오늘 바람이 참 포근하네, 도토리!');
+
+  function updateStatusHud() {
+    let remoteCount = 0;
+    for (const r of remotes.values()) if (!r.simulated || showDemoVisitors) remoteCount++;
+    const s = SEASONS[seasonIdx];
+    document.getElementById('islandTitle').textContent = isIndoors ? '내 집 인테리어' : '나뭇잎 섬 이야기';
+    document.getElementById('seasonPill').textContent = s.short;
+    document.getElementById('seasonEmblem').style.background = s.badge;
+    document.getElementById('onlineCount').textContent = `접속 ${1 + remoteCount}명`;
+    document.getElementById('bellsLabel').textContent = `${bells.toLocaleString()} 벨`;
+    document.getElementById('timeLabel').textContent = TIMES[timeIdx].label;
+    document.getElementById('btnHouse').textContent = isIndoors ? '섬으로' : '내 집';
+    document.getElementById('btnHouse').classList.toggle('active', isIndoors);
+    document.getElementById('outdoorDock').classList.toggle('hidden', isIndoors);
+    document.getElementById('indoorDock').classList.toggle('hidden', !isIndoors);
+    document.querySelector('.chat-panel').classList.toggle('hidden', isIndoors);
+    document.querySelector('.minimap-wrap').classList.toggle('hidden', isIndoors);
+  }
+
+  function renderIndoorDock() {
+    const ip = document.getElementById('indoorItemPicker');
+    ip.innerHTML = '';
+    const clearBtn = document.createElement('button');
+    clearBtn.className = 'pill-btn small' + (indoorBrush === null ? ' active' : '');
+    clearBtn.textContent = '치우기';
+    clearBtn.onclick = () => { indoorBrush = null; audio.playSfx('pop'); renderIndoorDock(); };
+    ip.appendChild(clearBtn);
+    INDOOR_TYPES.forEach(t => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn small' + (indoorBrush === t.id ? ' active' : '');
+      b.textContent = `${t.name}(${ownedIndoor[t.id] || 0})`;
+      b.onclick = () => { indoorBrush = t.id; audio.playSfx('pop'); renderIndoorDock(); };
+      ip.appendChild(b);
+    });
+
+    const tp = document.getElementById('indoorThemePicker');
+    tp.innerHTML = '<span class="hint-text">벽지:</span>';
+    WALLPAPERS.forEach(w => {
+      const b = document.createElement('button');
+      b.className = 'chip-btn';
+      if (house.wallpaper === w.id) b.style.background = '#54b27a', b.style.color = '#fff';
+      b.textContent = w.name;
+      b.onclick = () => { house.wallpaper = w.id; audio.playSfx('place'); saveProgress(); renderIndoorDock(); };
+      tp.appendChild(b);
+    });
+    const flLbl = document.createElement('span');
+    flLbl.className = 'hint-text';
+    flLbl.textContent = ' 바닥:';
+    tp.appendChild(flLbl);
+    FLOORS.forEach(f => {
+      const b = document.createElement('button');
+      b.className = 'chip-btn';
+      if (house.floor === f.id) b.style.background = '#54b27a', b.style.color = '#fff';
+      b.textContent = f.name;
+      b.onclick = () => { house.floor = f.id; audio.playSfx('place'); saveProgress(); renderIndoorDock(); };
+      tp.appendChild(b);
+    });
+  }
+
+  function toggleHouse() {
+    isIndoors = !isIndoors;
+    fishing = null;
+    player.walkTarget = null;
+    audio.setIndoors(isIndoors);
+    audio.playSfx('door');
+    if (isIndoors) {
+      indoorX = 5.0; indoorY = 6.2;
+      renderIndoorDock();
+      showToast('내 집에 들어왔어요! 바닥을 클릭해 인테리어를 꾸며 보세요!');
+    } else {
+      player.x = 10.0 * TILE; player.y = 8.4 * TILE;
+      showToast('나뭇잎 섬으로 나왔어요!');
+    }
+    updateStatusHud();
+  }
+
+  function setSeason(idx, broadcast = true) {
+    seasonIdx = idx;
+    const s = SEASONS[seasonIdx];
+    audio.setSeason(s.id);
+    audio.playSfx('fanfare');
+    updateStatusHud();
+    showToast(`${s.name}이(가) 시작되었어요!`);
+    addChat('축제', `${s.name} - ${s.desc}`, true);
+    if (broadcast) mp.broadcast({ type: 'season', seasonIdx });
+  }
+
+  function spawnFirework(x, y, color) {
+    fireworks.push({ x, y, age: 0, maxAge: 1.45, color });
+  }
+
+  function launchFireworks() {
+    if (isIndoors) toggleHouse();
+    const palette = ['#ff7298', '#ffdc52', '#66e0ff', '#c090ff', '#80f6a8'];
+    for (let i = 0; i < 3; i++) {
+      const fx = (11 + i * 2.4 + (Math.random() - 0.5)) * TILE;
+      const fy = (8.5 + Math.random() * 3.5) * TILE;
+      const color = palette[Math.floor(Math.random() * palette.length)];
+      spawnFirework(fx, fy, color);
+      mp.broadcast({ type: 'firework', x: fx, y: fy, color });
+    }
+    audio.playSfx('firework');
+    player.emote = { kind: 'joy', t: 4 };
+    showToast('팡팡! 광장 하늘에 축제 불꽃이 터졌어요!');
+  }
+
+  // Multiplayer
+  const mpStatusEl = document.getElementById('mpStatus');
+  const mp = new window.LeafMultiplayer(
+    localId,
+    (msg) => {
+      if (msg.type === 'peer_connected' || msg.type === 'connected_to_host') {
+        mp.broadcast({ type: 'hello', id: localId, name: player.name, x: player.x, y: player.y, shirt: player.shirt, hat: player.hat });
+        return;
+      }
+      if (msg.type === 'hello') {
+        const isNew = !remotes.has(msg.id);
+        remotes.set(msg.id, {
+          id: msg.id, name: msg.name || '친구', x: msg.x, y: msg.y, tx: msg.x, ty: msg.y,
+          fx: 0, fy: 1, walk: 0, skin: '#ffe0c4', hair: '#563a2a',
+          shirt: msg.shirt || '#4caf84', hat: msg.hat ?? 1,
+          bubble: { text: '안녕! 놀러 왔어~', t: 6 }, emote: { kind: 'wave', t: 5 }, simulated: false,
+        });
+        if (isNew) {
+          audio.playSfx('door');
+          addChat('방문', `${msg.name || '친구'} 님이 나뭇잎 섬에 도착했어요!`, true);
+          showToast(`${msg.name || '친구'} 님이 섬에 놀러 왔어요!`);
+          mp.broadcast({ type: 'hello', id: localId, name: player.name, x: player.x, y: player.y, shirt: player.shirt, hat: player.hat });
+        }
+        updateStatusHud();
+      } else if (msg.type === 'move') {
+        const r = remotes.get(msg.id);
+        if (r) { r.tx = msg.x; r.ty = msg.y; r.fx = msg.fx; r.fy = msg.fy; if (msg.name) r.name = msg.name; if (msg.shirt) r.shirt = msg.shirt; if (msg.hat !== undefined) r.hat = msg.hat; }
+      } else if (msg.type === 'chat') {
+        audio.playSfx('chat');
+        const r = remotes.get(msg.id);
+        if (r) r.bubble = { text: msg.text, t: 7 };
+        addChat(msg.name || '친구', msg.text);
+      } else if (msg.type === 'emote') {
+        const r = remotes.get(msg.id);
+        if (r) r.emote = { kind: msg.emote, t: 4.5 };
+      } else if (msg.type === 'flower') {
+        if (!flowers.some(f => f.tx === msg.tx && f.ty === msg.ty)) flowers.push({ tx: msg.tx, ty: msg.ty, kind: msg.kind, watered: true });
+      } else if (msg.type === 'furniture') {
+        furniture.push({ tx: msg.tx, ty: msg.ty, kind: msg.kind });
+      } else if (msg.type === 'season') {
+        setSeason(msg.seasonIdx, false);
+      } else if (msg.type === 'firework') {
+        spawnFirework(msg.x, msg.y, msg.color);
+        audio.playSfx('firework');
+      } else if (msg.type === 'leave') {
+        remotes.delete(msg.id);
+        updateStatusHud();
+      }
+    },
+    (status) => { mpStatusEl.textContent = status; showToast(status); }
+  );
+
+  setTimeout(() => {
+    mp.broadcast({ type: 'hello', id: localId, name: player.name, x: player.x, y: player.y, shirt: player.shirt, hat: player.hat });
+    const inviteCode = new URLSearchParams(window.location.search).get('island');
+    if (inviteCode) {
+      document.getElementById('joinCodeInput').value = inviteCode;
+      mp.joinIsland(inviteCode);
+    }
+  }, 500);
+
+  // Collision & Helpers
+  function tileAt(tx, ty) { return (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) ? TILES.OCEAN : map[ty][tx]; }
+  function isBlocked(px, py) {
+    const t = tileAt(Math.floor(px / TILE), Math.floor(py / TILE));
+    if (t === TILES.OCEAN || t === TILES.RIVER) return true;
+    for (const c of cottages) if (Math.abs(px - (c.tx + 1) * TILE) < TILE * 1.15 && Math.abs(py - (c.ty + 1) * TILE) < TILE * 0.78) return true;
+    for (const tr of trees) if (Math.hypot(px - (tr.tx + 0.5) * TILE, py - (tr.ty + 0.65) * TILE) < 16) return true;
+    for (const f of furniture) if (f.kind !== 'picnic' && f.kind !== 'arch' && Math.hypot(px - (f.tx + 0.5) * TILE, py - (f.ty + 0.55) * TILE) < 15) return true;
+    return false;
+  }
+  function addItem(name, price) {
+    const ex = inventory.find(i => i.name === name);
+    if (ex) ex.count++; else inventory.push({ name, count: 1, price });
+    saveProgress();
+  }
+  function spawnParticles(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) particles.push({ x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 60, vy: -15 - Math.random() * 35, life: 0.9, maxLife: 0.9, color });
+  }
+
+  function performAction() {
+    if (isIndoors) return;
+    if (fishing) {
+      if (fishing.biting) {
+        const pool = fishing.ocean
+          ? [['참돔', 520], ['농어', 240], ['흰동가리', 380], ['황금도미', 950]]
+          : [['비단잉어', 480], ['붕어', 180], ['은어', 310], ['황금송어', 880]];
+        const [name, price] = pool[Math.floor(Math.random() * pool.length)];
+        addItem(name, price);
+        audio.playSfx('fanfare');
+        player.emote = { kind: 'joy', t: 3 };
+        spawnParticles(fishing.bx, fishing.by, '#a8e8ff', 12);
+        showToast(`대박! '${name}'을(를) 낚았어요! (${price} 벨)`);
+        addChat('낚시', `${player.name} 님이 ${name}을(를) 낚았습니다!`, true);
+      } else {
+        audio.playSfx('pop');
+        showToast('낚싯줄을 거두었어요.');
+      }
+      fishing = null;
+      return;
+    }
+
+    player.toolSwing = 1;
+    const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
+
+    if (activeTool === 0) {
+      for (const v of villagers) {
+        if (Math.hypot(v.x - player.x, v.y - player.y) < 70) {
+          const line = v.lines[Math.floor(Math.random() * v.lines.length)];
+          v.bubble = { text: line, t: 6.5 }; v.emote = { kind: 'heart', t: 4 };
+          audio.playSfx('chat');
+          addChat(v.name, line);
+          return;
+        }
+      }
+      for (const c of cottages) {
+        if (Math.hypot((c.tx + 1) * TILE - player.x, (c.ty + 1.8) * TILE - player.y) < 76) {
+          if (c.isHome) { toggleHouse(); return; }
+          if (c.isShop) { audio.playSfx('door'); openModal('modalShop'); return; }
+        }
+      }
+      for (const tr of trees) {
+        const tx = (tr.tx + 0.5) * TILE, ty = (tr.ty + 0.7) * TILE;
+        if (Math.hypot(tx - player.x, ty - player.y) < 68) {
+          tr.shake = 0.55;
+          audio.playSfx('pop');
+          spawnParticles(tx, ty - 28, '#68c65c', 10);
+          if (tr.fruits > 0) {
+            const cnt = tr.fruits; tr.fruits = 0;
+            for (let k = 0; k < cnt; k++) {
+              const a = k * 2.1 + 0.4;
+              drops.push({ x: tx + Math.cos(a) * 14, y: ty + 14 + Math.sin(a) * 8, z: 32, vz: 76, vx: Math.cos(a) * 40, vy: Math.sin(a) * 20 + 18, kind: tr.kind });
+            }
+            showToast(`나무를 흔들어 과일 ${cnt}개가 떨어졌어요!`);
+          } else showToast('나뭇잎이 살랑 흔들렸어요.');
+          return;
+        }
+      }
+      showToast('나무, 주민, 내 집 문, 또는 도토리 상점 근처에서 사용해 보세요!');
+    } else if (activeTool === 1) {
+      const bx = player.x + player.fx * 76, by = player.y + player.fy * 76;
+      const t = tileAt(Math.floor(bx / TILE), Math.floor(by / TILE));
+      if (t === TILES.OCEAN || t === TILES.RIVER) {
+        audio.playSfx('splash');
+        fishing = { bx, by, wait: 1.8 + Math.random() * 2.0, biting: false, window: 0, ocean: t === TILES.OCEAN };
+        showToast('찌를 던졌어요! 물고기가 물면 Space를 누르세요!');
+      } else showToast('강가나 남쪽 부두를 바라보고 낚싯대를 던져 보세요!');
+    } else if (activeTool === 2) {
+      for (const b of butterflies) {
+        if (Math.hypot(b.x - rx, b.y - ry) < 54) {
+          addItem(b.name, b.price);
+          audio.playSfx('fanfare');
+          spawnParticles(b.x, b.y, '#ffe870', 10);
+          player.emote = { kind: 'sparkle', t: 3 };
+          showToast(`우와! '${b.name}'을(를) 잡았어요! (${b.price} 벨)`);
+          b.hx = (9 + Math.random() * 13) * TILE; b.hy = (9 + Math.random() * 7) * TILE;
+          return;
+        }
+      }
+      audio.playSfx('pop');
+      showToast('잠자리채를 휘둘렀어요! 나비 가까이에서 잡아 보세요.');
+    } else if (activeTool === 3) {
+      audio.playSfx('splash');
+      spawnParticles(rx, ry, '#76cefc', 10);
+      for (const f of flowers) if (Math.hypot((f.tx + 0.5) * TILE - rx, (f.ty + 0.5) * TILE - ry) < 54) f.watered = true;
+      showToast('꽃에 물을 듬뿍 주었어요! 반짝반짝!');
+    } else if (activeTool === 4) {
+      const tx = Math.floor(rx / TILE), ty = Math.floor(ry / TILE);
+      if (tileAt(tx, ty) === TILES.GRASS && !flowers.some(f => f.tx === tx && f.ty === ty)) {
+        flowers.push({ tx, ty, kind: selectedFlower, watered: true });
+        audio.playSfx('place');
+        mp.broadcast({ type: 'flower', tx, ty, kind: selectedFlower });
+        spawnParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, '#ffd282', 8);
+        showToast('예쁜 꽃을 심었어요!');
+      } else showToast('빈 잔디 위에서 꽃을 심을 수 있어요!');
+    } else if (activeTool === 5) {
+      const tx = Math.floor(rx / TILE), ty = Math.floor(ry / TILE);
+      const t = tileAt(tx, ty);
+      if ((t === TILES.GRASS || t === TILES.PLAZA || t === TILES.SAND) && (ownedFurn[selectedFurn] || 0) > 0) {
+        ownedFurn[selectedFurn]--;
+        furniture.push({ tx, ty, kind: selectedFurn });
+        audio.playSfx('place');
+        mp.broadcast({ type: 'furniture', tx, ty, kind: selectedFurn });
+        saveProgress();
+        showToast('가구를 섬에 배치했어요!');
+      } else showToast('가구가 부족하거나 놓을 수 없는 자리예요!');
+    }
+  }
+
+  function roomOrigin() {
+    const W = window.innerWidth, H = window.innerHeight;
+    const rw = ROOM_W * ROOM_TILE, rh = ROOM_H * ROOM_TILE, wallH = 82;
+    return { ox: W / 2 - rw / 2, oy: H / 2 - (rh + wallH) / 2 + wallH, rw, rh, wallH };
+  }
+
+  // Input Handling
+  const keys = {};
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    keys[e.code] = true;
+    if (!isIndoors && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); performAction(); }
+    if (!isIndoors && e.code.startsWith('Digit')) {
+      const idx = parseInt(e.code.slice(5), 10) - 1;
+      if (idx >= 0 && idx < 6) selectTool(idx);
+    }
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (!isIndoors) { hoverRoomTile = null; return; }
+    const { ox, oy } = roomOrigin();
+    const gx = Math.floor((e.clientX - ox) / ROOM_TILE);
+    const gy = Math.floor((e.clientY - oy) / ROOM_TILE);
+    hoverRoomTile = (gx >= 0 && gy >= 0 && gx < ROOM_W && gy < ROOM_H) ? { x: gx, y: gy } : null;
+  });
+
+  canvas.addEventListener('click', (e) => {
+    if (isIndoors) {
+      const { ox, oy } = roomOrigin();
+      const gx = Math.floor((e.clientX - ox) / ROOM_TILE);
+      const gy = Math.floor((e.clientY - oy) / ROOM_TILE);
+      if (gx < 0 || gy < 0 || gx >= ROOM_W || gy >= ROOM_H) return;
+      if (gy === ROOM_H - 1 && (gx === 4 || gx === 5)) { toggleHouse(); return; }
+      const exIdx = house.items.findIndex(it => it.tx === gx && it.ty === gy);
+      if (exIdx >= 0) {
+        const [rem] = house.items.splice(exIdx, 1);
+        ownedIndoor[rem.kind] = (ownedIndoor[rem.kind] || 0) + 1;
+        audio.playSfx('pop');
+        saveProgress();
+        renderIndoorDock();
+        showToast('가구를 가방으로 정리했어요!');
+      } else if (indoorBrush) {
+        if ((ownedIndoor[indoorBrush] || 0) > 0) {
+          ownedIndoor[indoorBrush]--;
+          house.items.push({ tx: gx, ty: gy, kind: indoorBrush });
+          audio.playSfx('place');
+          saveProgress();
+          renderIndoorDock();
+          showToast('실내 가구를 예쁘게 배치했어요!');
+        } else showToast('보유 수량이 부족해요! 도토리 상점에서 구매해 보세요.');
+      }
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const wx = camX + (e.clientX - rect.width / 2) / zoom;
+    const wy = camY + (e.clientY - rect.height / 2) / zoom;
+    if (Math.hypot(wx - player.x, wy - player.y) < 58) performAction();
+    else player.walkTarget = { x: wx, y: wy };
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    if (!isIndoors) zoom = Math.max(0.75, Math.min(1.65, zoom - e.deltaY * 0.0008));
+  }, { passive: true });
+
+  // HUD Controls
+  function selectTool(idx) {
+    activeTool = idx; fishing = null; audio.playSfx('pop');
+    document.querySelectorAll('#toolButtons .pill-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.tool) === idx));
+  }
+  document.querySelectorAll('#toolButtons .pill-btn').forEach(b => b.addEventListener('click', () => selectTool(Number(b.dataset.tool))));
+  document.querySelectorAll('.chip-btn[data-emote]').forEach(b => b.addEventListener('click', () => {
+    const em = b.dataset.emote; player.emote = { kind: em, t: 4.5 }; audio.playSfx('pop');
+    mp.broadcast({ type: 'emote', id: localId, emote: em });
+  }));
+
+  document.getElementById('chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('chatInput');
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = '';
+    player.bubble = { text, t: 7 }; audio.playSfx('chat');
+    addChat(player.name, text);
+    mp.broadcast({ type: 'chat', id: localId, name: player.name, text });
+  });
+
+  document.getElementById('btnHouse').addEventListener('click', toggleHouse);
+  document.getElementById('btnTime').addEventListener('click', () => {
+    timeIdx = (timeIdx + 1) % TIMES.length; audio.playSfx('pop'); updateStatusHud();
+    showToast(`시간대가 '${TIMES[timeIdx].label}'으로 바뀌었어요!`);
+  });
+  document.getElementById('btnSound').addEventListener('click', () => {
+    const muted = audio.toggleMute();
+    const b = document.getElementById('btnSound');
+    b.textContent = muted ? '소리 OFF' : '소리 ON';
+    b.classList.toggle('active', !muted);
+    showToast(muted ? '배경음악과 효과음을 음소거했어요.' : '배경음악과 효과음을 켰어요!');
+  });
+
+  // Modals
+  const backdrop = document.getElementById('modalBackdrop');
+  function closeModals() {
+    backdrop.classList.add('hidden');
+    document.querySelectorAll('.modal-card').forEach(m => m.classList.add('hidden'));
+  }
+  function openModal(id) {
+    closeModals();
+    backdrop.classList.remove('hidden');
+    document.getElementById(id).classList.remove('hidden');
+    if (id === 'modalBag') renderBagModal();
+    if (id === 'modalShop') renderShopModal();
+    if (id === 'modalFestival') renderFestivalModal();
+  }
+  document.getElementById('btnBag').addEventListener('click', () => openModal('modalBag'));
+  document.getElementById('btnShop').addEventListener('click', () => openModal('modalShop'));
+  document.getElementById('btnFestival').addEventListener('click', () => openModal('modalFestival'));
+  document.getElementById('btnMulti').addEventListener('click', () => openModal('modalMulti'));
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeModals));
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModals(); });
+
+  function renderFestivalModal() {
+    const s = SEASONS[seasonIdx];
+    document.getElementById('festivalDesc').textContent = `${s.name} — ${s.desc}`;
+    const sp = document.getElementById('seasonPicker');
+    sp.innerHTML = '';
+    SEASONS.forEach((item, idx) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn small' + (seasonIdx === idx ? ' active' : '');
+      b.textContent = item.name;
+      b.onclick = () => { setSeason(idx, true); renderFestivalModal(); };
+      sp.appendChild(b);
+    });
+  }
+  document.getElementById('btnLaunchFirework').addEventListener('click', () => { launchFireworks(); closeModals(); });
+
+  function renderBagModal() {
+    const list = document.getElementById('bagList');
+    list.innerHTML = inventory.length === 0
+      ? '<div class="item-row">가방이 비어 있어요. 나무를 흔들거나 강가에서 낚시해 보세요!</div>'
+      : inventory.map(i => `<div class="item-row"><strong>${i.name} x${i.count}</strong><span>개당 ${i.price} 벨</span></div>`).join('');
+    const fp = document.getElementById('flowerPicker'); fp.innerHTML = '';
+    FLOWERS.forEach(f => {
+      const btn = document.createElement('button');
+      btn.className = 'pill-btn small' + (selectedFlower === f.id ? ' active' : '');
+      btn.textContent = f.name;
+      btn.onclick = () => { selectedFlower = f.id; selectTool(4); renderBagModal(); };
+      fp.appendChild(btn);
+    });
+    const fnp = document.getElementById('furnPicker'); fnp.innerHTML = '';
+    FURNITURE_TYPES.forEach(f => {
+      const btn = document.createElement('button');
+      btn.className = 'pill-btn small' + (selectedFurn === f.id ? ' active' : '');
+      btn.textContent = `${f.name} (${ownedFurn[f.id] || 0})`;
+      btn.onclick = () => { selectedFurn = f.id; selectTool(5); renderBagModal(); };
+      fnp.appendChild(btn);
+    });
+  }
+
+  function renderShopModal() {
+    const total = inventory.reduce((s, i) => s + i.count * i.price, 0);
+    document.getElementById('shopBells').textContent = `보유 벨: ${bells.toLocaleString()} 벨`;
+    const sellBtn = document.getElementById('btnSellAll');
+    sellBtn.textContent = `수집품 모두 팔기 (+${total} 벨)`;
+    sellBtn.disabled = total === 0;
+    sellBtn.onclick = () => {
+      if (total <= 0) return;
+      bells += total; inventory = []; audio.playSfx('coin');
+      saveProgress(); updateStatusHud(); renderShopModal();
+      showToast(`수집품을 팔아 ${total} 벨을 얻었어요!`);
+    };
+
+    const list = document.getElementById('shopFurnList'); list.innerHTML = '';
+    FURNITURE_TYPES.forEach(f => {
+      const row = document.createElement('div'); row.className = 'item-row';
+      row.innerHTML = `<span>${f.name} (보유 ${ownedFurn[f.id] || 0}개)</span>`;
+      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${f.cost} 벨 구매`; btn.disabled = bells < f.cost;
+      btn.onclick = () => {
+        if (bells < f.cost) return;
+        bells -= f.cost; ownedFurn[f.id] = (ownedFurn[f.id] || 0) + 1; selectedFurn = f.id;
+        audio.playSfx('coin'); saveProgress(); updateStatusHud(); renderShopModal();
+        showToast(`${f.name}을(를) 구매했어요!`);
+      };
+      row.appendChild(btn); list.appendChild(row);
+    });
+
+    const ilist = document.getElementById('shopIndoorList'); ilist.innerHTML = '';
+    INDOOR_TYPES.forEach(f => {
+      const row = document.createElement('div'); row.className = 'item-row';
+      row.innerHTML = `<span>${f.name} (보유 ${ownedIndoor[f.id] || 0}개)</span>`;
+      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${f.cost} 벨 구매`; btn.disabled = bells < f.cost;
+      btn.onclick = () => {
+        if (bells < f.cost) return;
+        bells -= f.cost; ownedIndoor[f.id] = (ownedIndoor[f.id] || 0) + 1; indoorBrush = f.id;
+        audio.playSfx('coin'); saveProgress(); updateStatusHud(); renderShopModal();
+        showToast(`실내 가구 '${f.name}'을(를) 구매했어요!`);
+      };
+      row.appendChild(btn); ilist.appendChild(row);
+    });
+
+    const nameInp = document.getElementById('nameInput'); nameInp.value = player.name;
+    nameInp.oninput = () => { player.name = nameInp.value.trim() || '나뭇잎 주민'; saveProgress(); };
+    const hp = document.getElementById('hatPicker'); hp.innerHTML = '';
+    HATS.forEach((h, idx) => {
+      const btn = document.createElement('button'); btn.className = 'pill-btn small' + (player.hat === idx ? ' active' : ''); btn.textContent = h;
+      btn.onclick = () => { player.hat = idx; saveProgress(); renderShopModal(); }; hp.appendChild(btn);
+    });
+    const sp = document.getElementById('shirtPicker'); sp.innerHTML = '';
+    SHIRTS.forEach(s => {
+      const btn = document.createElement('button'); btn.className = 'pill-btn small' + (player.shirt === s.color ? ' active' : ''); btn.textContent = s.name;
+      btn.onclick = () => { player.shirt = s.color; saveProgress(); renderShopModal(); }; sp.appendChild(btn);
+    });
+  }
+
+  // Multiplayer Modal Controls
+  let lastInviteUrl = '';
+  document.getElementById('btnHostIsland').addEventListener('click', () => {
+    const code = mp.hostIsland(); if (!code) return;
+    audio.playSfx('fanfare');
+    lastInviteUrl = `${window.location.href.split('?')[0]}?island=${code}`;
+    const box = document.getElementById('inviteBox');
+    box.classList.remove('hidden');
+    box.innerHTML = `<strong>초대 코드:</strong> ${code}<br/><strong>공유 링크:</strong> ${lastInviteUrl}`;
+    document.getElementById('btnCopyLink').classList.remove('hidden');
+  });
+  document.getElementById('btnCopyLink').addEventListener('click', () => {
+    if (lastInviteUrl) navigator.clipboard?.writeText(lastInviteUrl).then(() => showToast('초대 링크를 클립보드에 복사했어요!'));
+  });
+  document.getElementById('btnJoinIsland').addEventListener('click', () => {
+    const code = document.getElementById('joinCodeInput').value.trim();
+    if (!code) return showToast('친구의 초대 코드를 입력해 주세요!');
+    mp.joinIsland(code); closeModals();
+  });
+  document.getElementById('chkDemoVisitors').addEventListener('change', (e) => { showDemoVisitors = e.target.checked; updateStatusHud(); });
+
+  // Simulation Loop
+  let lastTime = performance.now(), netTimer = 0, seasonTick = 0;
+
+  function update(dt) {
+    elapsed += dt;
+    if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
+    if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
+    if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
+
+    let mx = 0, my = 0;
+    if (keys.KeyW || keys.ArrowUp) my -= 1;
+    if (keys.KeyS || keys.ArrowDown) my += 1;
+    if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+    if (keys.KeyD || keys.ArrowRight) mx += 1;
+
+    if (isIndoors) {
+      if (mx || my) {
+        const len = Math.hypot(mx, my);
+        player.fx = mx / len; player.fy = my / len;
+        indoorX = Math.max(0.6, Math.min(ROOM_W - 0.6, indoorX + player.fx * 3.6 * dt));
+        indoorY = Math.max(0.7, Math.min(ROOM_H - 0.4, indoorY + player.fy * 3.6 * dt));
+        player.walk += dt * 9.5;
+        if (indoorY > 7.35 && indoorX > 4.0 && indoorX < 6.0) toggleHouse();
+      } else player.walk = 0;
+      return;
+    }
+
+    if (mx || my) {
+      player.walkTarget = null; fishing = null;
+      const len = Math.hypot(mx, my);
+      player.fx = mx / len; player.fy = my / len;
+      const nx = player.x + player.fx * 165 * dt, ny = player.y + player.fy * 165 * dt;
+      if (!isBlocked(nx, player.y)) player.x = nx;
+      if (!isBlocked(player.x, ny)) player.y = ny;
+      player.walk += dt * 10;
+    } else if (player.walkTarget) {
+      const dx = player.walkTarget.x - player.x, dy = player.walkTarget.y - player.y, d = Math.hypot(dx, dy);
+      if (d > 6) {
+        player.fx = dx / d; player.fy = dy / d;
+        const nx = player.x + player.fx * 155 * dt, ny = player.y + player.fy * 155 * dt;
+        let moved = false;
+        if (!isBlocked(nx, player.y)) { player.x = nx; moved = true; }
+        if (!isBlocked(player.x, ny)) { player.y = ny; moved = true; }
+        if (moved) player.walk += dt * 10; else player.walkTarget = null;
+      } else { player.walkTarget = null; player.walk = 0; }
+    } else player.walk = 0;
+
+    netTimer += dt;
+    if (netTimer >= 0.08) {
+      netTimer = 0;
+      mp.broadcast({ type: 'move', id: localId, name: player.name, x: player.x, y: player.y, fx: player.fx, fy: player.fy, shirt: player.shirt, hat: player.hat });
+    }
+
+    if (fishing) {
+      if (!fishing.biting) {
+        fishing.wait -= dt;
+        if (fishing.wait <= 0) {
+          fishing.biting = true; fishing.window = 2.5;
+          audio.playSfx('bite');
+          spawnParticles(fishing.bx, fishing.by, '#d2f5ff', 6);
+          showToast('물고기가 물었어요! 지금 Space 또는 클릭!');
+        }
+      } else {
+        fishing.window -= dt;
+        if (fishing.window <= 0) { fishing = null; showToast('앗! 물고기가 미끼를 물고 도망갔어요...'); }
+      }
+    }
+
+    // Seasonal festival ambient petals / leaves / snow / fireworks
+    seasonTick += dt;
+    if (seasonTick > 0.16) {
+      seasonTick = 0;
+      const sid = SEASONS[seasonIdx].id;
+      const sx = (5 + Math.random() * 21) * TILE, sy = (4 + Math.random() * 13) * TILE;
+      if (sid === 'spring') particles.push({ x: sx, y: sy, vx: 16, vy: 22, life: 3.2, maxLife: 3.2, color: Math.random() < 0.5 ? '#ffbace' : '#ffd6e4' });
+      else if (sid === 'autumn') particles.push({ x: sx, y: sy, vx: (Math.random() - 0.3) * 28, vy: 24, life: 3.0, maxLife: 3.0, color: Math.random() < 0.5 ? '#ee7236' : '#f6ba38' });
+      else if (sid === 'winter') particles.push({ x: sx, y: sy, vx: (Math.random() - 0.5) * 16, vy: 28, life: 3.4, maxLife: 3.4, color: '#f8fcff' });
+      else if (sid === 'summer' && Math.random() < 0.06) {
+        const pal = ['#ff7298', '#ffdc52', '#66e0ff', '#c090ff', '#80f6a8'];
+        spawnFirework((9 + Math.random() * 12) * TILE, (7 + Math.random() * 6) * TILE, pal[Math.floor(Math.random() * pal.length)]);
+        audio.playSfx('firework');
+      }
+    }
+    for (const fw of fireworks) fw.age += dt;
+    fireworks = fireworks.filter(fw => fw.age < fw.maxAge);
+
+    for (const tr of trees) {
+      if (tr.shake > 0) tr.shake = Math.max(0, tr.shake - dt);
+      if (tr.kind !== 'pine' && tr.fruits === 0) { tr.regrow += dt; if (tr.regrow > 22) { tr.fruits = 3; tr.regrow = 0; } }
+    }
+    for (const d of drops) {
+      if (d.z > 0 || d.vz > 0) {
+        d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.vz -= 280 * dt;
+        if (d.z <= 0) { d.z = 0; if (Math.abs(d.vz) > 35) { d.vz = -d.vz * 0.35; d.vx *= 0.45; d.vy *= 0.45; } else d.vz = d.vx = d.vy = 0; }
+      }
+    }
+    drops = drops.filter(d => {
+      if (d.z < 5 && Math.hypot(d.x - player.x, d.y - player.y) < 28) {
+        const info = d.kind === 'apple' ? ['사과', 120] : d.kind === 'peach' ? ['복숭아', 150] : ['오렌지', 130];
+        addItem(info[0], info[1]); audio.playSfx('pickup'); showToast(`${info[0]}을(를) 가방에 담았어요!`);
+        return false;
+      }
+      return true;
+    });
+
+    for (const f of fishList) {
+      f.phase += dt * 2.4; f.angle += Math.sin(f.phase * 0.5) * dt * 0.7;
+      const nx = f.x + Math.cos(f.angle) * f.speed * dt, ny = f.y + Math.sin(f.angle) * f.speed * dt;
+      const tile = tileAt(Math.floor(nx / TILE), Math.floor(ny / TILE));
+      const ok = f.ocean ? tile === TILES.OCEAN && ny > 20.5 * TILE && ny < 23.4 * TILE : tile === TILES.RIVER && ny > 4.5 * TILE && ny < 17.5 * TILE;
+      if (ok) { f.x = nx; f.y = ny; } else f.angle += 2.2;
+    }
+    for (const b of butterflies) { b.phase += dt * 2.2; b.x = b.hx + Math.cos(b.phase * 0.7) * 44; b.y = b.hy + Math.sin(b.phase * 0.9) * 30; }
+    for (const v of villagers) {
+      if (v.bubble) { v.bubble.t -= dt; if (v.bubble.t <= 0) v.bubble = null; }
+      if (v.emote) { v.emote.t -= dt; if (v.emote.t <= 0) v.emote = null; }
+      const dx = v.tx - v.x, dy = v.ty - v.y, d = Math.hypot(dx, dy);
+      if (d > 4) { v.fx = dx / d; v.fy = dy / d; v.x += v.fx * 54 * dt; v.y += v.fy * 54 * dt; v.walk += dt * 7.5; }
+      else {
+        v.walk = 0; v.wait -= dt;
+        if (v.wait <= 0) {
+          v.wait = 4 + Math.random() * 2.5;
+          const nx = Math.max(7 * TILE, Math.min(24 * TILE, v.x + (Math.random() - 0.5) * 260));
+          const ny = Math.max(8.5 * TILE, Math.min(17.5 * TILE, v.y + (Math.random() - 0.5) * 200));
+          if (!isBlocked(nx, ny)) { v.tx = nx; v.ty = ny; if (Math.random() < 0.3) v.bubble = { text: v.lines[Math.floor(Math.random() * v.lines.length)], t: 6 }; }
+        }
+      }
+    }
+    for (const r of remotes.values()) {
+      if (r.bubble) { r.bubble.t -= dt; if (r.bubble.t <= 0) r.bubble = null; }
+      if (r.emote) { r.emote.t -= dt; if (r.emote.t <= 0) r.emote = null; }
+      const dx = r.tx - r.x, dy = r.ty - r.y, d = Math.hypot(dx, dy);
+      if (d > 3) { const sp = r.simulated ? 66 : 160; r.fx = dx / d; r.fy = dy / d; r.x += r.fx * Math.min(sp * dt, d); r.y += r.fy * Math.min(sp * dt, d); r.walk += dt * 8.5; }
+      else {
+        r.walk = 0;
+        if (r.simulated) {
+          r.wait -= dt;
+          if (r.wait <= 0) {
+            r.wait = 4.5 + Math.random() * 2.5;
+            const nx = Math.max(9 * TILE, Math.min(21 * TILE, r.x + (Math.random() - 0.5) * 260));
+            const ny = Math.max(9.5 * TILE, Math.min(16.5 * TILE, r.y + (Math.random() - 0.5) * 200));
+            if (!isBlocked(nx, ny)) { r.tx = nx; r.ty = ny; }
+          }
+        }
+      }
+    }
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+    particles = particles.filter(p => p.life > 0);
+    camX += (Math.max(240, Math.min(MAP_W * TILE - 240, player.x)) - camX) * Math.min(1, dt * 5);
+    camY += (Math.max(180, Math.min(MAP_H * TILE - 180, player.y)) - camY) * Math.min(1, dt * 5);
+  }
+
+  function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+  function render() {
+    if (isIndoors) { renderIndoors(); return; }
+    const W = window.innerWidth, H = window.innerHeight;
+    const tod = TIMES[timeIdx], sid = SEASONS[seasonIdx].id;
+    ctx.fillStyle = tod.ocean; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-camX, -camY);
+
+    const grassPal = sid === 'autumn' ? ['#ceb25c', '#c6a854'] : sid === 'winter' ? ['#ecf4fa', '#e4eef6'] : sid === 'summer' ? ['#6ac25c', '#62ba56'] : ['#82ce70', '#7ac668'];
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        const px = x * TILE, py = y * TILE, t = map[y][x];
+        const hash = ((x * 73856093) ^ (y * 19349663)) & 255;
+        if (t === TILES.OCEAN) {
+          if (hash % 5 === 0) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 2;
+            const wx = px + 24 + Math.sin(elapsed * 1.6 + x * 0.7) * 5;
+            ctx.beginPath(); ctx.moveTo(wx - 9, py + 24); ctx.lineTo(wx + 9, py + 24); ctx.stroke();
+          }
+        } else if (t === TILES.SAND) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#f4e0ae' : '#f0dba8'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+        } else if (t === TILES.GRASS) {
+          ctx.fillStyle = grassPal[(x + y) % 2]; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+        } else if (t === TILES.PATH) {
+          ctx.fillStyle = grassPal[0]; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          ctx.fillStyle = '#daba8a'; roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 8); ctx.fill();
+        } else if (t === TILES.PLAZA) {
+          ctx.fillStyle = '#e4ceac'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#eedcbe' : '#e8d4b4'; roundRect(px + 2.5, py + 2.5, TILE - 5, TILE - 5, 6); ctx.fill();
+          if (x === 13 && y === 12) { ctx.fillStyle = '#d6e8c4'; ctx.beginPath(); ctx.arc(px + 24, py + 24, 15, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#56ae62'; ctx.beginPath(); ctx.arc(px + 23, py + 23, 7.5, 0, Math.PI * 2); ctx.fill(); }
+        } else if (t === TILES.RIVER) {
+          ctx.fillStyle = tod.id === 'night' ? '#2c608e' : '#56bce0'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          const flow = (elapsed * 26 + x * 19) % TILE;
+          ctx.strokeStyle = 'rgba(240,252,255,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + 18, py + flow); ctx.lineTo(px + 30, py + flow); ctx.stroke();
+        } else {
+          ctx.fillStyle = '#ba8452'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+        }
+      }
+    }
+
+    for (const f of fishList) { ctx.fillStyle = 'rgba(18,56,78,0.48)'; ctx.beginPath(); ctx.arc(f.x, f.y, 7 * f.size, 0, Math.PI * 2); ctx.fill(); }
+    for (const f of furniture) if (f.kind === 'picnic') { const px = (f.tx + 0.5) * TILE, py = (f.ty + 0.5) * TILE; ctx.fillStyle = '#fcf4ea'; roundRect(px - 33, py - 23, 66, 46, 6); ctx.fill(); ctx.fillStyle = 'rgba(236,108,114,0.55)'; ctx.fillRect(px - 28, py - 23, 12, 46); ctx.fillRect(px - 6, py - 23, 12, 46); ctx.fillRect(px + 16, py - 23, 12, 46); }
+    for (const fl of flowers) {
+      const px = (fl.tx + 0.5) * TILE, py = (fl.ty + 0.55) * TILE, meta = FLOWERS.find(k => k.id === fl.kind) || FLOWERS[0];
+      for (const [ox, oy] of [[-7, 2], [7, 3], [0, -5]]) {
+        ctx.strokeStyle = '#429a3e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + ox, py + oy); ctx.lineTo(px + ox, py + oy - 7); ctx.stroke();
+        ctx.fillStyle = meta.color; ctx.beginPath(); ctx.arc(px + ox, py + oy - 7, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    const drawList = [];
+    cottages.forEach(c => drawList.push({ y: (c.ty + 1.6) * TILE, draw: () => drawCottage(c, tod.glow, sid) }));
+    trees.forEach(tr => drawList.push({ y: (tr.ty + 0.72) * TILE, draw: () => drawTree(tr, sid) }));
+    furniture.filter(f => f.kind !== 'picnic').forEach(f => drawList.push({ y: (f.ty + 0.65) * TILE, draw: () => drawFurniture(f, tod.glow) }));
+    drops.forEach(d => drawList.push({ y: d.y, draw: () => { ctx.fillStyle = d.kind === 'apple' ? '#ec4442' : d.kind === 'peach' ? '#fc92a4' : '#f89c2c'; ctx.beginPath(); ctx.arc(d.x, d.y - d.z, 7, 0, Math.PI * 2); ctx.fill(); } }));
+    villagers.forEach(v => drawList.push({ y: v.y, draw: () => drawVillager(v) }));
+    for (const r of remotes.values()) if (!r.simulated || showDemoVisitors) drawList.push({ y: r.y, draw: () => drawHuman(r, true) });
+    drawList.push({ y: player.y, draw: () => { drawHuman(player, false); drawFishingLine(); } });
+    drawList.sort((a, b) => a.y - b.y);
+    drawList.forEach(it => it.draw());
+
+    // Festival Plaza Bunting & Props
+    drawFestivalPlaza(sid);
+    if (sid !== 'winter') {
+      for (const b of butterflies) {
+        const flap = Math.abs(Math.sin(elapsed * 16 + b.phase)) * 5 + 2.5;
+        ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x - flap, b.y - 2, 4.5, 0, Math.PI * 2); ctx.arc(b.x + flap, b.y - 2, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    for (const p of particles) { ctx.globalAlpha = Math.max(0, p.life / p.maxLife); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    for (const fw of fireworks) {
+      const t = fw.age / fw.maxAge, rad = 12 + Math.sqrt(t) * 64;
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.strokeStyle = fw.color; ctx.lineWidth = 2.4;
+      for (let i = 0; i < 14; i++) {
+        const a = i * Math.PI * 2 / 14;
+        ctx.beginPath(); ctx.moveTo(fw.x + Math.cos(a) * rad * 0.45, fw.y + Math.sin(a) * rad * 0.45);
+        ctx.lineTo(fw.x + Math.cos(a) * rad, fw.y + Math.sin(a) * rad + t * t * 18); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    villagers.forEach(v => { if (v.bubble) drawBubble(v.x, v.y - 68, v.name, v.bubble.text, '#fffaec'); });
+    for (const r of remotes.values()) if ((!r.simulated || showDemoVisitors) && r.bubble) drawBubble(r.x, r.y - 72, r.name, r.bubble.text, '#f0fcf8');
+    if (player.bubble) drawBubble(player.x, player.y - 74, player.name, player.bubble.text, '#fffef6');
+    ctx.restore();
+
+    if (tod.tint) { ctx.fillStyle = tod.tint; ctx.fillRect(0, 0, W, H); }
+    renderMinimap();
+  }
+
+  function renderIndoors() {
+    const W = window.innerWidth, H = window.innerHeight;
+    ctx.fillStyle = '#2e2624'; ctx.fillRect(0, 0, W, H);
+    const { ox, oy, rw, rh, wallH } = roomOrigin();
+    const wp = WALLPAPERS.find(w => w.id === house.wallpaper) || WALLPAPERS[0];
+    const fl = FLOORS.find(f => f.id === house.floor) || FLOORS[0];
+
+    ctx.fillStyle = '#8a603e'; roundRect(ox - 10, oy - wallH - 10, rw + 20, rh + wallH + 20, 18); ctx.fill();
+    ctx.fillStyle = wp.bg; roundRect(ox, oy - wallH, rw, wallH, 8); ctx.fill();
+    ctx.strokeStyle = wp.stripe; ctx.lineWidth = 2;
+    for (let i = 0; i < ROOM_W * 2; i++) { ctx.beginPath(); ctx.moveTo(ox + i * ROOM_TILE / 2, oy - wallH); ctx.lineTo(ox + i * ROOM_TILE / 2, oy); ctx.stroke(); }
+    ctx.fillStyle = '#a6764c'; ctx.fillRect(ox, oy - 10, rw, 10);
+
+    // Windows
+    for (const wx of [ox + rw * 0.27, ox + rw * 0.73]) {
+      ctx.fillStyle = '#8ad4f8'; roundRect(wx - 32, oy - wallH + 16, 64, 46, 6); ctx.fill();
+      ctx.strokeStyle = '#f6f0e4'; ctx.lineWidth = 4; ctx.stroke();
+    }
+
+    // Floor Grid
+    for (let y = 0; y < ROOM_H; y++) {
+      for (let x = 0; x < ROOM_W; x++) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? fl.c1 : fl.c2;
+        ctx.fillRect(ox + x * ROOM_TILE, oy + y * ROOM_TILE, ROOM_TILE + 0.4, ROOM_TILE + 0.4);
+      }
+    }
+
+    // Exit Mat
+    ctx.fillStyle = '#c4705c'; roundRect(ox + 4.15 * ROOM_TILE, oy + 7.2 * ROOM_TILE, ROOM_TILE * 1.7, ROOM_TILE * 0.68, 8); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 11.5px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('섬으로 나가기', ox + 5 * ROOM_TILE, oy + 7.6 * ROOM_TILE);
+
+    if (hoverRoomTile) {
+      ctx.fillStyle = 'rgba(108,212,146,0.32)';
+      roundRect(ox + hoverRoomTile.x * ROOM_TILE, oy + hoverRoomTile.y * ROOM_TILE, ROOM_TILE, ROOM_TILE, 6); ctx.fill();
+    }
+
+    house.items.filter(i => i.kind === 'rug').forEach(it => drawIndoorItem(ox + (it.tx + 0.5) * ROOM_TILE, oy + (it.ty + 0.5) * ROOM_TILE, it.kind));
+    const objs = house.items.filter(i => i.kind !== 'rug').map(it => ({ y: oy + (it.ty + 0.55) * ROOM_TILE, draw: () => drawIndoorItem(ox + (it.tx + 0.5) * ROOM_TILE, oy + (it.ty + 0.55) * ROOM_TILE, it.kind) }));
+    const pp = { ...player, x: ox + indoorX * ROOM_TILE, y: oy + indoorY * ROOM_TILE };
+    objs.push({ y: pp.y, draw: () => drawHuman(pp, false) });
+    objs.sort((a, b) => a.y - b.y);
+    objs.forEach(o => o.draw());
+  }
+
+  function drawIndoorItem(px, py, kind) {
+    if (kind === 'rug') { ctx.fillStyle = '#f6d6da'; roundRect(px - 54, py - 36, 108, 72, 16); ctx.fill(); ctx.fillStyle = '#fceef0'; roundRect(px - 44, py - 26, 88, 52, 11); ctx.fill(); }
+    else if (kind === 'bed') { ctx.fillStyle = '#a47248'; roundRect(px - 26, py - 36, 52, 72, 10); ctx.fill(); ctx.fillStyle = '#fcf8f0'; roundRect(px - 22, py - 32, 44, 64, 8); ctx.fill(); ctx.fillStyle = '#7ac6a2'; roundRect(px - 22, py - 4, 44, 36, 8); ctx.fill(); }
+    else if (kind === 'table') { ctx.fillStyle = '#ba8654'; roundRect(px - 26, py - 20, 52, 40, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px - 8, py - 2, 6, 0, Math.PI * 2); ctx.fill(); }
+    else if (kind === 'plant') { ctx.fillStyle = '#c6724c'; ctx.beginPath(); ctx.arc(px, py + 10, 13, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#58ba66'; ctx.beginPath(); ctx.arc(px - 8, py - 6, 10, 0, Math.PI * 2); ctx.arc(px + 8, py - 4, 10, 0, Math.PI * 2); ctx.arc(px, py - 14, 11, 0, Math.PI * 2); ctx.fill(); }
+    else if (kind === 'musicbox') { ctx.fillStyle = '#a26840'; roundRect(px - 18, py - 12, 36, 30, 6); ctx.fill(); ctx.fillStyle = '#eec65c'; ctx.beginPath(); ctx.arc(px, py - 12, 11, 0, Math.PI * 2); ctx.fill(); }
+    else if (kind === 'bookshelf') { ctx.fillStyle = '#94623c'; roundRect(px - 26, py - 34, 52, 54, 6); ctx.fill(); ['#e26260', '#62a8e0', '#f2c648', '#6cbc7e'].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(px - 20 + i * 10, py - 24, 8, 14); ctx.fillRect(px - 20 + i * 10, py - 4, 8, 14); }); }
+    else if (kind === 'fireplace') { ctx.fillStyle = '#ba725c'; roundRect(px - 30, py - 34, 60, 52, 6); ctx.fill(); ctx.fillStyle = '#382a26'; roundRect(px - 16, py - 8, 32, 24, 8); ctx.fill(); ctx.fillStyle = '#fc802e'; ctx.beginPath(); ctx.arc(px, py + 6, 8 + Math.sin(elapsed * 11), 0, Math.PI * 2); ctx.fill(); }
+    else if (kind === 'sofa') { ctx.fillStyle = '#e8927c'; roundRect(px - 27, py - 19, 54, 18, 8); ctx.fill(); ctx.fillStyle = '#f4a68e'; roundRect(px - 27, py - 6, 54, 24, 8); ctx.fill(); }
+  }
+
+  function drawFestivalPlaza(sid) {
+    const flags = sid === 'spring' ? ['#ffb2cc', '#fff6ea', '#9ae0b0', '#ffe080'] : sid === 'summer' ? ['#ff6e7a', '#62cef4', '#ffd648', '#70de94'] : sid === 'autumn' ? ['#ec7636', '#f6bc40', '#c64c38', '#f6e2b0'] : ['#8ac6f8', '#fcfeff', '#ffe074', '#ec6c7a'];
+    const lx = 11.5 * TILE, rx = 15.5 * TILE, y0 = 9.75 * TILE;
+    ctx.strokeStyle = '#8e6848'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10, x = lx + (rx - lx) * t, y = y0 + Math.sin(t * Math.PI) * 16;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    for (let i = 1; i < 10; i++) {
+      const t = i / 10, x = lx + (rx - lx) * t, y = y0 + Math.sin(t * Math.PI) * 16;
+      ctx.fillStyle = flags[i % flags.length]; ctx.beginPath(); ctx.arc(x, y + 6, 5.2, 0, Math.PI * 2); ctx.fill();
+    }
+    if (sid === 'autumn') {
+      [[11.4, 13.3], [15.5, 13.3]].forEach(([px, py]) => {
+        ctx.fillStyle = '#ee8024'; ctx.beginPath(); ctx.arc(px * TILE, py * TILE, 9, 0, Math.PI * 2); ctx.fill();
+      });
+    } else if (sid === 'winter') {
+      const sx = 11.6 * TILE, sy = 13.1 * TILE;
+      ctx.fillStyle = '#f4faff'; ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.arc(sx, sy - 14, 8.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e44c56'; ctx.fillRect(sx - 7, sy - 9, 14, 4);
+    }
+  }
+
+  function drawTree(tr, sid) {
+    const px = (tr.tx + 0.5) * TILE, py = (tr.ty + 0.72) * TILE;
+    const shake = tr.shake > 0 ? Math.sin(tr.shake * 42) * 5.5 : Math.sin(elapsed * 1.3 + tr.id) * 1.2;
+    ctx.fillStyle = 'rgba(24,58,28,0.20)'; ctx.beginPath(); ctx.arc(px, py + 4, 24, 0, Math.PI * 2); ctx.fill();
+    const spriteName = tr.kind === 'pine' ? 'tree_pine'
+      : sid === 'spring' && tr.id % 2 === 0 ? 'tree_sakura'
+      : sid === 'autumn' ? 'tree_autumn'
+      : sid === 'winter' ? 'tree_winter' : 'tree_fruit';
+    const treeH = tr.kind === 'pine' ? 98 : 90;
+    if (!drawSpriteBottom(spriteName, px + shake * 0.5, py + 8, treeH)) {
+      ctx.fillStyle = '#8e5e3a'; roundRect(px - 6.5, py - 26, 13, 30, 3); ctx.fill();
+      ctx.fillStyle = '#4cb256'; ctx.beginPath(); ctx.arc(px + shake, py - 38, 22, 0, Math.PI * 2); ctx.fill();
+    }
+    if (tr.kind !== 'pine' && tr.fruits > 0) {
+      const cx = px + shake * 0.5, cy = py - 42;
+      const fc = tr.kind === 'apple' ? '#e83a38' : tr.kind === 'peach' ? '#fc8a9e' : '#f89826';
+      const spots = [[-15, 4], [15, 3], [0, -14]];
+      for (let i = 0; i < tr.fruits; i++) { ctx.fillStyle = fc; ctx.beginPath(); ctx.arc(cx + spots[i][0], cy + spots[i][1], 5.4, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+
+  function drawCottage(c, glow, sid) {
+    const px = (c.tx + 1) * TILE, py = (c.ty + 1.2) * TILE;
+    ctx.fillStyle = 'rgba(24,52,32,0.20)'; roundRect(px - 62, py - 4, 124, 30, 15); ctx.fill();
+    const sname = c.isShop ? 'cottage_shop' : c.isHome ? 'cottage_home' : c.label.includes('밤토리') ? 'cottage_blue' : 'cottage_orange';
+    if (!drawSpriteBottom(sname, px, py + 18, 132)) {
+      ctx.fillStyle = c.wall; roundRect(px - 52, py - 46, 104, 56, 8); ctx.fill();
+      ctx.fillStyle = c.roof; roundRect(px - 60, py - 84, 120, 50, 18); ctx.fill();
+    }
+    if (glow) {
+      ctx.fillStyle = 'rgba(255,224,120,0.22)';
+      ctx.beginPath(); ctx.arc(px - 16, py - 12, 22, 0, Math.PI * 2); ctx.arc(px + 22, py - 10, 20, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,250,236,0.94)'; roundRect(px - 42, py + 11, 84, 20, 10); ctx.fill();
+    ctx.strokeStyle = '#a8845c'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#563e2a'; ctx.font = 'bold 11.5px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(c.label, px, py + 25);
+  }
+
+  function drawFurniture(f, glow) {
+    const px = (f.tx + 0.5) * TILE, py = (f.ty + 0.6) * TILE;
+    if (f.kind === 'bench') { ctx.fillStyle = '#a47044'; roundRect(px - 21, py - 14, 42, 9, 3); ctx.fill(); ctx.fillStyle = '#c08a56'; roundRect(px - 21, py - 6, 42, 13, 3); ctx.fill(); }
+    else if (f.kind === 'lamp') { ctx.strokeStyle = '#4c5852'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 4); ctx.lineTo(px, py - 34); ctx.stroke(); if (glow) { ctx.fillStyle = 'rgba(255,232,146,0.3)'; ctx.beginPath(); ctx.arc(px, py - 38, 34, 0, Math.PI * 2); ctx.fill(); } ctx.fillStyle = '#fff4ba'; ctx.beginPath(); ctx.arc(px, py - 38, 7.5, 0, Math.PI * 2); ctx.fill(); }
+    else if (f.kind === 'campfire') { ctx.fillStyle = '#fc7e2e'; ctx.beginPath(); ctx.arc(px, py - 7, 9 + Math.sin(elapsed * 12) * 1.5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffe45c'; ctx.beginPath(); ctx.arc(px, py - 10, 5.5, 0, Math.PI * 2); ctx.fill(); }
+    else if (f.kind === 'arch') { ctx.strokeStyle = '#e8e0d4'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(px - 22, py + 4); ctx.lineTo(px - 22, py - 30); ctx.moveTo(px + 22, py + 4); ctx.lineTo(px + 22, py - 30); ctx.stroke(); }
+    else if (f.kind === 'sign') { ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 22); ctx.stroke(); ctx.fillStyle = '#daae7a'; roundRect(px - 17, py - 31, 34, 18, 3); ctx.fill(); ctx.fillStyle = '#5c3a20'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('광장', px, py - 19); }
+  }
+
+  function drawVillager(v) {
+    const by = v.y - Math.abs(Math.sin(v.walk)) * 3.5, hy = by - 24;
+    ctx.fillStyle = 'rgba(20,48,24,0.24)'; ctx.beginPath(); ctx.arc(v.x, v.y + 4, 14, 0, Math.PI * 2); ctx.fill();
+    const sname = v.species === 'squirrel' ? 'villager_squirrel' : v.species === 'puppy' ? 'villager_puppy' : v.species === 'cat' ? 'villager_cat' : null;
+    if (!sname || !drawSpriteBottom(sname, v.x, by + 6, 56, v.fx < -0.25)) {
+      ctx.fillStyle = v.shirt; roundRect(v.x - 10, by - 17, 20, 18, 8); ctx.fill();
+      ctx.fillStyle = v.fur;
+      roundRect(v.x - 10, hy - 25, 6.5, 18, 4); ctx.fill(); roundRect(v.x + 3.5, hy - 25, 6.5, 18, 4); ctx.fill();
+      ctx.beginPath(); ctx.arc(v.x, hy, 13.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#342620'; ctx.beginPath(); ctx.arc(v.x - 4.8 + v.fx * 2, hy - 1, 2.2, 0, Math.PI * 2); ctx.arc(v.x + 4.8 + v.fx * 2, hy - 1, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+    drawNameplate(v.x, v.y + 15, v.name, false);
+  }
+
+  function drawHuman(p, isOnline) {
+    const by = p.y - Math.abs(Math.sin(p.walk)) * 3.8;
+    ctx.fillStyle = 'rgba(20,48,24,0.24)'; ctx.beginPath(); ctx.arc(p.x, p.y + 4, 14.5, 0, Math.PI * 2); ctx.fill();
+    const sname = !isOnline ? 'player_hero' : (p.id === 'demo_hana' ? 'visitor_girl' : 'visitor_boy');
+    if (!drawSpriteBottom(sname, p.x, by + 6, 60, p.fx < -0.25)) {
+      ctx.fillStyle = p.shirt; roundRect(p.x - 10.5, by - 18, 21, 19, 8); ctx.fill();
+    }
+    drawNameplate(p.x, p.y + 15, p.name, isOnline);
+  }
+
+  function drawFishingLine() {
+    if (!fishing) return;
+    ctx.strokeStyle = 'rgba(245,250,255,0.85)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(player.x + player.fx * 22, player.y - 24); ctx.lineTo(fishing.bx, fishing.by); ctx.stroke();
+    ctx.fillStyle = '#eb4c44'; ctx.beginPath(); ctx.arc(fishing.bx, fishing.by, 5, 0, Math.PI * 2); ctx.fill();
+    if (fishing.biting) { ctx.fillStyle = '#ffe048'; ctx.beginPath(); ctx.arc(fishing.bx, fishing.by - 22, 12, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#b42a18'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', fishing.bx, fishing.by - 16); }
+  }
+
+  function drawNameplate(x, y, name, isOnline) {
+    const w = Math.max(52, name.length * 11 + 22);
+    ctx.fillStyle = isOnline ? 'rgba(46,132,118,0.88)' : 'rgba(72,56,44,0.82)';
+    roundRect(x - w / 2, y - 9, w, 18, 9); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '600 11px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name, x, y + 4);
+  }
+
+  function drawBubble(x, y, speaker, text, bg) {
+    const label = `${speaker}: ${text}`;
+    ctx.font = '600 11.5px "Noto Sans KR", sans-serif';
+    const w = Math.min(280, Math.max(110, ctx.measureText(label).width + 24));
+    ctx.fillStyle = bg; roundRect(x - w / 2, y - 14, w, 26, 12); ctx.fill();
+    ctx.strokeStyle = '#ba9a6e'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#483426'; ctx.textAlign = 'center'; ctx.fillText(label, x, y + 3);
+  }
+
+  function renderMinimap() {
+    const cw = mmCanvas.width / MAP_W, ch = mmCanvas.height / MAP_H;
+    const sid = SEASONS[seasonIdx].id;
+    const gc = sid === 'autumn' ? '#ceb25c' : sid === 'winter' ? '#e8f2f8' : '#7ac866';
+    const cols = ['#52bad4', '#f2deaa', gc, '#d8b888', '#ecdaaa', '#56bce2', '#ae7a4c', '#ae7a4c'];
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { mmCtx.fillStyle = cols[map[y][x]]; mmCtx.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5); }
+    villagers.forEach(v => { mmCtx.fillStyle = '#f48470'; mmCtx.beginPath(); mmCtx.arc((v.x / (MAP_W * TILE)) * mmCanvas.width, (v.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill(); });
+    mmCtx.fillStyle = '#ffe03a'; mmCtx.beginPath(); mmCtx.arc((player.x / (MAP_W * TILE)) * mmCanvas.width, (player.y / (MAP_H * TILE)) * mmCanvas.height, 4, 0, Math.PI * 2); mmCtx.fill();
+  }
+
+  updateStatusHud();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
