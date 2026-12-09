@@ -154,6 +154,18 @@ html, body {
   font-size: 12px;
 }
 
+.pill-btn:disabled,
+.pill-btn.accent:disabled,
+.pill-btn.active:disabled {
+  background: #d4cab8 !important;
+  color: #8a7e6e !important;
+  border-color: #b8ae9c !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+  opacity: 0.82;
+  box-shadow: none !important;
+}
+
 .toast {
   position: fixed;
   top: 18px;

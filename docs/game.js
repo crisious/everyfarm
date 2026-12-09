@@ -412,7 +412,21 @@
     plan: ['art', 'cafe', 'picnic'],
     trophies: [],
     diary: ['1일차: 나뭇잎 섬에서 나만의 육성 일기를 시작했어요!'],
+    islandActions: 3,
+    nextScheduleAt: 0,
+    nextContestAt: 0,
   };
+  if (typeof growth.islandActions !== 'number') growth.islandActions = 3;
+  const REQUIRED_ISLAND_ACTIONS = 3;
+  function recordIslandAction() {
+    if (growth.islandActions < REQUIRED_ISLAND_ACTIONS) {
+      growth.islandActions++;
+      saveProgress();
+      if (growth.islandActions >= REQUIRED_ISLAND_ACTIONS) {
+        showToast('섬 활동 3회 완료! 다음 3일 육성 스케줄 에너지가 충전되었어요!');
+      }
+    }
+  }
   function addGrowth(sta, int_, art, cha, soc, gra, str) {
     growth.stamina = Math.max(0, Math.min(999, growth.stamina + sta));
     growth.intellect = Math.max(0, Math.min(999, growth.intellect + int_));
@@ -759,6 +773,7 @@
         const [name, price] = pool[Math.floor(Math.random() * pool.length)];
         addItem(name, price);
         addGrowth(1, 0, 2, 0, 0, 0, -4);
+        recordIslandAction();
         audio.playSfx('fanfare');
         player.emote = { kind: 'joy', t: 3 };
         spawnParticles(fishing.bx, fishing.by, '#a8e8ff', 12);
@@ -781,6 +796,7 @@
           const line = v.lines[Math.floor(Math.random() * v.lines.length)];
           v.bubble = { text: line, t: 6.5 }; v.emote = { kind: 'heart', t: 4 };
           addGrowth(0, 0, 0, 1, 2, 0, -2);
+          recordIslandAction();
           audio.playSfx('chat');
           addChat(v.name, line);
           return;
@@ -797,6 +813,7 @@
         if (Math.hypot(tx - player.x, ty - player.y) < 68) {
           tr.shake = 0.55;
           addGrowth(2, 0, 0, 0, 0, 0, -1);
+          recordIslandAction();
           audio.playSfx('pop');
           spawnParticles(tx, ty - 28, '#68c65c', 10);
           if (tr.fruits > 0) {
@@ -815,17 +832,17 @@
       if (under === TILES.FARMLAND || front === TILES.FARMLAND) {
         const crops = [['황금 밀', 180], ['신선 당근', 160], ['달콤 딸기', 220], ['수확 호박', 260]];
         const [cname, cprice] = crops[Math.floor(Math.random() * crops.length)];
-        addItem(cname, cprice); addGrowth(2, 0, 1, 0, 0, 0, -2); audio.playSfx('pickup');
+        addItem(cname, cprice); addGrowth(2, 0, 1, 0, 0, 0, -2); recordIslandAction(); audio.playSfx('pickup');
         player.emote = { kind: 'joy', t: 3 }; spawnParticles(rx, ry, '#f8d44a', 10);
         showToast(`동쪽 숲 농장에서 '${cname}'을(를) 수확했어요! (+체력2)`);
       } else if (under === TILES.ARENA || front === TILES.ARENA) {
         const reward = 180 + Math.min(120, growth.stamina);
-        bells += reward; addGrowth(4, 0, 0, 1, 0, 2, 4); audio.playSfx('fanfare');
+        bells += reward; addGrowth(4, 0, 0, 1, 0, 2, 4); recordIslandAction(); audio.playSfx('fanfare');
         player.emote = { kind: 'sparkle', t: 3.5 }; spawnFirework(player.x, player.y - 30, '#ffc648');
         saveProgress(); updateStatusHud();
         showToast(`서쪽 사막 투기장 대련 승리! 상금 +${reward}벨 & 체력+4 기품+2!`);
       } else if (regionAt(player.x, player.y).id === 'north') {
-        addGrowth(0, 2, 2, 0, 0, 1, -15); audio.playSfx('emote_music');
+        addGrowth(0, 2, 2, 0, 0, 1, -15); recordIslandAction(); audio.playSfx('emote_music');
         player.emote = { kind: 'heart', t: 3.5 }; spawnParticles(player.x, player.y - 24, '#d8f0ff', 12);
         saveProgress();
         showToast('북쪽 설산의 맑은 눈바람 속에서 휴식했어요! (스트레스 -15, 지성+2, 감성+2)');
@@ -845,6 +862,7 @@
         if (Math.hypot(b.x - rx, b.y - ry) < 54) {
           addItem(b.name, b.price);
           addGrowth(1, 0, 2, 1, 0, 0, -3);
+          recordIslandAction();
           audio.playSfx('fanfare');
           spawnParticles(b.x, b.y, '#ffe870', 10);
           player.emote = { kind: 'sparkle', t: 3 };
@@ -860,6 +878,7 @@
       spawnParticles(rx, ry, '#76cefc', 10);
       for (const f of flowers) if (Math.hypot((f.tx + 0.5) * TILE - rx, (f.ty + 0.5) * TILE - ry) < 54) f.watered = true;
       addGrowth(0, 0, 2, 0, 0, 1, -3);
+      recordIslandAction();
       showToast('꽃에 물을 듬뿍 주었어요! 반짝반짝!');
     } else if (activeTool === 4) {
       const tx = Math.floor(rx / TILE), ty = Math.floor(ry / TILE);
@@ -1117,7 +1136,7 @@
 
   const SCHED_SLOT_SECS = 1.8;
   const SCHED_COOLDOWN_MS = 20000;
-  const CONTEST_COOLDOWN_MS = 12000;
+  const CONTEST_COOLDOWN_MS = 15000;
   let schedActiveSlot = -1; // -1 = idle, 0..2 = running period
   let schedSlotTimer = 0;
   let schedActivePlan = ['art', 'cafe', 'picnic'];
@@ -1129,7 +1148,9 @@
     return Math.max(0, Math.ceil(((growth.nextContestAt || 0) - Date.now()) / 1000));
   }
   function canStartSchedule() {
-    return schedActiveSlot < 0 && Date.now() >= (growth.nextScheduleAt || 0);
+    return schedActiveSlot < 0
+      && growth.islandActions >= REQUIRED_ISLAND_ACTIONS
+      && Date.now() >= (growth.nextScheduleAt || 0);
   }
   function canEnterContest() {
     return schedActiveSlot < 0 && Date.now() >= (growth.nextContestAt || 0);
@@ -1138,13 +1159,22 @@
   function updateScheduleControls() {
     const btn = document.getElementById('btnRunSchedule');
     const hint = document.getElementById('schedHint');
+    const energyBox = document.getElementById('schedEnergyBox');
     const progWrap = document.getElementById('schedProgressWrap');
     const progLbl = document.getElementById('schedProgressLabel');
     const progFill = document.getElementById('schedProgressFill');
     if (!btn) return;
     const isRunning = schedActiveSlot >= 0;
     const cd = schedCooldownLeftSec();
-    btn.disabled = !canStartSchedule();
+    const actCnt = growth.islandActions || 0;
+    const hasEnergy = actCnt >= REQUIRED_ISLAND_ACTIONS;
+    if (energyBox) {
+      const ecol = hasEnergy ? '#389e60' : '#c4762a';
+      const pct = Math.min(100, (actCnt / REQUIRED_ISLAND_ACTIONS) * 100);
+      energyBox.innerHTML = `<span style="color:${ecol};font-weight:700;">일정 실행 에너지 (섬 활동): ${actCnt}/${REQUIRED_ISLAND_ACTIONS}</span><div class="bar-track" style="margin-top:3px;"><div class="bar-fill" style="width:${pct}%;background:${ecol};"></div></div>`;
+    }
+    const allowed = canStartSchedule();
+    btn.disabled = !allowed;
     if (isRunning) {
       const act = ACTIVITIES.find(a => a.id === schedActivePlan[schedActiveSlot]) || ACTIVITIES[0];
       const pct = Math.min(100, ((schedActiveSlot * SCHED_SLOT_SECS + schedSlotTimer) / (3 * SCHED_SLOT_SECS)) * 100);
@@ -1153,13 +1183,21 @@
       progWrap.classList.remove('hidden');
       progLbl.textContent = `진행 중: ${schedActiveSlot + 1}교시 · ${act.name} 수행 중... (${schedActiveSlot + 1}/3)`;
       progFill.style.width = `${pct.toFixed(1)}%`;
+    } else if (cd > 0 && !hasEnergy) {
+      btn.textContent = `잠금: 섬 활동 ${actCnt}/${REQUIRED_ISLAND_ACTIONS} · ${cd}초 대기`;
+      hint.textContent = '낚시·채집·농장 수확·투기장 대련·대화 등 섬 활동 3회를 하면 열려요!';
+      progWrap.classList.add('hidden');
+    } else if (!hasEnergy) {
+      btn.textContent = `잠금: 섬 활동 ${actCnt}/${REQUIRED_ISLAND_ACTIONS} 필요`;
+      hint.textContent = '낚시·채집·농장 수확·투기장 대련·대화 등 섬 활동 3회를 하면 열려요!';
+      progWrap.classList.add('hidden');
     } else if (cd > 0) {
       btn.textContent = `다음 일정 대기 (${cd}초)`;
-      hint.textContent = '3일 일정 후 휴식 대기 시간이에요. 섬을 탐험하며 기다려 보세요!';
+      hint.textContent = '잠시 휴식 대기 중이에요!';
       progWrap.classList.add('hidden');
     } else {
       btn.textContent = '3일 스케줄 실행!';
-      hint.textContent = '실행 시 1~3교시가 차례로 진행되며 돌발 주민 이벤트가 발생해요!';
+      hint.textContent = '준비 완료! 1~3교시가 차례로 진행됩니다.';
       progWrap.classList.add('hidden');
     }
 
@@ -1250,11 +1288,19 @@
   document.getElementById('btnRunSchedule').addEventListener('click', () => {
     if (!canStartSchedule()) {
       const cd = schedCooldownLeftSec();
-      return showToast(schedActiveSlot >= 0 ? '이미 3일 스케줄이 진행 중이에요!' : `잠시 휴식 중이에요! ${cd}초 뒤에 실행할 수 있어요.`);
+      if (schedActiveSlot >= 0) return showToast('이미 3일 스케줄이 진행 중이에요!');
+      if (growth.islandActions < REQUIRED_ISLAND_ACTIONS) {
+        return showToast(`섬 활동 ${growth.islandActions}/${REQUIRED_ISLAND_ACTIONS} 완료 후 다음 스케줄을 실행할 수 있어요!`);
+      }
+      return showToast(`잠시 휴식 중이에요! ${cd}초 뒤에 실행할 수 있어요.`);
     }
+    // Consume energy & persist cooldown IMMEDIATELY so refresh/double-click can never bypass it!
+    growth.islandActions = 0;
+    growth.nextScheduleAt = Date.now() + Math.ceil(SCHED_SLOT_SECS * 3 * 1000) + SCHED_COOLDOWN_MS;
     schedActivePlan = [...growth.plan];
     schedActiveSlot = 0;
     schedSlotTimer = 0;
+    saveProgress();
     audio.playSfx('pop');
     showToast('3일 육성 스케줄을 시작했어요! 1교시부터 차례로 진행됩니다!');
     updateScheduleControls();

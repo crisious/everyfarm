@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=20261209_4" />
 </head>
 <body>
   <canvas id="gameCanvas"></canvas>
@@ -184,6 +184,7 @@
         <div class="stress-wrap" id="growthStressBox"></div>
         <h3>3교시 육성 스케줄 짜기 (수업 · 아르바이트 · 휴식)</h3>
         <div class="sched-slots" id="schedSlots"></div>
+        <div id="schedEnergyBox" class="stress-wrap" style="margin-top:8px;"></div>
         <div id="schedProgressWrap" class="stress-wrap hidden" style="margin-top:8px;">
           <div id="schedProgressLabel" style="font-size:12px;font-weight:700;color:#2e8658;margin-bottom:3px;"></div>
           <div class="bar-track"><div id="schedProgressFill" class="bar-fill" style="width:0%;background:#54b27a;"></div></div>
@@ -265,8 +266,8 @@
 
   <!-- PeerJS for serverless WebRTC multiplayer on GitHub Pages (gracefully optional offline) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
-  <script src="audio.js" defer></script>
-  <script src="multiplayer.js" defer></script>
-  <script src="game.js" defer></script>
+  <script src="audio.js?v=20261209_4" defer></script>
+  <script src="multiplayer.js?v=20261209_4" defer></script>
+  <script src="game.js?v=20261209_4" defer></script>
 </body>
 </html>
