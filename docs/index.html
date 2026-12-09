@@ -32,8 +32,9 @@
   <!-- Top-Right Action Buttons -->
   <div class="hud-card top-right">
     <button class="pill-btn" id="btnHouse">내 집</button>
-    <button class="pill-btn" id="btnFestival">계절/축제</button>
-    <button class="pill-btn" id="btnGrowth">육성/일정</button>
+    <button class="pill-btn" id="btnProfile">프로필</button>
+    <button class="pill-btn" id="btnGrowth">육성</button>
+    <button class="pill-btn" id="btnFestival">축제</button>
     <button class="pill-btn" id="btnBag">가방</button>
     <button class="pill-btn" id="btnShop">상점</button>
     <button class="pill-btn accent" id="btnMulti">멀티</button>
@@ -124,6 +125,48 @@
         </div>
         <div class="picker-row" id="hatPicker"></div>
         <div class="picker-row" id="shirtPicker"></div>
+      </div>
+    </div>
+
+    <!-- Character Parts & Island Passport Profile Modal -->
+    <div id="modalProfile" class="modal-card hidden">
+      <div class="modal-header">
+        <h2>주민 프로필 &amp; 캐릭터 외형 파츠 꾸미기</h2>
+        <button class="close-btn" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="passportCard" class="passport-card theme-0">
+          <canvas id="portraitCanvas" width="112" height="124"></canvas>
+          <div class="passport-info">
+            <div class="passport-name-row">
+              <span id="passportBadge" class="passport-badge"></span>
+              <strong id="passportName">나뭇잎 주민</strong>
+              <span id="passportRank" class="passport-rank"></span>
+            </div>
+            <div id="passportBio" class="passport-bio"></div>
+            <div id="passportHobby" class="passport-meta"></div>
+            <div id="passportStats" class="passport-meta"></div>
+          </div>
+        </div>
+        <div class="mp-row" style="margin:10px 0 8px;">
+          <button class="pill-btn small active" id="tabParts">외형 파츠 꾸미기</button>
+          <button class="pill-btn small" id="tabCard">프로필 카드 꾸미기</button>
+          <button class="pill-btn small" id="btnRandomLook" style="margin-left:auto;">랜덤 코디!</button>
+        </div>
+        <div id="panelParts">
+          <div class="part-group"><span class="part-lbl">기본 체형</span><div class="picker-row" id="pickBody"></div></div>
+          <div class="part-group"><span class="part-lbl">머리 장식</span><div class="picker-row" id="pickHat"></div></div>
+          <div class="part-group"><span class="part-lbl">얼굴 파츠</span><div class="picker-row" id="pickFace"></div></div>
+          <div class="part-group"><span class="part-lbl">등 · 오라</span><div class="picker-row" id="pickBack"></div></div>
+          <div class="part-group"><span class="part-lbl">목도리 색</span><div class="picker-row" id="pickScarf"></div></div>
+        </div>
+        <div id="panelCard" class="hidden">
+          <div class="custom-row"><label>닉네임 <input id="profNameInput" type="text" maxlength="12" /></label></div>
+          <div class="custom-row"><label>한 줄 소개 <input id="profBioInput" type="text" maxlength="48" /></label></div>
+          <div class="part-group"><span class="part-lbl">관심사</span><div class="picker-row" id="pickHobby"></div></div>
+          <div class="part-group"><span class="part-lbl">카드 테마</span><div class="picker-row" id="pickTheme"></div></div>
+          <div class="part-group"><span class="part-lbl">프로필 배지</span><div class="picker-row" id="pickBadge"></div></div>
+        </div>
       </div>
     </div>
 

@@ -218,9 +218,30 @@
   const player = {
     name: saved?.name || '나뭇잎 주민',
     x: 13.0 * TILE, y: 12.6 * TILE, fx: 0.3, fy: 1.0, walk: 0, walkTarget: null,
-    skin: '#ffe0c4', hair: '#603e2a', shirt: saved?.shirt || '#4caf84', hat: saved?.hat ?? 1,
+    skin: '#ffe0c4', hair: '#603e2a', shirt: saved?.shirt || '#4caf84',
+    hat: saved?.hat ?? 0,
+    bodyStyle: saved?.bodyStyle ?? 0,
+    facePart: saved?.facePart ?? 0,
+    backPart: saved?.backPart ?? 0,
+    scarfStyle: saved?.scarfStyle ?? 0,
     bubble: { text: '벚꽃 축제 중인 나뭇잎 섬에 어서 와!', t: 10 }, emote: { kind: 'heart', t: 7 }, toolSwing: 0,
   };
+
+  let profile = saved?.profile || {
+    bio: '벚꽃 향기 가득한 나뭇잎 섬에서 힐링 중~',
+    hobby: '섬 탐험 & 낚시',
+    themeIdx: 0,
+    badgeIdx: 0,
+  };
+
+  const PART_BODY = ['나뭇잎 모험가', '밀짚모자 여행자', '화가 베레모'];
+  const PART_HAT = ['기본', '꽃 왕관', '황금 왕관', '토끼 귀', '리본 핀', '별빛 헤일로'];
+  const PART_FACE = ['없음', '동그란 안경', '하트 선글라스', '반짝 볼터치', '네잎클로버'];
+  const PART_BACK = ['없음', '요정 날개', '천사 날개', '탐험 배낭', '벚꽃 오라'];
+  const PART_SCARF = ['없음', '민트', '코랄핑크', '스카이블루', '레몬골드', '라벤더'];
+  const PROF_THEMES = ['벚꽃 크림', '민트 포레스트', '해변 하늘', '별빛 로열'];
+  const PROF_BADGES = ['나뭇잎', '하트', '별빛', '왕관', '음표', '꽃송이'];
+  const PROF_HOBBIES = ['섬 탐험 & 낚시', '꽃 정원 가꾸기', '인테리어 장인', '축제 매니아', '육성 마스터'];
 
   let bells = saved?.bells ?? 1250;
   let inventory = saved?.inventory || [{ name: '사과', count: 3, price: 120 }, { name: '복숭아', count: 2, price: 150 }];
@@ -302,7 +323,9 @@
   function saveProgress() {
     try {
       localStorage.setItem('leaf_island_save_v2', JSON.stringify({
-        name: player.name, shirt: player.shirt, hat: player.hat, bells, inventory, ownedFurn, ownedIndoor, house, growth,
+        name: player.name, shirt: player.shirt, hat: player.hat,
+        bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
+        profile, bells, inventory, ownedFurn, ownedIndoor, house, growth,
       }));
     } catch (_) {}
   }
@@ -310,12 +333,14 @@
   const remotes = new Map();
   remotes.set('demo_hana', {
     id: 'demo_hana', name: '하늘', x: 17.5 * TILE, y: 14.3 * TILE, tx: 17.5 * TILE, ty: 14.3 * TILE,
-    fx: -1, fy: -0.2, walk: 0, skin: '#ffe4cc', hair: '#48342e', shirt: '#ee7e86', hat: 2,
+    fx: -1, fy: -0.2, walk: 0, skin: '#ffe4cc', hair: '#48342e', shirt: '#ee7e86',
+    hat: 0, bodyStyle: 1, facePart: 0, backPart: 0, scarfStyle: 0,
     bubble: { text: '벚꽃 축제 정말 예쁘다! 같이 폭죽 볼래?', t: 12 }, emote: { kind: 'wave', t: 8 }, simulated: true, wait: 5.5,
   });
   remotes.set('demo_minsu', {
     id: 'demo_minsu', name: '민수', x: 13.0 * TILE, y: 9.4 * TILE, tx: 13.0 * TILE, ty: 9.4 * TILE,
-    fx: 0, fy: 1, walk: 0, skin: '#fcdcc0', hair: '#343038', shirt: '#66a6e8', hat: 3,
+    fx: 0, fy: 1, walk: 0, skin: '#fcdcc0', hair: '#343038', shirt: '#66a6e8',
+    hat: 0, bodyStyle: 2, facePart: 0, backPart: 0, scarfStyle: 0,
     bubble: null, emote: { kind: 'sparkle', t: 8 }, simulated: true, wait: 5,
   });
 
@@ -448,13 +473,21 @@
     showToast('팡팡! 광장 하늘에 축제 불꽃이 터졌어요!');
   }
 
+  function myAppearanceMsg(type) {
+    return {
+      type, id: localId, name: player.name, x: player.x, y: player.y, fx: player.fx, fy: player.fy,
+      shirt: player.shirt, hat: player.hat, bodyStyle: player.bodyStyle,
+      facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
+    };
+  }
+
   // Multiplayer
   const mpStatusEl = document.getElementById('mpStatus');
   const mp = new window.LeafMultiplayer(
     localId,
     (msg) => {
       if (msg.type === 'peer_connected' || msg.type === 'connected_to_host') {
-        mp.broadcast({ type: 'hello', id: localId, name: player.name, x: player.x, y: player.y, shirt: player.shirt, hat: player.hat });
+        mp.broadcast(myAppearanceMsg('hello'));
         return;
       }
       if (msg.type === 'hello') {
@@ -463,7 +496,9 @@
         remotes.set(msg.id, {
           id: msg.id, name: msg.name || '친구', x: msg.x, y: msg.y, tx: msg.x, ty: msg.y,
           fx: 0, fy: 1, walk: 0, skin: '#ffe0c4', hair: '#563a2a',
-          shirt: msg.shirt || '#4caf84', hat: msg.hat ?? 1,
+          shirt: msg.shirt || '#4caf84', hat: msg.hat ?? 0,
+          bodyStyle: msg.bodyStyle ?? 0, facePart: msg.facePart ?? 0,
+          backPart: msg.backPart ?? 0, scarfStyle: msg.scarfStyle ?? 0,
           bubble: { text: '안녕! 놀러 왔어~', t: 6 }, emote: { kind: 'wave', t: 5 },
           simulated: false, lastSeen: performance.now(),
         });
@@ -471,7 +506,7 @@
           audio.playSfx('door');
           addChat('방문', `${msg.name || '친구'} 님이 나뭇잎 섬에 도착했어요!`, true);
           showToast(`${msg.name || '친구'} 님이 섬에 놀러 왔어요!`);
-          mp.broadcast({ type: 'hello', id: localId, name: player.name, x: player.x, y: player.y, shirt: player.shirt, hat: player.hat });
+          mp.broadcast(myAppearanceMsg('hello'));
         }
         updateStatusHud();
       } else if (msg.type === 'move' || msg.type === 'heartbeat') {
@@ -482,13 +517,18 @@
           r.lastSeen = nowMs;
           if (msg.x !== undefined) { r.tx = msg.x; r.ty = msg.y; r.fx = msg.fx; r.fy = msg.fy; }
           if (msg.name) r.name = msg.name;
-          if (msg.shirt) r.shirt = msg.shirt;
           if (msg.hat !== undefined) r.hat = msg.hat;
+          if (msg.bodyStyle !== undefined) r.bodyStyle = msg.bodyStyle;
+          if (msg.facePart !== undefined) r.facePart = msg.facePart;
+          if (msg.backPart !== undefined) r.backPart = msg.backPart;
+          if (msg.scarfStyle !== undefined) r.scarfStyle = msg.scarfStyle;
         } else {
           remotes.set(msg.id, {
             id: msg.id, name: msg.name || '친구', x: msg.x ?? 13 * TILE, y: msg.y ?? 12.6 * TILE,
             tx: msg.x ?? 13 * TILE, ty: msg.y ?? 12.6 * TILE, fx: msg.fx ?? 0, fy: msg.fy ?? 1,
-            walk: 0, skin: '#ffe0c4', hair: '#563a2a', shirt: msg.shirt || '#68a8e8', hat: msg.hat ?? 1,
+            walk: 0, skin: '#ffe0c4', hair: '#563a2a', shirt: msg.shirt || '#68a8e8',
+            hat: msg.hat ?? 0, bodyStyle: msg.bodyStyle ?? 0, facePart: msg.facePart ?? 0,
+            backPart: msg.backPart ?? 0, scarfStyle: msg.scarfStyle ?? 0,
             bubble: null, emote: null, simulated: false, lastSeen: nowMs,
           });
           updateStatusHud();
@@ -803,12 +843,82 @@
     if (id === 'modalShop') renderShopModal();
     if (id === 'modalFestival') renderFestivalModal();
     if (id === 'modalGrowth') renderGrowthModal();
+    if (id === 'modalProfile') renderProfileModal();
   }
   document.getElementById('btnBag').addEventListener('click', () => openModal('modalBag'));
   document.getElementById('btnShop').addEventListener('click', () => openModal('modalShop'));
   document.getElementById('btnFestival').addEventListener('click', () => openModal('modalFestival'));
   document.getElementById('btnGrowth').addEventListener('click', () => openModal('modalGrowth'));
+  document.getElementById('btnProfile').addEventListener('click', () => openModal('modalProfile'));
   document.getElementById('btnMulti').addEventListener('click', () => openModal('modalMulti'));
+
+  // Profile & Character Parts Modal
+  const portraitCanvas = document.getElementById('portraitCanvas');
+  const pCtx = portraitCanvas.getContext('2d');
+  let profileTab = 0;
+
+  function makePicker(elId, labels, curIdx, onSelect) {
+    const el = document.getElementById(elId);
+    el.innerHTML = '';
+    labels.forEach((lbl, idx) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn small' + (curIdx === idx ? ' active' : '');
+      b.textContent = lbl;
+      b.onclick = () => { onSelect(idx); audio.playSfx('place'); saveProgress(); mp.broadcast(myAppearanceMsg('move')); renderProfileModal(); };
+      el.appendChild(b);
+    });
+  }
+
+  function renderProfileModal() {
+    const card = document.getElementById('passportCard');
+    card.className = `passport-card theme-${profile.themeIdx}`;
+    const [rankName] = growthRank();
+    document.getElementById('passportBadge').textContent = PROF_BADGES[profile.badgeIdx] || '나뭇잎';
+    document.getElementById('passportName').textContent = player.name;
+    document.getElementById('passportRank').textContent = `· ${rankName}`;
+    document.getElementById('passportBio').textContent = `"${profile.bio}"`;
+    document.getElementById('passportHobby').textContent = `좋아하는 활동: ${profile.hobby}`;
+    document.getElementById('passportStats').textContent = `나뭇잎 섬 ${growth.day}일차 · ${bells.toLocaleString()} 벨 · 트로피 ${growth.trophies.length}개`;
+
+    document.getElementById('tabParts').classList.toggle('active', profileTab === 0);
+    document.getElementById('tabCard').classList.toggle('active', profileTab === 1);
+    document.getElementById('panelParts').classList.toggle('hidden', profileTab !== 0);
+    document.getElementById('panelCard').classList.toggle('hidden', profileTab !== 1);
+
+    makePicker('pickBody', PART_BODY, player.bodyStyle, (i) => { player.bodyStyle = i; });
+    makePicker('pickHat', PART_HAT, player.hat, (i) => { player.hat = i; });
+    makePicker('pickFace', PART_FACE, player.facePart, (i) => { player.facePart = i; });
+    makePicker('pickBack', PART_BACK, player.backPart, (i) => { player.backPart = i; });
+    makePicker('pickScarf', PART_SCARF, player.scarfStyle, (i) => { player.scarfStyle = i; });
+
+    const nInp = document.getElementById('profNameInput');
+    nInp.value = player.name;
+    nInp.oninput = () => { player.name = nInp.value.trim() || '나뭇잎 주민'; document.getElementById('passportName').textContent = player.name; saveProgress(); };
+    const bInp = document.getElementById('profBioInput');
+    bInp.value = profile.bio;
+    bInp.oninput = () => { profile.bio = bInp.value; document.getElementById('passportBio').textContent = `"${profile.bio}"`; saveProgress(); };
+
+    makePicker('pickHobby', PROF_HOBBIES, PROF_HOBBIES.indexOf(profile.hobby), (i) => { profile.hobby = PROF_HOBBIES[i]; });
+    makePicker('pickTheme', PROF_THEMES, profile.themeIdx, (i) => { profile.themeIdx = i; });
+    makePicker('pickBadge', PROF_BADGES, profile.badgeIdx, (i) => { profile.badgeIdx = i; });
+
+    // Draw live animated portrait preview
+    pCtx.clearRect(0, 0, portraitCanvas.width, portraitCanvas.height);
+    drawCharacterWithParts(pCtx, portraitCanvas.width / 2, portraitCanvas.height - 12, player, 1.45, false);
+  }
+
+  document.getElementById('tabParts').addEventListener('click', () => { profileTab = 0; renderProfileModal(); });
+  document.getElementById('tabCard').addEventListener('click', () => { profileTab = 1; renderProfileModal(); });
+  document.getElementById('btnRandomLook').addEventListener('click', () => {
+    player.bodyStyle = Math.floor(Math.random() * PART_BODY.length);
+    player.hat = Math.floor(Math.random() * PART_HAT.length);
+    player.facePart = Math.floor(Math.random() * PART_FACE.length);
+    player.backPart = Math.floor(Math.random() * PART_BACK.length);
+    player.scarfStyle = Math.floor(Math.random() * PART_SCARF.length);
+    audio.playSfx('emote_sparkle');
+    showToast('짜잔! 나만의 새로운 랜덤 코디 완성!');
+    saveProgress(); mp.broadcast(myAppearanceMsg('move')); renderProfileModal();
+  });
 
   function renderGrowthModal() {
     const [rankName, rankDesc] = growthRank();
@@ -1086,7 +1196,7 @@
     netTimer += dt;
     if (netTimer >= 0.12) {
       netTimer = 0;
-      mp.broadcast({ type: 'move', id: localId, name: player.name, x: player.x, y: player.y, fx: player.fx, fy: player.fy, shirt: player.shirt, hat: player.hat });
+      mp.broadcast(myAppearanceMsg('move'));
     }
     // Prune stale disconnected remote players every 1.5s (6s timeout)
     pruneTimer += dt;
@@ -1490,13 +1600,111 @@
     drawNameplate(v.x, v.y + 15, v.name, false);
   }
 
+  function drawCharacterWithParts(c, bx, by, p, scale, flipX) {
+    const cy = by - 26 * scale, hy = by - 44 * scale;
+    const backPart = p.backPart || 0, scarf = p.scarfStyle || 0, facePart = p.facePart || 0, hatPart = p.hat || 0;
+
+    // 1. Back / Aura parts
+    if (backPart === 1) {
+      const flap = Math.sin(elapsed * 9) * 3 * scale;
+      for (const s of [-1, 1]) {
+        c.fillStyle = 'rgba(186,242,236,0.78)'; c.strokeStyle = 'rgba(124,198,222,0.88)'; c.lineWidth = 1.4 * scale;
+        c.beginPath(); c.arc(bx + s * 16 * scale, cy - 4 * scale + flap * 0.4, 10.5 * scale, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = 'rgba(216,198,252,0.72)'; c.beginPath(); c.arc(bx + s * 13 * scale, cy + 7 * scale - flap * 0.3, 7 * scale, 0, Math.PI * 2); c.fill();
+      }
+    } else if (backPart === 2) {
+      const flap = Math.sin(elapsed * 5.5) * 2.4 * scale;
+      for (const s of [-1, 1]) {
+        c.fillStyle = '#fefaf4'; c.strokeStyle = '#dac6b2'; c.lineWidth = 1.5 * scale;
+        c.beginPath(); c.arc(bx + s * 17 * scale, cy - 5 * scale + flap, 11 * scale, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.beginPath(); c.arc(bx + s * 14 * scale, cy + 4 * scale + flap * 0.5, 8 * scale, 0, Math.PI * 2); c.fill();
+      }
+    } else if (backPart === 3) {
+      c.fillStyle = '#a46a3e'; c.strokeStyle = '#6a4022'; c.lineWidth = 1.6 * scale;
+      c.beginPath(); c.roundRect(bx - 17 * scale, cy - 9 * scale, 34 * scale, 22 * scale, 7 * scale); c.fill(); c.stroke();
+    } else if (backPart === 4) {
+      for (let i = 0; i < 6; i++) {
+        const a = elapsed * 1.9 + (i * Math.PI * 2) / 6;
+        c.fillStyle = i % 2 === 0 ? 'rgba(255,186,212,0.88)' : 'rgba(255,234,128,0.88)';
+        c.beginPath(); c.arc(bx + Math.cos(a) * 24 * scale, cy - 2 * scale + Math.sin(a) * 14 * scale, 3.6 * scale, 0, Math.PI * 2); c.fill();
+      }
+    }
+
+    // 2. Base illustrated character sprite
+    const bStyle = p.bodyStyle ?? (p.id === 'demo_hana' ? 1 : p.id === 'demo_minsu' ? 2 : 0);
+    const sname = bStyle === 1 ? 'visitor_girl' : bStyle === 2 ? 'visitor_boy' : 'player_hero';
+    const img = SPRITES[sname];
+    if (img && img.complete && img.naturalHeight > 0) {
+      const h = 60 * scale, w = h * (img.naturalWidth / img.naturalHeight);
+      c.save(); c.translate(bx, by); if (flipX) c.scale(-1, 1);
+      c.drawImage(img, -w / 2, -h, w, h); c.restore();
+    }
+
+    // 3. Neck scarf
+    if (scarf > 0) {
+      const scols = ['', '#4cba8e', '#f27686', '#68aef2', '#f6ca4a', '#b08ae8'];
+      const ny = by - 26 * scale;
+      c.fillStyle = scols[scarf] || '#4cba8e';
+      c.beginPath(); c.roundRect(bx - 11 * scale, ny - 3.4 * scale, 22 * scale, 6.8 * scale, 3.4 * scale); c.fill();
+      const tx = bx + (flipX ? -6 : 6) * scale;
+      c.beginPath(); c.roundRect(tx - 3 * scale, ny + 1.5 * scale, 6 * scale, 10 * scale, 2.5 * scale); c.fill();
+    }
+
+    // 4. Face accessories
+    const ey = by - 38 * scale;
+    if (facePart === 1) {
+      c.strokeStyle = '#c69434'; c.fillStyle = 'rgba(235,250,255,0.35)'; c.lineWidth = 1.5 * scale;
+      for (const s of [-1, 1]) { c.beginPath(); c.arc(bx + s * 6 * scale, ey, 4.6 * scale, 0, Math.PI * 2); c.fill(); c.stroke(); }
+      c.beginPath(); c.moveTo(bx - 1.5 * scale, ey); c.lineTo(bx + 1.5 * scale, ey); c.stroke();
+    } else if (facePart === 2) {
+      c.strokeStyle = '#f25c86'; c.fillStyle = 'rgba(255,168,204,0.72)'; c.lineWidth = 1.7 * scale;
+      for (const s of [-1, 1]) { c.beginPath(); c.arc(bx + s * 6.2 * scale, ey, 4.8 * scale, 0, Math.PI * 2); c.fill(); c.stroke(); }
+      c.beginPath(); c.moveTo(bx - 1.6 * scale, ey); c.lineTo(bx + 1.6 * scale, ey); c.stroke();
+    } else if (facePart === 3) {
+      c.fillStyle = 'rgba(255,132,164,0.58)';
+      for (const s of [-1, 1]) { c.beginPath(); c.arc(bx + s * 9.5 * scale, ey + 4.5 * scale, 3.8 * scale, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = '#ffe856'; c.beginPath(); c.arc(bx + 10.5 * scale, ey + 3 * scale, 2.2 * scale, 0, Math.PI * 2); c.fill();
+    } else if (facePart === 4) {
+      c.fillStyle = '#48ba5e';
+      for (const [ox, oy] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]]) {
+        c.beginPath(); c.arc(bx + (9.5 + ox) * scale, ey + (4 + oy) * scale, 1.9 * scale, 0, Math.PI * 2); c.fill();
+      }
+    }
+
+    // 5. Head / Hat accessories
+    const cry = hy - 13 * scale;
+    if (hatPart === 1) {
+      ['#ff92b2', '#ffe060', '#fcf8f0', '#a8d6ff', '#ffa2c2'].forEach((col, i) => {
+        const ox = (i - 2) * 6.2 * scale, oy = Math.pow(ox / (16 * scale), 2) * 3.5 * scale;
+        c.fillStyle = col; c.beginPath(); c.arc(bx + ox, cry + oy, 4.4 * scale, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#ffe25c'; c.beginPath(); c.arc(bx + ox, cry + oy, 1.6 * scale, 0, Math.PI * 2); c.fill();
+      });
+    } else if (hatPart === 2) {
+      c.fillStyle = '#f8c634'; c.strokeStyle = '#b07a16'; c.lineWidth = 1.4 * scale;
+      c.beginPath(); c.roundRect(bx - 11 * scale, cry - 6 * scale, 22 * scale, 10 * scale, 3 * scale); c.fill(); c.stroke();
+      for (const ox of [-8, 0, 8]) { c.beginPath(); c.arc(bx + ox * scale, cry - 7 * scale, 3.2 * scale, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = '#e83e58'; c.beginPath(); c.arc(bx, cry - 1 * scale, 2.8 * scale, 0, Math.PI * 2); c.fill();
+    } else if (hatPart === 3) {
+      for (const s of [-1, 1]) {
+        c.fillStyle = '#fef6f8'; c.strokeStyle = '#a67c86'; c.lineWidth = 1.4 * scale;
+        c.beginPath(); c.roundRect(bx + (s * 7.5 - 3.7) * scale, cry - 20 * scale, 7.5 * scale, 18 * scale, 4 * scale); c.fill(); c.stroke();
+        c.fillStyle = '#fcb2ca'; c.beginPath(); c.roundRect(bx + (s * 7.5 - 1.8) * scale, cry - 17 * scale, 3.6 * scale, 13 * scale, 2 * scale); c.fill();
+      }
+    } else if (hatPart === 4) {
+      const bpx = bx + 8 * scale, bpy = cry - 2 * scale;
+      c.fillStyle = '#f67292'; c.beginPath(); c.arc(bpx - 5.5 * scale, bpy, 4.6 * scale, 0, Math.PI * 2); c.arc(bpx + 5.5 * scale, bpy, 4.6 * scale, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#b04260'; c.beginPath(); c.arc(bpx, bpy, 3 * scale, 0, Math.PI * 2); c.fill();
+    } else if (hatPart === 5) {
+      const hy2 = cry - 11 * scale + Math.sin(elapsed * 4) * 2 * scale;
+      c.strokeStyle = '#ffe262'; c.lineWidth = 2.6 * scale;
+      c.beginPath(); c.roundRect(bx - 13 * scale, hy2 - 4 * scale, 26 * scale, 8 * scale, 4 * scale); c.stroke();
+    }
+  }
+
   function drawHuman(p, isOnline) {
     const by = p.y - Math.abs(Math.sin(p.walk)) * 3.8;
     ctx.fillStyle = 'rgba(20,48,24,0.24)'; ctx.beginPath(); ctx.arc(p.x, p.y + 4, 14.5, 0, Math.PI * 2); ctx.fill();
-    const sname = p === player ? 'player_hero' : (p.id === 'demo_hana' ? 'visitor_girl' : 'visitor_boy');
-    if (!drawSpriteBottom(sname, p.x, by + 6, 60, p.fx < -0.25)) {
-      ctx.fillStyle = p.shirt; roundRect(p.x - 10.5, by - 18, 21, 19, 8); ctx.fill();
-    }
+    drawCharacterWithParts(ctx, p.x, by + 6, p, 1.0, p.fx < -0.25);
     if (p.emote) drawEmoteBadge(p.x + 20, by - 54, p.emote);
     drawNameplate(p.x, p.y + 15, p.name, isOnline);
   }
@@ -1541,6 +1749,15 @@
     lastTime = now;
     update(dt);
     render();
+    const profEl = document.getElementById('modalProfile');
+    if (profEl && !profEl.classList.contains('hidden')) {
+      const pc = document.getElementById('portraitCanvas');
+      if (pc) {
+        const pCtx = pc.getContext('2d');
+        pCtx.clearRect(0, 0, pc.width, pc.height);
+        drawCharacterWithParts(pCtx, pc.width / 2, pc.height - 12, player, 1.45, false);
+      }
+    }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
