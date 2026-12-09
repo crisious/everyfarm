@@ -1251,7 +1251,7 @@
   function drawHuman(p, isOnline) {
     const by = p.y - Math.abs(Math.sin(p.walk)) * 3.8;
     ctx.fillStyle = 'rgba(20,48,24,0.24)'; ctx.beginPath(); ctx.arc(p.x, p.y + 4, 14.5, 0, Math.PI * 2); ctx.fill();
-    const sname = !isOnline ? 'player_hero' : (p.id === 'demo_hana' ? 'visitor_girl' : 'visitor_boy');
+    const sname = p === player ? 'player_hero' : (p.id === 'demo_hana' ? 'visitor_girl' : 'visitor_boy');
     if (!drawSpriteBottom(sname, p.x, by + 6, 60, p.fx < -0.25)) {
       ctx.fillStyle = p.shirt; roundRect(p.x - 10.5, by - 18, 21, 19, 8); ctx.fill();
     }
