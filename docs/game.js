@@ -1,14 +1,56 @@
 // 나뭇잎 섬 이야기 - GitHub Pages 멀티플레이어 동물의 숲 스타일 게임
 // 집 내부 인테리어 꾸미기 + 계절별 축제 이벤트 + Web Audio 배경음악 & 효과음 포함
 (() => {
-  const MAP_W = 32;
-  const MAP_H = 24;
+  const MAP_W = 68;
+  const MAP_H = 54;
+  const VOX = 18;
+  const VOY = 15;
   const TILE = 48;
   const ROOM_W = 10;
   const ROOM_H = 8;
   const ROOM_TILE = 58;
 
-  const TILES = { OCEAN: 0, SAND: 1, GRASS: 2, PATH: 3, PLAZA: 4, RIVER: 5, BRIDGE: 6, PIER: 7 };
+  const TILES = {
+    OCEAN: 0, SAND: 1, GRASS: 2, PATH: 3, PLAZA: 4, RIVER: 5, BRIDGE: 6, PIER: 7,
+    FOREST: 8, FARMLAND: 9, DESERT: 10, ARENA: 11, SNOW: 12, MOUNTAIN: 13,
+  };
+
+  const REGIONS = [
+    {
+      id: 'village', name: '중앙 · 나뭇잎 마을', bg: '#e2f6e0', fg: '#348244',
+      tx: VOX + 13.0, ty: VOY + 12.6,
+      desc: '내 집, 도토리 상점, 축제 광장과 동물 친구들이 사는 평화로운 본섬이에요.',
+    },
+    {
+      id: 'east', name: '동쪽 · 평원 숲 농장', bg: '#eaf6d4', fg: '#44802c',
+      tx: 56.5, ty: 27.0,
+      desc: '푸른 평원과 울창한 숲 사이에 황금 밀·당근·호박 밭이 펼쳐진 풍요로운 농장 지대! 밭에서 Space/E로 농작물을 수확해 보세요.',
+    },
+    {
+      id: 'west', name: '서쪽 · 사막 투기장', bg: '#feeed2', fg: '#b06222',
+      tx: 11.5, ty: 27.0,
+      desc: '뜨거운 해변과 황금빛 사막 한가운데에 세워진 고대 석조 전투 투기장! 투기장 중앙에서 Space/E로 무술 대련을 펼칠 수 있어요.',
+    },
+    {
+      id: 'south', name: '남쪽 · 다도해 바다', bg: '#d8f4fc', fg: '#247ca6',
+      tx: 31.5, ty: 42.5,
+      desc: '에메랄드빛 바다 위에 6개의 작은 섬과 나무 다리가 이어진 다도해! 섬과 부두를 오가며 희귀 바다 물고기를 낚아 보세요.',
+    },
+    {
+      id: 'north', name: '북쪽 · 겨울 설산 산맥', bg: '#e8f2fe', fg: '#4068a8',
+      tx: 31.5, ty: 10.2,
+      desc: '일 년 내내 하얀 눈이 쌓인 높은 설산과 침엽수림 지대! 설산 산장 근처에서 Space/E로 명상하면 스트레스가 확 풀려요.',
+    },
+  ];
+
+  function regionAt(px, py) {
+    const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
+    if (ty <= 15) return REGIONS[4];
+    if (ty >= 38) return REGIONS[3];
+    if (tx <= 19) return REGIONS[2];
+    if (tx >= 48) return REGIONS[1];
+    return REGIONS[0];
+  }
 
   const FLOWERS = [
     { id: 'tulip_red', name: '빨간 튤립', color: '#ee565e' },
@@ -119,93 +161,181 @@
   window.addEventListener('resize', resize);
   resize();
 
-  // Island Map
+  // 5-Region Expanded World Map (Village + East Forest Farm + West Desert Arena + South Archipelago + North Snow Peaks)
   const map = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(TILES.OCEAN));
-  for (let y = 0; y < MAP_H; y++) {
-    for (let x = 0; x < MAP_W; x++) {
-      const nx = (x - 15.5) / 13.0, ny = (y - 11.5) / 9.2;
-      const dist = Math.hypot(nx, ny) + Math.sin(x * 0.55) * 0.08 + Math.cos(y * 0.7) * 0.07;
-      if (dist < 0.86) map[y][x] = TILES.GRASS;
-      else if (dist < 1.0) map[y][x] = TILES.SAND;
+  const isWalkableTile = (t) => t !== TILES.OCEAN && t !== TILES.RIVER && t !== TILES.MOUNTAIN;
+
+  // 1. Central Village
+  for (let ly = 0; ly < 24; ly++) {
+    for (let lx = 0; lx < 32; lx++) {
+      const nx = (lx - 15.5) / 13.0, ny = (ly - 11.5) / 9.2;
+      const dist = Math.hypot(nx, ny) + Math.sin(lx * 0.55) * 0.08 + Math.cos(ly * 0.7) * 0.07;
+      if (dist < 0.86) map[VOY + ly][VOX + lx] = TILES.GRASS;
+      else if (dist < 1.0) map[VOY + ly][VOX + lx] = TILES.SAND;
     }
   }
-  for (let y = 2; y < MAP_H - 1; y++) {
-    const rx = y < 8 ? 20 : y < 14 ? 19 : y < 18 ? 20 : 21;
-    if (map[y][rx] !== TILES.OCEAN) map[y][rx] = TILES.RIVER;
-    if (y >= 5 && y <= 17 && map[y][rx + 1] !== TILES.OCEAN) map[y][rx + 1] = TILES.RIVER;
+  for (let ly = 2; ly < 23; ly++) {
+    const rx = ly < 8 ? 20 : ly < 14 ? 19 : ly < 18 ? 20 : 21;
+    if (map[VOY + ly][VOX + rx] !== TILES.OCEAN) map[VOY + ly][VOX + rx] = TILES.RIVER;
+    if (ly >= 5 && ly <= 17 && map[VOY + ly][VOX + rx + 1] !== TILES.OCEAN) map[VOY + ly][VOX + rx + 1] = TILES.RIVER;
   }
-  for (let y = 10; y <= 13; y++) for (let x = 11; x <= 15; x++) map[y][x] = TILES.PLAZA;
-  for (let x = 7; x <= 24; x++) if (map[12][x] === TILES.GRASS) map[12][x] = TILES.PATH;
-  for (let y = 11; y <= 12; y++) for (let x = 19; x <= 20; x++) if (map[y][x] === TILES.RIVER) map[y][x] = TILES.BRIDGE;
-  for (let y = 7; y <= 20; y++) if (map[y][13] === TILES.GRASS || map[y][13] === TILES.SAND) map[y][13] = TILES.PATH;
-  for (let y = 20; y <= 22; y++) { map[y][13] = TILES.PIER; map[y][14] = TILES.PIER; }
+  for (let ly = 10; ly <= 13; ly++) for (let lx = 11; lx <= 15; lx++) map[VOY + ly][VOX + lx] = TILES.PLAZA;
+  for (let lx = 5; lx <= 27; lx++) if (map[VOY + 12][VOX + lx] === TILES.GRASS || map[VOY + 12][VOX + lx] === TILES.SAND) map[VOY + 12][VOX + lx] = TILES.PATH;
+  for (let ly = 11; ly <= 12; ly++) for (let lx = 19; lx <= 20; lx++) if (map[VOY + ly][VOX + lx] === TILES.RIVER) map[VOY + ly][VOX + lx] = TILES.BRIDGE;
+  for (let ly = 4; ly <= 20; ly++) if (map[VOY + ly][VOX + 13] === TILES.GRASS || map[VOY + ly][VOX + 13] === TILES.SAND) map[VOY + ly][VOX + 13] = TILES.PATH;
+
+  // 2. East: Plains & Forest Farm
+  for (let y = 13; y <= 41; y++) {
+    for (let x = 48; x <= 66; x++) {
+      const d = Math.hypot((x - 57.5) / 8.6, (y - 27.0) / 12.6) + Math.sin(x * 0.45) * 0.06 + Math.cos(y * 0.5) * 0.07;
+      if (d < 0.88) map[y][x] = (y <= 21 || y >= 33 || x >= 63) ? TILES.FOREST : TILES.GRASS;
+      else if (d < 1.0) map[y][x] = TILES.SAND;
+    }
+  }
+  [[52, 55, 23, 25], [58, 61, 23, 25], [52, 55, 29, 31], [58, 61, 29, 31]].forEach(([x0, x1, y0, y1]) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (map[y][x] === TILES.GRASS || map[y][x] === TILES.FOREST) map[y][x] = TILES.FARMLAND;
+  });
+  for (let x = 49; x <= 62; x++) if (isWalkableTile(map[27][x])) map[27][x] = TILES.PATH;
+  for (let y = 19; y <= 35; y++) if (isWalkableTile(map[y][56])) map[y][56] = TILES.PATH;
+  for (let y = 26; y <= 27; y++) for (let x = 44; x <= 50; x++) { if (map[y][x] === TILES.OCEAN || map[y][x] === TILES.RIVER) map[y][x] = TILES.BRIDGE; else if (y === 27) map[y][x] = TILES.PATH; }
+
+  // 3. West: Beach & Desert Combat Arena
+  for (let y = 13; y <= 41; y++) {
+    for (let x = 1; x <= 20; x++) {
+      const d = Math.hypot((x - 10.5) / 8.8, (y - 27.0) / 12.6) + Math.cos(x * 0.48) * 0.06 + Math.sin(y * 0.55) * 0.07;
+      if (d < 0.78) map[y][x] = TILES.DESERT;
+      else if (d < 1.0) map[y][x] = TILES.SAND;
+    }
+  }
+  for (let y = 19; y <= 22; y++) for (let x = 13; x <= 16; x++) {
+    const d = Math.hypot(x - 14.5, y - 20.5);
+    if (d < 1.25) map[y][x] = TILES.RIVER;
+    else if (d < 2.25 && map[y][x] !== TILES.OCEAN) map[y][x] = TILES.GRASS;
+  }
+  for (let y = 23; y <= 31; y++) for (let x = 5; x <= 14; x++) if (Math.hypot(x - 9.5, y - 27.0) <= 3.9) map[y][x] = TILES.ARENA;
+  for (let x = 14; x <= 19; x++) if (isWalkableTile(map[27][x])) map[27][x] = TILES.PATH;
+  for (let y = 26; y <= 27; y++) for (let x = 18; x <= 24; x++) { if (map[y][x] === TILES.OCEAN || map[y][x] === TILES.RIVER) map[y][x] = TILES.BRIDGE; else if (y === 27) map[y][x] = TILES.PATH; }
+
+  // 4. South: Southern Archipelago Sea (6 Mini-Islands + Boardwalk Piers)
+  [[31.5, 42.5, 2.8, 2.3], [22.0, 44.0, 3.4, 2.8], [41.5, 44.0, 3.4, 2.8], [31.5, 49.0, 3.0, 2.4], [14.5, 48.0, 2.6, 2.2], [49.0, 48.0, 2.6, 2.2]].forEach(([cx, cy, rx, ry]) => {
+    for (let y = 38; y <= 52; y++) for (let x = 10; x <= 54; x++) {
+      const d = Math.hypot((x - cx) / rx, (y - cy) / ry);
+      if (d < 0.62) map[y][x] = TILES.GRASS;
+      else if (d < 1.0 && map[y][x] === TILES.OCEAN) map[y][x] = TILES.SAND;
+    }
+  });
+  for (let y = 35; y <= 40; y++) { map[y][31] = TILES.PIER; map[y][32] = TILES.PIER; }
+  for (let x = 25; x <= 29; x++) { if (map[43][x] === TILES.OCEAN) map[43][x] = TILES.PIER; if (map[44][x] === TILES.OCEAN) map[44][x] = TILES.PIER; }
+  for (let x = 34; x <= 38; x++) { if (map[43][x] === TILES.OCEAN) map[43][x] = TILES.PIER; if (map[44][x] === TILES.OCEAN) map[44][x] = TILES.PIER; }
+  for (let y = 44; y <= 47; y++) { if (map[y][31] === TILES.OCEAN) map[y][31] = TILES.PIER; if (map[y][32] === TILES.OCEAN) map[y][32] = TILES.PIER; }
+  for (let x = 16; x <= 20; x++) { if (map[46][x] === TILES.OCEAN) map[46][x] = TILES.PIER; if (map[47][x] === TILES.OCEAN) map[47][x] = TILES.PIER; }
+  for (let x = 44; x <= 47; x++) { if (map[46][x] === TILES.OCEAN) map[46][x] = TILES.PIER; if (map[47][x] === TILES.OCEAN) map[47][x] = TILES.PIER; }
+
+  // 5. North: Winter Snow & High Mountain Range
+  for (let y = 1; y <= 14; y++) {
+    for (let x = 15; x <= 53; x++) {
+      const d = Math.hypot((x - 34.0) / 18.2, (y - 7.8) / 6.4) + Math.sin(x * 0.42) * 0.08 + Math.cos(y * 0.6) * 0.07;
+      if (d < 0.96) map[y][x] = TILES.SNOW;
+    }
+  }
+  for (let y = 1; y <= 13; y++) for (let x = 16; x <= 52; x++) {
+    if (map[y][x] !== TILES.SNOW) continue;
+    const isPeak = y <= 3 || (x <= 22 && y <= 10 && ((x + y) % 3 !== 0 || y <= 5)) || (x >= 45 && y <= 10 && ((x + y) % 3 !== 0 || y <= 5)) || (y === 4 && (x < 29 || x > 39)) || (y === 5 && (x === 25 || x === 26 || x === 42 || x === 43));
+    if (isPeak) map[y][x] = TILES.MOUNTAIN;
+  }
+  for (let y = 8; y <= 9; y++) for (let x = 24; x <= 26; x++) map[y][x] = TILES.RIVER;
+  for (let y = 14; y <= 19; y++) { if (map[y][30] === TILES.OCEAN) map[y][30] = TILES.BRIDGE; if (map[y][31] === TILES.OCEAN) map[y][31] = TILES.BRIDGE; }
+  for (let y = 7; y <= 15; y++) if (map[y][31] === TILES.SNOW || map[y][31] === TILES.GRASS || map[y][31] === TILES.SAND) map[y][31] = TILES.PATH;
+  for (let x = 27; x <= 41; x++) if (map[10][x] === TILES.SNOW) map[10][x] = TILES.PATH;
 
   const cottages = [
-    { tx: 9, ty: 6, roof: '#e26c66', wall: '#fcf5e5', label: '내 집', isShop: false, isHome: true },
-    { tx: 15, ty: 6, roof: '#52a88e', wall: '#fdf3da', label: '도토리 상점', isShop: true, isHome: false },
-    { tx: 23, ty: 7, roof: '#7898de', wall: '#f8f6ee', label: '밤토리의 집', isShop: false, isHome: false },
-    { tx: 6, ty: 14, roof: '#e8a656', wall: '#fcf4e6', label: '복실이의 집', isShop: false, isHome: false },
+    { tx: VOX + 9, ty: VOY + 6, roof: '#e26c66', wall: '#fcf5e5', label: '내 집', isShop: false, isHome: true },
+    { tx: VOX + 15, ty: VOY + 6, roof: '#52a88e', wall: '#fdf3da', label: '도토리 상점', isShop: true, isHome: false },
+    { tx: VOX + 23, ty: VOY + 7, roof: '#7898de', wall: '#f8f6ee', label: '밤토리의 집', isShop: false, isHome: false },
+    { tx: VOX + 6, ty: VOY + 14, roof: '#e8a656', wall: '#fcf4e6', label: '복실이의 집', isShop: false, isHome: false },
+    { tx: 55, ty: 18, roof: '#cc5242', wall: '#fcf2de', label: '동쪽 숲속 농장', isShop: false, isHome: false },
+    { tx: 8, ty: 17, roof: '#d8a440', wall: '#faeace', label: '투기장 대기소', isShop: false, isHome: false },
+    { tx: 30, ty: 48, roof: '#4898cc', wall: '#fcfcf8', label: '남쪽 군도 등대', isShop: false, isHome: false },
+    { tx: 35, ty: 6, roof: '#4e76b2', wall: '#f2f6fc', label: '북쪽 설산 산장', isShop: false, isHome: false },
   ];
 
   const trees = [
-    [6, 8, 'apple'], [7, 10, 'apple'], [9, 15, 'apple'], [11, 16, 'peach'],
-    [16, 15, 'peach'], [17, 9, 'orange'], [22, 10, 'orange'], [24, 13, 'apple'],
-    [25, 11, 'peach'], [23, 15, 'orange'], [8, 17, 'pine'], [12, 5, 'pine'],
-    [18, 5, 'pine'], [21, 5, 'pine'], [5, 11, 'peach'], [26, 9, 'pine'], [17, 17, 'apple'],
-  ].filter(([x, y]) => map[y][x] === TILES.GRASS).map(([tx, ty, kind], i) => ({
+    [VOX + 6, VOY + 8, 'apple'], [VOX + 7, VOY + 10, 'apple'], [VOX + 9, VOY + 15, 'apple'], [VOX + 11, VOY + 16, 'peach'],
+    [VOX + 16, VOY + 15, 'peach'], [VOX + 17, VOY + 9, 'orange'], [VOX + 22, VOY + 10, 'orange'], [VOX + 24, VOY + 13, 'apple'],
+    [VOX + 25, VOY + 11, 'peach'], [VOX + 23, VOY + 15, 'orange'], [VOX + 8, VOY + 17, 'pine'], [VOX + 12, VOY + 5, 'pine'],
+    [VOX + 18, VOY + 5, 'pine'], [VOX + 21, VOY + 5, 'pine'], [VOX + 5, VOY + 11, 'peach'], [VOX + 26, VOY + 9, 'pine'], [VOX + 17, VOY + 17, 'apple'],
+    [52, 17, 'pine'], [59, 17, 'pine'], [62, 19, 'pine'], [64, 22, 'pine'], [64, 26, 'apple'], [64, 30, 'orange'],
+    [52, 34, 'pine'], [55, 36, 'pine'], [59, 35, 'apple'], [62, 34, 'peach'], [51, 21, 'orange'], [62, 21, 'apple'],
+    [12, 19, 'orange'], [17, 20, 'peach'], [15, 22, 'orange'],
+    [21, 43, 'orange'], [23, 45, 'peach'], [41, 43, 'orange'], [43, 45, 'apple'], [14, 48, 'peach'], [49, 48, 'orange'],
+    [21, 11, 'pine'], [24, 6, 'pine'], [28, 7, 'pine'], [29, 12, 'pine'], [33, 7, 'pine'], [40, 7, 'pine'], [42, 11, 'pine'], [45, 11, 'pine'], [38, 12, 'pine'],
+  ].filter(([x, y]) => map[y][x] === TILES.GRASS || map[y][x] === TILES.FOREST || map[y][x] === TILES.SNOW).map(([tx, ty, kind], i) => ({
     id: i + 1, tx, ty, kind, fruits: kind === 'pine' ? 0 : 3, shake: 0, regrow: 0,
   }));
 
   const flowers = [
-    [10, 10, 'tulip_red'], [10, 11, 'tulip_yellow'], [10, 13, 'cosmos_pink'],
-    [16, 10, 'hyacinth_blue'], [16, 11, 'rose_white'], [16, 13, 'tulip_yellow'],
-    [12, 14, 'cosmos_pink'], [14, 14, 'tulip_red'], [15, 14, 'hyacinth_blue'],
-    [8, 13, 'tulip_yellow'], [9, 13, 'cosmos_pink'], [22, 13, 'rose_white'],
-    [22, 14, 'hyacinth_blue'], [11, 8, 'tulip_red'], [14, 8, 'tulip_yellow'],
-  ].map(([tx, ty, kind]) => ({ tx, ty, kind, watered: (tx + ty) % 3 === 0 }));
+    [VOX + 10, VOY + 10, 'tulip_red'], [VOX + 10, VOY + 11, 'tulip_yellow'], [VOX + 10, VOY + 13, 'cosmos_pink'],
+    [VOX + 16, VOY + 10, 'hyacinth_blue'], [VOX + 16, VOY + 11, 'rose_white'], [VOX + 16, VOY + 13, 'tulip_yellow'],
+    [VOX + 12, VOY + 14, 'cosmos_pink'], [VOX + 14, VOY + 14, 'tulip_red'], [VOX + 15, VOY + 14, 'hyacinth_blue'],
+    [VOX + 8, VOY + 13, 'tulip_yellow'], [VOX + 9, VOY + 13, 'cosmos_pink'], [VOX + 22, VOY + 13, 'rose_white'],
+    [VOX + 22, VOY + 14, 'hyacinth_blue'], [VOX + 11, VOY + 8, 'tulip_red'], [VOX + 14, VOY + 8, 'tulip_yellow'],
+    [51, 26, 'tulip_yellow'], [51, 28, 'tulip_red'], [57, 22, 'cosmos_pink'], [57, 32, 'hyacinth_blue'],
+    [30, 42, 'cosmos_pink'], [33, 42, 'tulip_yellow'], [22, 44, 'hyacinth_blue'], [42, 44, 'rose_white'],
+  ].filter(([x, y]) => map[y][x] === TILES.GRASS || map[y][x] === TILES.FOREST).map(([tx, ty, kind]) => ({ tx, ty, kind, watered: (tx + ty) % 3 === 0 }));
 
   const furniture = [
-    { tx: 11, ty: 10, kind: 'lamp' }, { tx: 15, ty: 10, kind: 'lamp' },
-    { tx: 12, ty: 11, kind: 'bench' }, { tx: 14, ty: 11, kind: 'campfire' },
-    { tx: 13, ty: 9, kind: 'arch' }, { tx: 17, ty: 11, kind: 'sign' },
-    { tx: 15, ty: 16, kind: 'picnic' }, { tx: 12, ty: 19, kind: 'lamp' },
+    { tx: VOX + 11, ty: VOY + 10, kind: 'lamp' }, { tx: VOX + 15, ty: VOY + 10, kind: 'lamp' },
+    { tx: VOX + 12, ty: VOY + 11, kind: 'bench' }, { tx: VOX + 14, ty: VOY + 11, kind: 'campfire' },
+    { tx: VOX + 13, ty: VOY + 9, kind: 'arch' }, { tx: VOX + 17, ty: VOY + 11, kind: 'sign' },
+    { tx: VOX + 15, ty: VOY + 16, kind: 'picnic' }, { tx: VOX + 12, ty: VOY + 19, kind: 'lamp' },
+    { tx: 51, ty: 26, kind: 'sign' }, { tx: 57, ty: 26, kind: 'campfire' }, { tx: 54, ty: 21, kind: 'bench' }, { tx: 59, ty: 33, kind: 'picnic' },
+    { tx: 14, ty: 26, kind: 'sign' }, { tx: 13, ty: 27, kind: 'arch' },
+    { tx: 6, ty: 24, kind: 'campfire' }, { tx: 12, ty: 24, kind: 'campfire' }, { tx: 6, ty: 30, kind: 'campfire' }, { tx: 12, ty: 30, kind: 'campfire' }, { tx: 9, ty: 22, kind: 'lamp' },
+    { tx: 33, ty: 41, kind: 'sign' }, { tx: 22, ty: 43, kind: 'campfire' }, { tx: 41, ty: 44, kind: 'picnic' }, { tx: 15, ty: 47, kind: 'bench' }, { tx: 48, ty: 47, kind: 'lamp' },
+    { tx: 32, ty: 12, kind: 'sign' }, { tx: 34, ty: 9, kind: 'campfire' }, { tx: 38, ty: 10, kind: 'lamp' }, { tx: 29, ty: 9, kind: 'bench' },
   ];
 
   const fishList = [];
-  for (let i = 0; i < 5; i++) fishList.push({ x: (19.4 + Math.random()) * TILE, y: (6 + i * 2.2) * TILE, angle: Math.random() * 6.28, size: 1.0, speed: 18, phase: i, ocean: false });
-  for (let i = 0; i < 5; i++) fishList.push({ x: (10.5 + i * 1.4) * TILE, y: (21.5 + Math.random() * 1.3) * TILE, angle: Math.random() * 6.28, size: 1.2, speed: 22, phase: i + 5, ocean: true });
+  for (let i = 0; i < 5; i++) fishList.push({ x: (VOX + 19.4 + Math.random()) * TILE, y: (VOY + 6 + i * 2.2) * TILE, angle: Math.random() * 6.28, size: 1.0, speed: 18, phase: i, ocean: false });
+  [[28, 39.5], [35.5, 39.5], [27, 46.5], [36.5, 46.5], [18.5, 43], [45, 43], [24, 49.5], [39.5, 49.5], [31.5, 37.5], [17.5, 50.5]].forEach(([fx, fy], i) => {
+    fishList.push({ x: fx * TILE, y: fy * TILE, angle: Math.random() * 6.28, size: 1.25, speed: 22, phase: i + 5, ocean: true });
+  });
 
   const butterflies = [
-    { x: 10.5 * TILE, y: 11.5 * TILE, hx: 10.5 * TILE, hy: 11.5 * TILE, phase: 0.5, color: '#ffe05c', name: '노랑나비', price: 160 },
-    { x: 16.5 * TILE, y: 11.0 * TILE, hx: 16.5 * TILE, hy: 11.0 * TILE, phase: 2.0, color: '#6ec8ff', name: '모르포나비', price: 420 },
-    { x: 15.0 * TILE, y: 15.0 * TILE, hx: 15.0 * TILE, hy: 15.0 * TILE, phase: 3.7, color: '#ff96be', name: '분홍호랑나비', price: 260 },
-    { x: 22.5 * TILE, y: 13.5 * TILE, hx: 22.5 * TILE, hy: 13.5 * TILE, phase: 5.1, color: '#fffaf0', name: '배추흰나비', price: 140 },
+    { x: (VOX + 10.5) * TILE, y: (VOY + 11.5) * TILE, hx: (VOX + 10.5) * TILE, hy: (VOY + 11.5) * TILE, phase: 0.5, color: '#ffe05c', name: '노랑나비', price: 160 },
+    { x: (VOX + 16.5) * TILE, y: (VOY + 11.0) * TILE, hx: (VOX + 16.5) * TILE, hy: (VOY + 11.0) * TILE, phase: 2.0, color: '#6ec8ff', name: '모르포나비', price: 420 },
+    { x: (VOX + 15.0) * TILE, y: (VOY + 15.0) * TILE, hx: (VOX + 15.0) * TILE, hy: (VOY + 15.0) * TILE, phase: 3.7, color: '#ff96be', name: '분홍호랑나비', price: 260 },
+    { x: (VOX + 22.5) * TILE, y: (VOY + 13.5) * TILE, hx: (VOX + 22.5) * TILE, hy: (VOY + 13.5) * TILE, phase: 5.1, color: '#fffaf0', name: '배추흰나비', price: 140 },
+    { x: 54.5 * TILE, y: 24.5 * TILE, hx: 54.5 * TILE, hy: 24.5 * TILE, phase: 1.2, color: '#ffd648', name: '황금농장나비', price: 320 },
+    { x: 60.5 * TILE, y: 30.5 * TILE, hx: 60.5 * TILE, hy: 30.5 * TILE, phase: 4.1, color: '#88e892', name: '숲속청나비', price: 350 },
+    { x: 22.5 * TILE, y: 43.5 * TILE, hx: 22.5 * TILE, hy: 43.5 * TILE, phase: 2.8, color: '#60e2f6', name: '남국산호나비', price: 460 },
+    { x: 41.5 * TILE, y: 43.5 * TILE, hx: 41.5 * TILE, hy: 43.5 * TILE, phase: 5.5, color: '#ffa87a', name: '바다노을나비', price: 440 },
   ];
 
   const villagers = [
     {
-      name: '밤토리', species: 'squirrel', x: 15.2 * TILE, y: 11.4 * TILE, tx: 15.2 * TILE, ty: 11.4 * TILE,
+      name: '밤토리', species: 'squirrel', x: (VOX + 15.2) * TILE, y: (VOY + 11.4) * TILE, tx: (VOX + 15.2) * TILE, ty: (VOY + 11.4) * TILE,
       fx: -1, fy: 0.2, walk: 0, wait: 4.5, fur: '#c67e4c', shirt: '#f2c648', accent: '#f8e2c6',
       bubble: null, emote: { kind: 'joy', t: 8 },
-      lines: ['오늘 바람이 참 포근하네, 도토리!', '계절별 축제가 열리면 섬 분위기가 확 달라져!', '집 안 인테리어도 멋지게 꾸며 보자!'],
+      lines: ['동쪽 다리를 건너면 넓은 평원과 숲 농장이 있대, 도토리!', '서쪽 사막 투기장에서 무술 대련도 할 수 있대!', '오른쪽 아래 미니맵을 누르면 5개 지역으로 바로 이동할 수 있어!'],
     },
     {
-      name: '복실이', species: 'puppy', x: 9.2 * TILE, y: 13.8 * TILE, tx: 9.2 * TILE, ty: 13.8 * TILE,
+      name: '복실이', species: 'puppy', x: (VOX + 9.2) * TILE, y: (VOY + 13.8) * TILE, tx: (VOX + 9.2) * TILE, ty: (VOY + 13.8) * TILE,
       fx: 1, fy: 0, walk: 0, wait: 5, fur: '#f4d6a6', shirt: '#ec7680', accent: '#b0784a',
       bubble: { text: '꽃에 물을 주니까 향기가 솔솔~', t: 10 }, emote: { kind: 'heart', t: 8 },
-      lines: ['꽃에 물을 주니까 향기가 솔솔~', '벚꽃 잎이 날리는 광장 진짜 예쁘지, 멍!', '남쪽 부두에서 큰 물고기가 펄쩍 뛰었어!'],
+      lines: ['꽃에 물을 주니까 향기가 솔솔~', '북쪽 설산 산맥엔 일 년 내내 하얀 눈이 내린대, 멍!', '남쪽 다도해 섬들 사이로 나무 다리가 쭉 이어져 있어!'],
     },
     {
-      name: '모찌', species: 'cat', x: 18.0 * TILE, y: 10.2 * TILE, tx: 18.0 * TILE, ty: 10.2 * TILE,
+      name: '모찌', species: 'cat', x: (VOX + 18.0) * TILE, y: (VOY + 10.2) * TILE, tx: (VOX + 18.0) * TILE, ty: (VOY + 10.2) * TILE,
       fx: 1, fy: 0.2, walk: 0, wait: 5.2, fur: '#faf6f0', shirt: '#84b2e8', accent: '#f2b0bc',
       bubble: { text: '강가에서 낚시하기 딱 좋은 날이다냥~', t: 9 }, emote: null,
-      lines: ['강가에서 낚시하기 딱 좋은 날이다냥~', '여름 불꽃놀이 폭죽 소리 정말 신난다냥!', '겨울엔 광장에 눈사람도 생긴대~'],
+      lines: ['강가에서 낚시하기 딱 좋은 날이다냥~', '남쪽 다도해 바다엔 희귀한 황금 참치가 산다냥!', '북쪽 설산 온천 호수도 구경 가보자냥~'],
     },
     {
-      name: '두부', species: 'bunny', x: 14.0 * TILE, y: 15.6 * TILE, tx: 14.0 * TILE, ty: 15.6 * TILE,
+      name: '두부', species: 'bunny', x: (VOX + 14.0) * TILE, y: (VOY + 15.6) * TILE, tx: (VOX + 14.0) * TILE, ty: (VOY + 15.6) * TILE,
       fx: 0, fy: -1, walk: 0, wait: 4.8, fur: '#fcecf0', shirt: '#98ce92', accent: '#f6aabe',
       bubble: null, emote: { kind: 'music', t: 8 },
-      lines: ['피크닉 돗자리에서 과일 나눠 먹을래, 깡총!', '배경음악 들으면서 산책하니까 너무 평화로워!', '내 집 벽지도 바꿔 볼 수 있대!'],
+      lines: ['피크닉 돗자리에서 과일 나눠 먹을래, 깡총!', '동쪽 숲 농장에서 당근과 딸기를 수확할 수 있대!', '서쪽 사막 투기장은 모래와 오아시스가 진짜 멋져!'],
     },
   ];
 
@@ -217,7 +347,7 @@
 
   const player = {
     name: saved?.name || '나뭇잎 주민',
-    x: 13.0 * TILE, y: 12.6 * TILE, fx: 0.3, fy: 1.0, walk: 0, walkTarget: null,
+    x: (VOX + 13.0) * TILE, y: (VOY + 12.6) * TILE, fx: 0.3, fy: 1.0, walk: 0, walkTarget: null,
     skin: '#ffe0c4', hair: '#603e2a', shirt: saved?.shirt || '#4caf84',
     hat: saved?.hat ?? 0,
     bodyStyle: saved?.bodyStyle ?? 0,
@@ -330,17 +460,18 @@
     } catch (_) {}
   }
 
+  let lastRegionId = 'village';
   const remotes = new Map();
   remotes.set('demo_hana', {
-    id: 'demo_hana', name: '하늘', x: 17.5 * TILE, y: 14.3 * TILE, tx: 17.5 * TILE, ty: 14.3 * TILE,
+    id: 'demo_hana', name: '하늘', x: (VOX + 17.5) * TILE, y: (VOY + 14.3) * TILE, tx: (VOX + 17.5) * TILE, ty: (VOY + 14.3) * TILE,
     fx: -1, fy: -0.2, walk: 0, skin: '#ffe4cc', hair: '#48342e', shirt: '#ee7e86',
-    hat: 0, bodyStyle: 1, facePart: 0, backPart: 0, scarfStyle: 0,
+    hat: 1, bodyStyle: 1, facePart: 3, backPart: 4, scarfStyle: 2,
     bubble: { text: '벚꽃 축제 정말 예쁘다! 같이 폭죽 볼래?', t: 12 }, emote: { kind: 'wave', t: 8 }, simulated: true, wait: 5.5,
   });
   remotes.set('demo_minsu', {
-    id: 'demo_minsu', name: '민수', x: 13.0 * TILE, y: 9.4 * TILE, tx: 13.0 * TILE, ty: 9.4 * TILE,
+    id: 'demo_minsu', name: '민수', x: (VOX + 13.0) * TILE, y: (VOY + 9.4) * TILE, tx: (VOX + 13.0) * TILE, ty: (VOY + 9.4) * TILE,
     fx: 0, fy: 1, walk: 0, skin: '#fcdcc0', hair: '#343038', shirt: '#66a6e8',
-    hat: 0, bodyStyle: 2, facePart: 0, backPart: 0, scarfStyle: 0,
+    hat: 0, bodyStyle: 2, facePart: 1, backPart: 3, scarfStyle: 3,
     bubble: null, emote: { kind: 'sparkle', t: 8 }, simulated: true, wait: 5,
   });
 
@@ -378,6 +509,15 @@
     document.getElementById('onlineCount').textContent = `접속 ${1 + realRemoteCount}명`;
     document.getElementById('bellsLabel').textContent = `${bells.toLocaleString()} 벨`;
     document.getElementById('timeLabel').textContent = TIMES[timeIdx].label;
+    const reg = regionAt(player.x, player.y);
+    const rp = document.getElementById('regionPill');
+    if (rp) {
+      rp.textContent = reg.name;
+      rp.style.background = reg.bg;
+      rp.style.color = reg.fg;
+      rp.style.borderColor = reg.fg;
+      rp.classList.toggle('hidden', isIndoors);
+    }
     document.getElementById('btnHouse').textContent = isIndoors ? '섬으로' : '내 집';
     document.getElementById('btnHouse').classList.toggle('active', isIndoors);
     document.getElementById('outdoorDock').classList.toggle('hidden', isIndoors);
@@ -437,7 +577,7 @@
       renderIndoorDock();
       showToast('내 집에 들어왔어요! 바닥을 클릭해 인테리어를 꾸며 보세요!');
     } else {
-      player.x = 10.0 * TILE; player.y = 8.4 * TILE;
+      player.x = (VOX + 10.0) * TILE; player.y = (VOY + 8.4) * TILE;
       showToast('나뭇잎 섬으로 나왔어요!');
     }
     updateStatusHud();
@@ -462,8 +602,8 @@
     if (isIndoors) toggleHouse();
     const palette = ['#ff7298', '#ffdc52', '#66e0ff', '#c090ff', '#80f6a8'];
     for (let i = 0; i < 3; i++) {
-      const fx = (11 + i * 2.4 + (Math.random() - 0.5)) * TILE;
-      const fy = (8.5 + Math.random() * 3.5) * TILE;
+      const fx = (VOX + 11 + i * 2.4 + (Math.random() - 0.5)) * TILE;
+      const fy = (VOY + 8.5 + Math.random() * 3.5) * TILE;
       const color = palette[Math.floor(Math.random() * palette.length)];
       spawnFirework(fx, fy, color);
       mp.broadcast({ type: 'firework', x: fx, y: fy, color });
@@ -524,8 +664,8 @@
           if (msg.scarfStyle !== undefined) r.scarfStyle = msg.scarfStyle;
         } else {
           remotes.set(msg.id, {
-            id: msg.id, name: msg.name || '친구', x: msg.x ?? 13 * TILE, y: msg.y ?? 12.6 * TILE,
-            tx: msg.x ?? 13 * TILE, ty: msg.y ?? 12.6 * TILE, fx: msg.fx ?? 0, fy: msg.fy ?? 1,
+            id: msg.id, name: msg.name || '친구', x: msg.x ?? (VOX + 13) * TILE, y: msg.y ?? (VOY + 12.6) * TILE,
+            tx: msg.x ?? (VOX + 13) * TILE, ty: msg.y ?? (VOY + 12.6) * TILE, fx: msg.fx ?? 0, fy: msg.fy ?? 1,
             walk: 0, skin: '#ffe0c4', hair: '#563a2a', shirt: msg.shirt || '#68a8e8',
             hat: msg.hat ?? 0, bodyStyle: msg.bodyStyle ?? 0, facePart: msg.facePart ?? 0,
             backPart: msg.backPart ?? 0, scarfStyle: msg.scarfStyle ?? 0,
@@ -578,8 +718,9 @@
   function isWaterTile(t) { return t === TILES.OCEAN || t === TILES.RIVER; }
   function isBlocked(px, py) {
     const t = tileAt(Math.floor(px / TILE), Math.floor(py / TILE));
-    if (isWaterTile(t)) return true;
-    for (const [ox, oy] of [[-10, 0], [10, 0], [0, -10], [0, 10]]) {
+    if (!isWalkableTile(t)) return true;
+    const m = (t === TILES.BRIDGE || t === TILES.PIER) ? 4 : 10;
+    for (const [ox, oy] of [[-m, 0], [m, 0], [0, -m], [0, m]]) {
       if (isWaterTile(tileAt(Math.floor((px + ox) / TILE), Math.floor((py + oy) / TILE)))) return true;
     }
     for (const c of cottages) if (Math.abs(px - (c.tx + 1) * TILE) < TILE * 1.15 && Math.abs(py - (c.ty + 1) * TILE) < TILE * 0.78) return true;
@@ -609,8 +750,11 @@
     if (isIndoors) return;
     if (fishing) {
       if (fishing.biting) {
+        const inSouthSea = regionAt(fishing.bx, fishing.by).id === 'south';
         const pool = fishing.ocean
-          ? [['참돔', 520], ['농어', 240], ['흰동가리', 380], ['황금도미', 950]]
+          ? (inSouthSea
+            ? [['무지개 산호돔', 640], ['별빛 해마', 520], ['남국 청새치', 780], ['전설의 황금 참치', 1250]]
+            : [['참돔', 520], ['농어', 240], ['흰동가리', 380], ['황금도미', 950]])
           : [['비단잉어', 480], ['붕어', 180], ['은어', 310], ['황금송어', 880]];
         const [name, price] = pool[Math.floor(Math.random() * pool.length)];
         addItem(name, price);
@@ -666,7 +810,28 @@
           return;
         }
       }
-      showToast('나무, 주민, 내 집 문, 또는 도토리 상점 근처에서 사용해 보세요!');
+      const under = tileAt(Math.floor(player.x / TILE), Math.floor(player.y / TILE));
+      const front = tileAt(Math.floor(rx / TILE), Math.floor(ry / TILE));
+      if (under === TILES.FARMLAND || front === TILES.FARMLAND) {
+        const crops = [['황금 밀', 180], ['신선 당근', 160], ['달콤 딸기', 220], ['수확 호박', 260]];
+        const [cname, cprice] = crops[Math.floor(Math.random() * crops.length)];
+        addItem(cname, cprice); addGrowth(2, 0, 1, 0, 0, 0, -2); audio.playSfx('pickup');
+        player.emote = { kind: 'joy', t: 3 }; spawnParticles(rx, ry, '#f8d44a', 10);
+        showToast(`동쪽 숲 농장에서 '${cname}'을(를) 수확했어요! (+체력2)`);
+      } else if (under === TILES.ARENA || front === TILES.ARENA) {
+        const reward = 180 + Math.min(120, growth.stamina);
+        bells += reward; addGrowth(4, 0, 0, 1, 0, 2, 4); audio.playSfx('fanfare');
+        player.emote = { kind: 'sparkle', t: 3.5 }; spawnFirework(player.x, player.y - 30, '#ffc648');
+        saveProgress(); updateStatusHud();
+        showToast(`서쪽 사막 투기장 대련 승리! 상금 +${reward}벨 & 체력+4 기품+2!`);
+      } else if (regionAt(player.x, player.y).id === 'north') {
+        addGrowth(0, 2, 2, 0, 0, 1, -15); audio.playSfx('emote_music');
+        player.emote = { kind: 'heart', t: 3.5 }; spawnParticles(player.x, player.y - 24, '#d8f0ff', 12);
+        saveProgress();
+        showToast('북쪽 설산의 맑은 눈바람 속에서 휴식했어요! (스트레스 -15, 지성+2, 감성+2)');
+      } else {
+        showToast('나무, 주민, 내 집 문, 농장 밭, 사막 투기장 근처에서 사용해 보세요!');
+      }
     } else if (activeTool === 1) {
       const bx = player.x + player.fx * 76, by = player.y + player.fy * 76;
       const t = tileAt(Math.floor(bx / TILE), Math.floor(by / TILE));
@@ -684,7 +849,7 @@
           spawnParticles(b.x, b.y, '#ffe870', 10);
           player.emote = { kind: 'sparkle', t: 3 };
           showToast(`우와! '${b.name}'을(를) 잡았어요! (${b.price} 벨)`);
-          b.hx = (9 + Math.random() * 13) * TILE; b.hy = (9 + Math.random() * 7) * TILE;
+          b.hx = (VOX + 9 + Math.random() * 13) * TILE; b.hy = (VOY + 9 + Math.random() * 7) * TILE;
           return;
         }
       }
@@ -708,7 +873,7 @@
     } else if (activeTool === 5) {
       const tx = Math.floor(rx / TILE), ty = Math.floor(ry / TILE);
       const t = tileAt(tx, ty);
-      if ((t === TILES.GRASS || t === TILES.PLAZA || t === TILES.SAND) && (ownedFurn[selectedFurn] || 0) > 0) {
+      if ((t === TILES.GRASS || t === TILES.PLAZA || t === TILES.SAND || t === TILES.FOREST || t === TILES.DESERT || t === TILES.SNOW) && (ownedFurn[selectedFurn] || 0) > 0) {
         ownedFurn[selectedFurn]--;
         furniture.push({ tx, ty, kind: selectedFurn });
         audio.playSfx('place');
@@ -844,6 +1009,7 @@
     if (id === 'modalFestival') renderFestivalModal();
     if (id === 'modalGrowth') renderGrowthModal();
     if (id === 'modalProfile') renderProfileModal();
+    if (id === 'modalWorldMap') renderWorldMapModal();
   }
   document.getElementById('btnBag').addEventListener('click', () => openModal('modalBag'));
   document.getElementById('btnShop').addEventListener('click', () => openModal('modalShop'));
@@ -851,6 +1017,35 @@
   document.getElementById('btnGrowth').addEventListener('click', () => openModal('modalGrowth'));
   document.getElementById('btnProfile').addEventListener('click', () => openModal('modalProfile'));
   document.getElementById('btnMulti').addEventListener('click', () => openModal('modalMulti'));
+  document.getElementById('regionPill')?.addEventListener('click', () => openModal('modalWorldMap'));
+  document.getElementById('minimapWrap')?.addEventListener('click', () => { audio.playSfx('pop'); openModal('modalWorldMap'); });
+
+  function renderWorldMapModal() {
+    const cur = regionAt(player.x, player.y);
+    const list = document.getElementById('worldMapList');
+    list.innerHTML = '';
+    REGIONS.forEach(reg => {
+      const isHere = !isIndoors && cur.id === reg.id;
+      const card = document.createElement('div');
+      card.className = 'region-card';
+      card.style.background = reg.bg;
+      card.style.borderColor = reg.fg;
+      card.innerHTML = `<div class="region-card-info"><div class="region-card-title" style="color:${reg.fg}">${reg.name}${isHere ? ' (현재 위치)' : ''}</div><div class="region-card-desc">${reg.desc}</div></div>`;
+      const btn = document.createElement('button');
+      btn.className = 'pill-btn small' + (!isHere ? ' active' : '');
+      btn.textContent = isHere ? '여기에 있음' : '빠른 이동';
+      btn.onclick = () => {
+        if (isIndoors) toggleHouse();
+        player.x = reg.tx * TILE; player.y = reg.ty * TILE;
+        camX = player.x; camY = player.y;
+        player.walkTarget = null; fishing = null; lastRegionId = reg.id;
+        audio.playSfx('door'); updateStatusHud(); closeModals();
+        showToast(`${reg.name}으로 이동했어요!`);
+      };
+      card.appendChild(btn);
+      list.appendChild(card);
+    });
+  }
 
   // Profile & Character Parts Modal
   const portraitCanvas = document.getElementById('portraitCanvas');
@@ -1228,18 +1423,19 @@
       }
     }
 
-    // Seasonal festival ambient petals / leaves / snow / fireworks
+    // Seasonal festival ambient petals / leaves / snow / fireworks + Northern alpine snow
     seasonTick += dt;
     if (seasonTick > 0.16) {
       seasonTick = 0;
+      particles.push({ x: (17 + Math.random() * 34) * TILE, y: (2 + Math.random() * 11) * TILE, vx: (Math.random() - 0.5) * 18, vy: 28, life: 3.3, maxLife: 3.3, color: '#f8fcff' });
       const sid = SEASONS[seasonIdx].id;
-      const sx = (5 + Math.random() * 21) * TILE, sy = (4 + Math.random() * 13) * TILE;
+      const sx = (VOX + 5 + Math.random() * 21) * TILE, sy = (VOY + 4 + Math.random() * 13) * TILE;
       if (sid === 'spring') particles.push({ x: sx, y: sy, vx: 16, vy: 22, life: 3.2, maxLife: 3.2, color: Math.random() < 0.5 ? '#ffbace' : '#ffd6e4' });
       else if (sid === 'autumn') particles.push({ x: sx, y: sy, vx: (Math.random() - 0.3) * 28, vy: 24, life: 3.0, maxLife: 3.0, color: Math.random() < 0.5 ? '#ee7236' : '#f6ba38' });
       else if (sid === 'winter') particles.push({ x: sx, y: sy, vx: (Math.random() - 0.5) * 16, vy: 28, life: 3.4, maxLife: 3.4, color: '#f8fcff' });
       else if (sid === 'summer' && Math.random() < 0.06) {
         const pal = ['#ff7298', '#ffdc52', '#66e0ff', '#c090ff', '#80f6a8'];
-        spawnFirework((9 + Math.random() * 12) * TILE, (7 + Math.random() * 6) * TILE, pal[Math.floor(Math.random() * pal.length)]);
+        spawnFirework((VOX + 9 + Math.random() * 12) * TILE, (VOY + 7 + Math.random() * 6) * TILE, pal[Math.floor(Math.random() * pal.length)]);
         audio.playSfx('firework');
       }
     }
@@ -1269,7 +1465,7 @@
       f.phase += dt * 2.4; f.angle += Math.sin(f.phase * 0.5) * dt * 0.7;
       const nx = f.x + Math.cos(f.angle) * f.speed * dt, ny = f.y + Math.sin(f.angle) * f.speed * dt;
       const tile = tileAt(Math.floor(nx / TILE), Math.floor(ny / TILE));
-      const ok = f.ocean ? tile === TILES.OCEAN && ny > 20.5 * TILE && ny < 23.4 * TILE : tile === TILES.RIVER && ny > 4.5 * TILE && ny < 17.5 * TILE;
+      const ok = f.ocean ? tile === TILES.OCEAN && ny > 36 * TILE && ny < (MAP_H - 1.5) * TILE && nx > 11 * TILE && nx < 54 * TILE : tile === TILES.RIVER && ny > (VOY + 4.5) * TILE && ny < (VOY + 17.5) * TILE;
       if (ok) { f.x = nx; f.y = ny; } else f.angle += 2.2;
     }
     for (const b of butterflies) { b.phase += dt * 2.2; b.x = b.hx + Math.cos(b.phase * 0.7) * 44; b.y = b.hy + Math.sin(b.phase * 0.9) * 30; }
@@ -1294,8 +1490,8 @@
         if (v.wait <= 0) {
           v.wait = 4 + Math.random() * 2.5;
           for (let tries = 0; tries < 14; tries++) {
-            const nx = Math.max(7 * TILE, Math.min(24 * TILE, v.x + (Math.random() - 0.5) * 260));
-            const ny = Math.max(8.5 * TILE, Math.min(17.5 * TILE, v.y + (Math.random() - 0.5) * 200));
+            const nx = Math.max((VOX + 7) * TILE, Math.min((VOX + 24) * TILE, v.x + (Math.random() - 0.5) * 260));
+            const ny = Math.max((VOY + 8.5) * TILE, Math.min((VOY + 17.5) * TILE, v.y + (Math.random() - 0.5) * 200));
             if (isPathClear(v.x, v.y, nx, ny)) {
               v.tx = nx; v.ty = ny;
               if (Math.random() < 0.3) v.bubble = { text: v.lines[Math.floor(Math.random() * v.lines.length)], t: 6 };
@@ -1333,8 +1529,8 @@
           if (r.wait <= 0) {
             r.wait = 4.5 + Math.random() * 2.5;
             for (let tries = 0; tries < 14; tries++) {
-              const nx = Math.max(9 * TILE, Math.min(21 * TILE, r.x + (Math.random() - 0.5) * 260));
-              const ny = Math.max(9.5 * TILE, Math.min(16.5 * TILE, r.y + (Math.random() - 0.5) * 200));
+              const nx = Math.max((VOX + 9) * TILE, Math.min((VOX + 21) * TILE, r.x + (Math.random() - 0.5) * 260));
+              const ny = Math.max((VOY + 9.5) * TILE, Math.min((VOY + 16.5) * TILE, r.y + (Math.random() - 0.5) * 200));
               if (isPathClear(r.x, r.y, nx, ny)) { r.tx = nx; r.ty = ny; break; }
             }
           }
@@ -1345,6 +1541,12 @@
     particles = particles.filter(p => p.life > 0);
     camX += (Math.max(240, Math.min(MAP_W * TILE - 240, player.x)) - camX) * Math.min(1, dt * 5);
     camY += (Math.max(180, Math.min(MAP_H * TILE - 180, player.y)) - camY) * Math.min(1, dt * 5);
+    const curReg = regionAt(player.x, player.y);
+    if (curReg.id !== lastRegionId) {
+      lastRegionId = curReg.id;
+      updateStatusHud();
+      showToast(`${curReg.name}에 도착했어요!`);
+    }
   }
 
   function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
@@ -1357,8 +1559,12 @@
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-camX, -camY);
 
     const grassPal = sid === 'autumn' ? ['#ceb25c', '#c6a854'] : sid === 'winter' ? ['#ecf4fa', '#e4eef6'] : sid === 'summer' ? ['#6ac25c', '#62ba56'] : ['#82ce70', '#7ac668'];
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    const minX = Math.max(0, Math.floor((camX - W / (2 * zoom)) / TILE) - 1);
+    const maxX = Math.min(MAP_W - 1, Math.ceil((camX + W / (2 * zoom)) / TILE) + 1);
+    const minY = Math.max(0, Math.floor((camY - H / (2 * zoom)) / TILE) - 1);
+    const maxY = Math.min(MAP_H - 1, Math.ceil((camY + H / (2 * zoom)) / TILE) + 1);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
         const px = x * TILE, py = y * TILE, t = map[y][x];
         const hash = ((x * 73856093) ^ (y * 19349663)) & 255;
         if (t === TILES.OCEAN) {
@@ -1372,16 +1578,53 @@
         } else if (t === TILES.GRASS) {
           ctx.fillStyle = grassPal[(x + y) % 2]; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
         } else if (t === TILES.PATH) {
-          ctx.fillStyle = grassPal[0]; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
-          ctx.fillStyle = '#daba8a'; roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 8); ctx.fill();
+          ctx.fillStyle = y <= 15 ? '#ecf4fc' : x <= 19 ? '#ecc686' : grassPal[0]; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          ctx.fillStyle = y <= 15 ? '#c6ceda' : '#daba8a'; roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 8); ctx.fill();
         } else if (t === TILES.PLAZA) {
           ctx.fillStyle = '#e4ceac'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
           ctx.fillStyle = (x + y) % 2 === 0 ? '#eedcbe' : '#e8d4b4'; roundRect(px + 2.5, py + 2.5, TILE - 5, TILE - 5, 6); ctx.fill();
-          if (x === 13 && y === 12) { ctx.fillStyle = '#d6e8c4'; ctx.beginPath(); ctx.arc(px + 24, py + 24, 15, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#56ae62'; ctx.beginPath(); ctx.arc(px + 23, py + 23, 7.5, 0, Math.PI * 2); ctx.fill(); }
+          if (x === VOX + 13 && y === VOY + 12) { ctx.fillStyle = '#d6e8c4'; ctx.beginPath(); ctx.arc(px + 24, py + 24, 15, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#56ae62'; ctx.beginPath(); ctx.arc(px + 23, py + 23, 7.5, 0, Math.PI * 2); ctx.fill(); }
         } else if (t === TILES.RIVER) {
           ctx.fillStyle = tod.id === 'night' ? '#2c608e' : '#56bce0'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
           const flow = (elapsed * 26 + x * 19) % TILE;
           ctx.strokeStyle = 'rgba(240,252,255,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + 18, py + flow); ctx.lineTo(px + 30, py + flow); ctx.stroke();
+        } else if (t === TILES.FOREST) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#529e56' : '#4a944e'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          if (hash % 3 === 0) { ctx.fillStyle = '#3a7e3e'; ctx.beginPath(); ctx.arc(px + 24, py + 24, 4.2, 0, Math.PI * 2); ctx.fill(); }
+        } else if (t === TILES.FARMLAND) {
+          ctx.fillStyle = '#7ac466'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          ctx.fillStyle = '#8e623e'; roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 5); ctx.fill();
+          const ccol = x < 57 ? (y < 28 ? '#f6ce4a' : '#ee4c6a') : (y < 28 ? '#f48630' : '#ee9a2a');
+          for (let r = 0; r < 3; r++) {
+            const ry = py + 10 + r * 14;
+            ctx.strokeStyle = '#6c482a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + 5, ry); ctx.lineTo(px + TILE - 5, ry); ctx.stroke();
+            for (let c = 0; c < 3; c++) {
+              const cx = px + 11 + c * 13 + Math.sin(elapsed * 2.4 + x + r) * 1.4;
+              ctx.fillStyle = '#52a644'; ctx.beginPath(); ctx.arc(cx, ry - 2, 3.8, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = ccol; ctx.beginPath(); ctx.arc(cx, ry - 4, 2.8, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+        } else if (t === TILES.DESERT) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#eec684' : '#e8bc7a'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          if (hash % 4 === 0) { ctx.strokeStyle = '#d6a866'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(px + 12, py + 26); ctx.lineTo(px + 36, py + 22); ctx.stroke(); }
+          if (hash % 19 === 0) { ctx.fillStyle = '#569c4e'; roundRect(px + 20.5, py + 16, 7, 16, 3.5); ctx.fill(); roundRect(px + 15, py + 20, 5, 4, 2); ctx.fill(); roundRect(px + 28, py + 23, 5, 4, 2); ctx.fill(); }
+        } else if (t === TILES.ARENA) {
+          ctx.fillStyle = '#c29e72'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#e0c294' : '#d4b486'; roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 4); ctx.fill();
+          if (x === 9 && y === 27) {
+            ctx.fillStyle = '#b83e36'; ctx.beginPath(); ctx.arc(px + 24, py + 24, 18, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#f6ca52'; ctx.lineWidth = 2.5; ctx.stroke();
+            ctx.strokeStyle = '#fcecb8'; ctx.lineWidth = 2.8;
+            ctx.beginPath(); ctx.moveTo(px + 15, py + 15); ctx.lineTo(px + 33, py + 33); ctx.moveTo(px + 33, py + 15); ctx.lineTo(px + 15, py + 33); ctx.stroke();
+          }
+        } else if (t === TILES.SNOW) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#f2f8fe' : '#e8f2fa'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          if (hash % 5 === 0) { ctx.fillStyle = '#cee0f0'; ctx.beginPath(); ctx.arc(px + 24, py + 26, 3.2, 0, Math.PI * 2); ctx.fill(); }
+        } else if (t === TILES.MOUNTAIN) {
+          ctx.fillStyle = '#dae6f2'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
+          ctx.fillStyle = '#687a94'; ctx.beginPath(); ctx.moveTo(px + 24, py - 6); ctx.lineTo(px - 1, py + TILE + 1); ctx.lineTo(px + 24, py + TILE + 1); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#8496b0'; ctx.beginPath(); ctx.moveTo(px + 24, py - 6); ctx.lineTo(px + 24, py + TILE + 1); ctx.lineTo(px + TILE + 1, py + TILE + 1); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#f8fcff'; ctx.beginPath(); ctx.moveTo(px + 24, py - 6); ctx.lineTo(px + 13, py + 20); ctx.lineTo(px + 24, py + 25); ctx.lineTo(px + 35, py + 20); ctx.closePath(); ctx.fill();
         } else {
           ctx.fillStyle = '#ba8452'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
         }
@@ -1497,7 +1740,7 @@
 
   function drawFestivalPlaza(sid) {
     const flags = sid === 'spring' ? ['#ffb2cc', '#fff6ea', '#9ae0b0', '#ffe080'] : sid === 'summer' ? ['#ff6e7a', '#62cef4', '#ffd648', '#70de94'] : sid === 'autumn' ? ['#ec7636', '#f6bc40', '#c64c38', '#f6e2b0'] : ['#8ac6f8', '#fcfeff', '#ffe074', '#ec6c7a'];
-    const lx = 11.5 * TILE, rx = 15.5 * TILE, y0 = 9.75 * TILE;
+    const lx = (VOX + 11.5) * TILE, rx = (VOX + 15.5) * TILE, y0 = (VOY + 9.75) * TILE;
     ctx.strokeStyle = '#8e6848'; ctx.lineWidth = 1.6;
     ctx.beginPath();
     for (let i = 0; i <= 10; i++) {
@@ -1510,11 +1753,11 @@
       ctx.fillStyle = flags[i % flags.length]; ctx.beginPath(); ctx.arc(x, y + 6, 5.2, 0, Math.PI * 2); ctx.fill();
     }
     if (sid === 'autumn') {
-      [[11.4, 13.3], [15.5, 13.3]].forEach(([px, py]) => {
+      [[VOX + 11.4, VOY + 13.3], [VOX + 15.5, VOY + 13.3]].forEach(([px, py]) => {
         ctx.fillStyle = '#ee8024'; ctx.beginPath(); ctx.arc(px * TILE, py * TILE, 9, 0, Math.PI * 2); ctx.fill();
       });
     } else if (sid === 'winter') {
-      const sx = 11.6 * TILE, sy = 13.1 * TILE;
+      const sx = (VOX + 11.6) * TILE, sy = (VOY + 13.1) * TILE;
       ctx.fillStyle = '#f4faff'; ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.arc(sx, sy - 14, 8.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#e44c56'; ctx.fillRect(sx - 7, sy - 9, 14, 4);
     }
@@ -1524,7 +1767,9 @@
     const px = (tr.tx + 0.5) * TILE, py = (tr.ty + 0.72) * TILE;
     const shake = tr.shake > 0 ? Math.sin(tr.shake * 42) * 5.5 : Math.sin(elapsed * 1.3 + tr.id) * 1.2;
     ctx.fillStyle = 'rgba(24,58,28,0.20)'; ctx.beginPath(); ctx.arc(px, py + 4, 24, 0, Math.PI * 2); ctx.fill();
-    const spriteName = tr.kind === 'pine' ? 'tree_pine'
+    const isSnow = map[tr.ty]?.[tr.tx] === TILES.SNOW;
+    const spriteName = isSnow ? 'tree_winter'
+      : tr.kind === 'pine' ? 'tree_pine'
       : sid === 'spring' && tr.id % 2 === 0 ? 'tree_sakura'
       : sid === 'autumn' ? 'tree_autumn'
       : sid === 'winter' ? 'tree_winter' : 'tree_fruit';
@@ -1544,7 +1789,7 @@
   function drawCottage(c, glow, sid) {
     const px = (c.tx + 1) * TILE, py = (c.ty + 1.2) * TILE;
     ctx.fillStyle = 'rgba(24,52,32,0.20)'; roundRect(px - 62, py - 4, 124, 30, 15); ctx.fill();
-    const sname = c.isShop ? 'cottage_shop' : c.isHome ? 'cottage_home' : c.label.includes('밤토리') ? 'cottage_blue' : 'cottage_orange';
+    const sname = c.isShop ? 'cottage_shop' : (c.isHome || c.label.includes('농장')) ? 'cottage_home' : (c.label.includes('밤토리') || c.label.includes('설산') || c.label.includes('등대')) ? 'cottage_blue' : 'cottage_orange';
     if (!drawSpriteBottom(sname, px, py + 18, 132)) {
       ctx.fillStyle = c.wall; roundRect(px - 52, py - 46, 104, 56, 8); ctx.fill();
       ctx.fillStyle = c.roof; roundRect(px - 60, py - 84, 120, 50, 18); ctx.fill();
@@ -1564,7 +1809,13 @@
     else if (f.kind === 'lamp') { ctx.strokeStyle = '#4c5852'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 4); ctx.lineTo(px, py - 34); ctx.stroke(); if (glow) { ctx.fillStyle = 'rgba(255,232,146,0.3)'; ctx.beginPath(); ctx.arc(px, py - 38, 34, 0, Math.PI * 2); ctx.fill(); } ctx.fillStyle = '#fff4ba'; ctx.beginPath(); ctx.arc(px, py - 38, 7.5, 0, Math.PI * 2); ctx.fill(); }
     else if (f.kind === 'campfire') { if (!drawSpriteBottom('prop_campfire', px, py + 12, 48 + Math.sin(elapsed * 10))) { ctx.fillStyle = '#fc7e2e'; ctx.beginPath(); ctx.arc(px, py - 7, 9, 0, Math.PI * 2); ctx.fill(); } }
     else if (f.kind === 'arch') { if (!drawSpriteBottom('prop_flower_arch', px, py + 12, 74)) { ctx.strokeStyle = '#e8e0d4'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(px - 22, py + 4); ctx.lineTo(px - 22, py - 30); ctx.moveTo(px + 22, py + 4); ctx.lineTo(px + 22, py - 30); ctx.stroke(); } }
-    else if (f.kind === 'sign') { ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 22); ctx.stroke(); ctx.fillStyle = '#daae7a'; roundRect(px - 17, py - 31, 34, 18, 3); ctx.fill(); ctx.fillStyle = '#5c3a20'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('광장', px, py - 19); }
+    else if (f.kind === 'sign') {
+      const slbl = f.ty <= 15 ? '설산 산맥' : f.ty >= 38 ? '남쪽 군도' : f.tx <= 19 ? '사막 투기장' : f.tx >= 48 ? '동쪽 농장' : '광장';
+      const bw = slbl.length > 2 ? 54 : 36;
+      ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 22); ctx.stroke();
+      ctx.fillStyle = '#daae7a'; roundRect(px - bw / 2, py - 31, bw, 18, 3); ctx.fill();
+      ctx.fillStyle = '#5c3a20'; ctx.font = 'bold 10px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(slbl, px, py - 19);
+    }
   }
 
   function drawEmoteBadge(x, y, emote) {
@@ -1737,9 +1988,19 @@
     const cw = mmCanvas.width / MAP_W, ch = mmCanvas.height / MAP_H;
     const sid = SEASONS[seasonIdx].id;
     const gc = sid === 'autumn' ? '#ceb25c' : sid === 'winter' ? '#e8f2f8' : '#7ac866';
-    const cols = ['#52bad4', '#f2deaa', gc, '#d8b888', '#ecdaaa', '#56bce2', '#ae7a4c', '#ae7a4c'];
-    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { mmCtx.fillStyle = cols[map[y][x]]; mmCtx.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5); }
-    villagers.forEach(v => { mmCtx.fillStyle = '#f48470'; mmCtx.beginPath(); mmCtx.arc((v.x / (MAP_W * TILE)) * mmCanvas.width, (v.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill(); });
+    const cols = ['#4cb6d4', '#f2deaa', gc, '#d8b888', '#ecdaaa', '#56bce2', '#ae7a4c', '#ae7a4c', '#449048', '#daac44', '#eabc76', '#ce624c', '#f0f8ff', '#7084a2'];
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) { mmCtx.fillStyle = cols[map[y][x]] || '#4cb6d4'; mmCtx.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5); }
+    mmCtx.font = '700 9px "Noto Sans KR", sans-serif'; mmCtx.textAlign = 'center';
+    const tag = (x, y, txt, col) => {
+      mmCtx.fillStyle = 'rgba(255,250,238,0.82)';
+      mmCtx.beginPath(); mmCtx.roundRect(x - 21, y - 6.5, 42, 13, 6); mmCtx.fill();
+      mmCtx.fillStyle = col; mmCtx.fillText(txt, x, y + 3);
+    };
+    tag(mmCanvas.width / 2, 11, '북·설산', '#2a4880');
+    tag(mmCanvas.width / 2, mmCanvas.height - 10, '남·다도해', '#1c6c94');
+    tag(25, mmCanvas.height / 2, '서·투기장', '#9c3e1c');
+    tag(mmCanvas.width - 25, mmCanvas.height / 2, '동·농장', '#2a6c26');
+    villagers.forEach(v => { mmCtx.fillStyle = '#f48470'; mmCtx.beginPath(); mmCtx.arc((v.x / (MAP_W * TILE)) * mmCanvas.width, (v.y / (MAP_H * TILE)) * mmCanvas.height, 2.5, 0, Math.PI * 2); mmCtx.fill(); });
     mmCtx.fillStyle = '#ffe03a'; mmCtx.beginPath(); mmCtx.arc((player.x / (MAP_W * TILE)) * mmCanvas.width, (player.y / (MAP_H * TILE)) * mmCanvas.height, 4, 0, Math.PI * 2); mmCtx.fill();
   }
 

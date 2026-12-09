@@ -256,6 +256,64 @@ html, body {
   padding: 5px;
   box-shadow: 0 6px 18px rgba(48, 34, 18, 0.18);
   z-index: 10;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.minimap-wrap:hover {
+  transform: translateY(-2px);
+}
+.minimap-hint {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--cream-solid);
+  border: 1.4px solid #b08c60;
+  border-radius: 10px;
+  padding: 1px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--brown);
+  white-space: nowrap;
+}
+.region-pill {
+  margin-left: 6px;
+  border: 1px solid #348244;
+  background: #e2f6e0;
+  color: #348244;
+  border-radius: 9px;
+  padding: 1px 7px;
+  font-family: inherit;
+  font-size: 10.8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.region-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.region-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.6px solid #c2a072;
+}
+.region-card-info {
+  flex: 1;
+}
+.region-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+.region-card-desc {
+  font-size: 11.8px;
+  line-height: 1.4;
+  color: #4e3c2c;
 }
 
 #minimapCanvas {

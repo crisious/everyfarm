@@ -25,6 +25,7 @@
         <span id="timeLabel">오후 2:30 · 화창한 낮</span>
         <span class="sep">|</span>
         <span class="bells-label" id="bellsLabel">1,250 벨</span>
+        <button class="region-pill" id="regionPill" title="세계 지도 열기">중앙 · 나뭇잎 마을</button>
       </div>
     </div>
   </div>
@@ -81,9 +82,10 @@
     <div class="emote-row" id="indoorThemePicker"></div>
   </div>
 
-  <!-- Mini-Map -->
-  <div class="minimap-wrap">
-    <canvas id="minimapCanvas" width="160" height="120"></canvas>
+  <!-- Mini-Map (Click to open 5-Region World Map!) -->
+  <div class="minimap-wrap" id="minimapWrap" title="클릭해서 세계 지도 & 빠른 이동 열기">
+    <div class="minimap-hint">세계 지도 · 클릭 이동</div>
+    <canvas id="minimapCanvas" width="192" height="152"></canvas>
   </div>
 
   <!-- Modal Backdrop -->
@@ -207,6 +209,18 @@
           <button class="pill-btn accent" id="btnLaunchFirework">광장 축하 폭죽 쏘기!</button>
           <p class="mp-tip">멀티플레이 중인 친구들 화면에도 축제 계절과 폭죽이 실시간으로 동기화됩니다.</p>
         </div>
+      </div>
+    </div>
+
+    <!-- 5-Region World Map & Fast Travel Modal -->
+    <div id="modalWorldMap" class="modal-card hidden">
+      <div class="modal-header">
+        <h2>세계 지도 · 5개 지역 탐험</h2>
+        <button class="close-btn" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="mp-desc" style="margin-top:0;">나뭇잎 섬을 중심으로 동·서·남·북 4개의 모험 지대가 다리와 부두로 이어져 있어요! 직접 걸어가거나 아래 버튼으로 바로 이동해 보세요.</p>
+        <div id="worldMapList" class="region-list"></div>
       </div>
     </div>
 
