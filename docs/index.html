@@ -33,6 +33,7 @@
   <div class="hud-card top-right">
     <button class="pill-btn" id="btnHouse">내 집</button>
     <button class="pill-btn" id="btnFestival">계절/축제</button>
+    <button class="pill-btn" id="btnGrowth">육성/일정</button>
     <button class="pill-btn" id="btnBag">가방</button>
     <button class="pill-btn" id="btnShop">상점</button>
     <button class="pill-btn accent" id="btnMulti">멀티</button>
@@ -123,6 +124,29 @@
         </div>
         <div class="picker-row" id="hatPicker"></div>
         <div class="picker-row" id="shirtPicker"></div>
+      </div>
+    </div>
+
+    <!-- Princess Maker Growth & Schedule Modal -->
+    <div id="modalGrowth" class="modal-card hidden">
+      <div class="modal-header">
+        <h2>섬 주민 육성 일기 &amp; 스케줄</h2>
+        <button class="close-btn" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="growth-rank" id="growthRankBox"></div>
+        <div class="stat-grid" id="growthStatGrid"></div>
+        <div class="stress-wrap" id="growthStressBox"></div>
+        <h3>3교시 육성 스케줄 짜기 (수업 · 아르바이트 · 휴식)</h3>
+        <div class="sched-slots" id="schedSlots"></div>
+        <div class="mp-row" style="margin-top:8px;">
+          <button class="pill-btn accent" id="btnRunSchedule">3일 스케줄 실행!</button>
+          <span class="hint-text">능력치·벨 변화와 돌발 이벤트 발생!</span>
+        </div>
+        <h3>수확제 콘테스트 도전 (우승 시 +600벨 &amp; 트로피)</h3>
+        <div class="picker-row" id="contestButtons"></div>
+        <h3>최근 육성 일기</h3>
+        <div id="growthDiary" class="diary-box"></div>
       </div>
     </div>
 

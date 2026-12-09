@@ -236,6 +236,51 @@
     ],
   };
 
+  // Princess Maker-inspired Growth & Schedule State
+  const ACTIVITIES = [
+    { id: 'library', cat: '수업', name: '도서관 공부', desc: '지성+8 기품+3 스트레스+6 (-120벨)', bell: -120, d: [0, 8, 1, 0, 0, 3, 6] },
+    { id: 'art', cat: '수업', name: '미술·음악 레슨', desc: '감성+9 매력+4 스트레스+5 (-140벨)', bell: -140, d: [0, 1, 9, 4, 0, 2, 5] },
+    { id: 'etiquette', cat: '수업', name: '섬 예절 교실', desc: '기품+9 사교+4 스트레스+5 (-130벨)', bell: -130, d: [0, 2, 0, 2, 4, 9, 5] },
+    { id: 'train', cat: '수업', name: '숲속 체력 훈련', desc: '체력+9 매력+2 스트레스+7 (-100벨)', bell: -100, d: [9, 0, 0, 2, 1, 1, 7] },
+    { id: 'orchard', cat: '알바', name: '과수원 수확 알바', desc: '체력+5 사교+2 스트레스+8 (+220벨)', bell: 220, d: [5, 0, 0, 1, 2, 0, 8] },
+    { id: 'shop', cat: '알바', name: '도토리 상점 알바', desc: '사교+6 지성+3 스트레스+9 (+250벨)', bell: 250, d: [1, 3, 0, 2, 6, 1, 9] },
+    { id: 'flower', cat: '알바', name: '꽃집 정원 알바', desc: '감성+6 매력+3 스트레스+7 (+200벨)', bell: 200, d: [1, 0, 6, 3, 2, 2, 7] },
+    { id: 'cafe', cat: '알바', name: '마을 카페 알바', desc: '매력+6 기품+3 스트레스+8 (+240벨)', bell: 240, d: [1, 1, 2, 6, 3, 3, 8] },
+    { id: 'picnic', cat: '휴식', name: '광장 피크닉 휴식', desc: '스트레스-24 체력+3 사교+2 (무료)', bell: 0, d: [3, 0, 2, 1, 2, 0, -24] },
+    { id: 'beach', cat: '휴식', name: '해변 바캉스 여행', desc: '스트레스-42 감성+5 매력+4 (-180벨)', bell: -180, d: [2, 0, 5, 4, 2, 2, -42] },
+  ];
+  const CONTESTS = [
+    { id: 'art', name: '예술·음악 콩쿠르', score: (g) => g.artistry * 2 + g.charm + g.grace },
+    { id: 'charm', name: '매력·기품 콘테스트', score: (g) => g.charm * 2 + g.grace * 2 + g.social },
+    { id: 'stamina', name: '섬 체력·무술 대회', score: (g) => g.stamina * 2 + g.grace + g.social },
+    { id: 'quiz', name: '현자 지식 퀴즈 대회', score: (g) => g.intellect * 2 + g.grace + g.artistry },
+  ];
+  let growth = saved?.growth || {
+    day: 1, stamina: 25, intellect: 22, artistry: 26, charm: 24, social: 28, grace: 22, stress: 8,
+    plan: ['art', 'cafe', 'picnic'],
+    trophies: [],
+    diary: ['1일차: 나뭇잎 섬에서 나만의 육성 일기를 시작했어요!'],
+  };
+  function addGrowth(sta, int_, art, cha, soc, gra, str) {
+    growth.stamina = Math.max(0, Math.min(999, growth.stamina + sta));
+    growth.intellect = Math.max(0, Math.min(999, growth.intellect + int_));
+    growth.artistry = Math.max(0, Math.min(999, growth.artistry + art));
+    growth.charm = Math.max(0, Math.min(999, growth.charm + cha));
+    growth.social = Math.max(0, Math.min(999, growth.social + soc));
+    growth.grace = Math.max(0, Math.min(999, growth.grace + gra));
+    growth.stress = Math.max(0, Math.min(100, growth.stress + str));
+  }
+  function growthRank() {
+    const total = growth.stamina + growth.intellect + growth.artistry + growth.charm + growth.social + growth.grace;
+    if (total >= 420 && growth.grace >= 75 && growth.charm >= 75) return ['전설의 나뭇잎 여왕·왕', '모든 능력치가 빛나는 섬 최고의 전설적인 지도자!'];
+    if (growth.intellect >= 70 && growth.intellect >= growth.artistry && growth.intellect >= growth.stamina) return ['섬의 대현자', '지혜와 기품으로 마을의 수수께끼를 푸는 학자!'];
+    if (growth.artistry >= 70 && growth.artistry >= growth.charm) return ['숲속의 천재 예술가', '그림과 음악으로 섬 주민들을 감동시키는 예술가!'];
+    if (growth.charm >= 70 || growth.social >= 75) return ['마을 최고의 인기 스타', '웃음과 매력으로 모든 주민의 사랑을 받는 아이돌!'];
+    if (growth.stamina >= 70) return ['든든한 섬의 수호기사', '강인한 체력과 용기로 나뭇잎 섬을 지키는 기사!'];
+    if (bells >= 3000) return ['다정한 도토리 거상', '탁월한 장사 수완으로 섬 경제를 이끄는 큰손!'];
+    return ['꿈꾸는 새싹 주민', '일정과 섬 생활로 나만의 엔딩을 만들어 가는 중!'];
+  }
+
   let isIndoors = false;
   let indoorX = 5.0, indoorY = 6.2;
   let indoorBrush = 'plant';
@@ -256,7 +301,7 @@
   function saveProgress() {
     try {
       localStorage.setItem('leaf_island_save_v2', JSON.stringify({
-        name: player.name, shirt: player.shirt, hat: player.hat, bells, inventory, ownedFurn, ownedIndoor, house,
+        name: player.name, shirt: player.shirt, hat: player.hat, bells, inventory, ownedFurn, ownedIndoor, house, growth,
       }));
     } catch (_) {}
   }
@@ -486,15 +531,28 @@
     }
   }, 500);
 
-  // Collision & Helpers
+  // Collision & Helpers (strict water margin + full path check so NPCs NEVER walk on water!)
   function tileAt(tx, ty) { return (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) ? TILES.OCEAN : map[ty][tx]; }
+  function isWaterTile(t) { return t === TILES.OCEAN || t === TILES.RIVER; }
   function isBlocked(px, py) {
     const t = tileAt(Math.floor(px / TILE), Math.floor(py / TILE));
-    if (t === TILES.OCEAN || t === TILES.RIVER) return true;
+    if (isWaterTile(t)) return true;
+    for (const [ox, oy] of [[-10, 0], [10, 0], [0, -10], [0, 10]]) {
+      if (isWaterTile(tileAt(Math.floor((px + ox) / TILE), Math.floor((py + oy) / TILE)))) return true;
+    }
     for (const c of cottages) if (Math.abs(px - (c.tx + 1) * TILE) < TILE * 1.15 && Math.abs(py - (c.ty + 1) * TILE) < TILE * 0.78) return true;
     for (const tr of trees) if (Math.hypot(px - (tr.tx + 0.5) * TILE, py - (tr.ty + 0.65) * TILE) < 16) return true;
     for (const f of furniture) if (f.kind !== 'picnic' && f.kind !== 'arch' && Math.hypot(px - (f.tx + 0.5) * TILE, py - (f.ty + 0.55) * TILE) < 15) return true;
     return false;
+  }
+  function isPathClear(x0, y0, x1, y1) {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(dist / 14));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      if (isBlocked(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
+    }
+    return true;
   }
   function addItem(name, price) {
     const ex = inventory.find(i => i.name === name);
@@ -514,6 +572,7 @@
           : [['비단잉어', 480], ['붕어', 180], ['은어', 310], ['황금송어', 880]];
         const [name, price] = pool[Math.floor(Math.random() * pool.length)];
         addItem(name, price);
+        addGrowth(1, 0, 2, 0, 0, 0, -4);
         audio.playSfx('fanfare');
         player.emote = { kind: 'joy', t: 3 };
         spawnParticles(fishing.bx, fishing.by, '#a8e8ff', 12);
@@ -535,6 +594,7 @@
         if (Math.hypot(v.x - player.x, v.y - player.y) < 70) {
           const line = v.lines[Math.floor(Math.random() * v.lines.length)];
           v.bubble = { text: line, t: 6.5 }; v.emote = { kind: 'heart', t: 4 };
+          addGrowth(0, 0, 0, 1, 2, 0, -2);
           audio.playSfx('chat');
           addChat(v.name, line);
           return;
@@ -550,6 +610,7 @@
         const tx = (tr.tx + 0.5) * TILE, ty = (tr.ty + 0.7) * TILE;
         if (Math.hypot(tx - player.x, ty - player.y) < 68) {
           tr.shake = 0.55;
+          addGrowth(2, 0, 0, 0, 0, 0, -1);
           audio.playSfx('pop');
           spawnParticles(tx, ty - 28, '#68c65c', 10);
           if (tr.fruits > 0) {
@@ -576,6 +637,7 @@
       for (const b of butterflies) {
         if (Math.hypot(b.x - rx, b.y - ry) < 54) {
           addItem(b.name, b.price);
+          addGrowth(1, 0, 2, 1, 0, 0, -3);
           audio.playSfx('fanfare');
           spawnParticles(b.x, b.y, '#ffe870', 10);
           player.emote = { kind: 'sparkle', t: 3 };
@@ -590,6 +652,7 @@
       audio.playSfx('splash');
       spawnParticles(rx, ry, '#76cefc', 10);
       for (const f of flowers) if (Math.hypot((f.tx + 0.5) * TILE - rx, (f.ty + 0.5) * TILE - ry) < 54) f.watered = true;
+      addGrowth(0, 0, 2, 0, 0, 1, -3);
       showToast('꽃에 물을 듬뿍 주었어요! 반짝반짝!');
     } else if (activeTool === 4) {
       const tx = Math.floor(rx / TILE), ty = Math.floor(ry / TILE);
@@ -727,11 +790,118 @@
     if (id === 'modalBag') renderBagModal();
     if (id === 'modalShop') renderShopModal();
     if (id === 'modalFestival') renderFestivalModal();
+    if (id === 'modalGrowth') renderGrowthModal();
   }
   document.getElementById('btnBag').addEventListener('click', () => openModal('modalBag'));
   document.getElementById('btnShop').addEventListener('click', () => openModal('modalShop'));
   document.getElementById('btnFestival').addEventListener('click', () => openModal('modalFestival'));
+  document.getElementById('btnGrowth').addEventListener('click', () => openModal('modalGrowth'));
   document.getElementById('btnMulti').addEventListener('click', () => openModal('modalMulti'));
+
+  function renderGrowthModal() {
+    const [rankName, rankDesc] = growthRank();
+    const trophyTxt = growth.trophies.length ? `<div style="margin-top:4px;color:#b87818;font-weight:700;">획득 트로피: ${growth.trophies.join(' · ')}</div>` : '';
+    document.getElementById('growthRankBox').innerHTML = `<strong>${growth.day}일차 · 현재 칭호: ${rankName}</strong><br/><span>${rankDesc}</span>${trophyTxt}`;
+
+    const stats = [
+      ['체력', growth.stamina, '#e86c5c'], ['지성', growth.intellect, '#5c98e8'],
+      ['감성', growth.artistry, '#b87ce0'], ['매력', growth.charm, '#f280a8'],
+      ['사교', growth.social, '#56b87e'], ['기품', growth.grace, '#e8b23e'],
+    ];
+    document.getElementById('growthStatGrid').innerHTML = stats.map(([l, v, c]) =>
+      `<div class="stat-row"><span>${l}: ${v}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, (v / 120) * 100)}%;background:${c};"></div></div></div>`
+    ).join('');
+    const scol = growth.stress >= 75 ? '#e44444' : '#eea648';
+    document.getElementById('growthStressBox').innerHTML = `스트레스: ${growth.stress}/100<div class="bar-track" style="margin-top:3px;"><div class="bar-fill" style="width:${growth.stress}%;background:${scol};"></div></div>`;
+
+    const sl = document.getElementById('schedSlots');
+    sl.innerHTML = '';
+    for (let i = 0; i < 3; i++) {
+      const row = document.createElement('div');
+      row.className = 'sched-row';
+      row.innerHTML = `<span>${i + 1}교시</span>`;
+      const sel = document.createElement('select');
+      ACTIVITIES.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = `[${a.cat}] ${a.name} (${a.desc})`;
+        if (growth.plan[i] === a.id) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.onchange = () => { growth.plan[i] = sel.value; saveProgress(); };
+      row.appendChild(sel);
+      sl.appendChild(row);
+    }
+
+    const cb = document.getElementById('contestButtons');
+    cb.innerHTML = '';
+    CONTESTS.forEach(c => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn small';
+      b.textContent = c.name;
+      b.onclick = () => {
+        const score = c.score(growth) + Math.floor(Math.random() * 18);
+        const rival = 135 + Math.floor(Math.random() * 35);
+        growth.day++;
+        if (score >= rival) {
+          bells += 600; addGrowth(2, 2, 3, 4, 4, 5, -15);
+          const tr = `${c.name} 우승`;
+          if (!growth.trophies.includes(tr)) growth.trophies.push(tr);
+          const msg = `축하합니다! '${c.name}' 우승! (내 점수 ${score} vs 라이벌 ${rival}) +600벨!`;
+          growth.diary.push(msg); addChat('콘테스트', msg, true);
+          launchFireworks(); audio.playSfx('fanfare'); showToast(msg);
+        } else {
+          bells += 120; addGrowth(1, 2, 2, 1, 2, 1, 4);
+          const msg = `'${c.name}' 아쉽게 준우승! (내 점수 ${score} vs 라이벌 ${rival}) 참가상 +120벨`;
+          growth.diary.push(msg); addChat('콘테스트', msg, true);
+          audio.playSfx('pop'); showToast(msg);
+        }
+        if (growth.diary.length > 24) growth.diary = growth.diary.slice(-24);
+        saveProgress(); updateStatusHud(); renderGrowthModal();
+      };
+      cb.appendChild(b);
+    });
+
+    document.getElementById('growthDiary').innerHTML = growth.diary.slice(-6).map(l => `<div>• ${l}</div>`).join('');
+  }
+
+  document.getElementById('btnRunSchedule').addEventListener('click', () => {
+    let lastLog = '';
+    for (let i = 0; i < 3; i++) {
+      const act = ACTIVITIES.find(a => a.id === growth.plan[i]) || ACTIVITIES[0];
+      growth.day++;
+      if (act.bell < 0 && bells < -act.bell) {
+        lastLog = `${growth.day}일차 [${i + 1}교시] 벨 부족으로 광장에서 휴식 (스트레스-10)`;
+        addGrowth(1, 0, 0, 0, 1, 0, -10);
+      } else if (growth.stress >= 85 && act.cat !== '휴식') {
+        lastLog = `${growth.day}일차 [${i + 1}교시] 피로가 쌓여 ${act.name} 실패! 휴식이 필요해요!`;
+        addGrowth(0, 0, 0, 0, 0, 0, 4);
+      } else {
+        bells = Math.max(0, bells + act.bell);
+        addGrowth(...act.d);
+        lastLog = `${growth.day}일차 [${i + 1}교시] ${act.name} 완료! (${act.desc})`;
+      }
+      growth.diary.push(lastLog);
+    }
+    let hadEvent = false;
+    if (Math.random() < 0.72) {
+      hadEvent = true;
+      const evs = [
+        () => { addGrowth(0, 5, 0, 0, 2, 3, -4); return '돌발 이벤트! 밤토리가 별자리 책을 선물해 주었어요! (지성+5, 기품+3)'; },
+        () => { addGrowth(2, 0, 0, 3, 4, 0, -10); return '돌발 이벤트! 복실이가 도토리 쿠키를 나눠 주었어요! (사교+4, 스트레스-10)'; },
+        () => { bells += 180; addGrowth(0, 0, 4, 3, 0, 0, -5); return '돌발 이벤트! 모찌와 강가에서 황금 조개를 발견했어요! (+180벨, 감성+4)'; },
+        () => { addGrowth(0, 0, 5, 5, 2, 2, -8); return '돌발 이벤트! 두부와 꽃밭에서 미니 연주회를 열었어요! (감성+5, 매력+5)'; },
+      ];
+      lastLog = evs[Math.floor(Math.random() * evs.length)]();
+      growth.diary.push(lastLog);
+    }
+    if (growth.diary.length > 24) growth.diary = growth.diary.slice(-24);
+    audio.playSfx(hadEvent ? 'fanfare' : 'coin');
+    player.emote = { kind: hadEvent ? 'sparkle' : 'joy', t: 4 };
+    addChat('육성', lastLog, true);
+    showToast(lastLog);
+    saveProgress(); updateStatusHud(); renderGrowthModal();
+  });
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeModals));
   backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModals(); });
 
@@ -985,14 +1155,31 @@
       if (v.bubble) { v.bubble.t -= dt; if (v.bubble.t <= 0) v.bubble = null; }
       if (v.emote) { v.emote.t -= dt; if (v.emote.t <= 0) v.emote = null; }
       const dx = v.tx - v.x, dy = v.ty - v.y, d = Math.hypot(dx, dy);
-      if (d > 4) { v.fx = dx / d; v.fy = dy / d; v.x += v.fx * 54 * dt; v.y += v.fy * 54 * dt; v.walk += dt * 7.5; }
-      else {
+      if (d > 4) {
+        const fx = dx / d, fy = dy / d, step = Math.min(54 * dt, d);
+        const nx = v.x + fx * step, ny = v.y + fy * step;
+        const canX = !isBlocked(nx, v.y);
+        const canY = !isBlocked(canX ? nx : v.x, ny);
+        if (canX || canY) {
+          if (canX) v.x = nx;
+          if (canY) v.y = ny;
+          v.fx = fx; v.fy = fy; v.walk += dt * 7.5;
+        } else {
+          v.tx = v.x; v.ty = v.y; v.walk = 0; v.wait = 0.8;
+        }
+      } else {
         v.walk = 0; v.wait -= dt;
         if (v.wait <= 0) {
           v.wait = 4 + Math.random() * 2.5;
-          const nx = Math.max(7 * TILE, Math.min(24 * TILE, v.x + (Math.random() - 0.5) * 260));
-          const ny = Math.max(8.5 * TILE, Math.min(17.5 * TILE, v.y + (Math.random() - 0.5) * 200));
-          if (!isBlocked(nx, ny)) { v.tx = nx; v.ty = ny; if (Math.random() < 0.3) v.bubble = { text: v.lines[Math.floor(Math.random() * v.lines.length)], t: 6 }; }
+          for (let tries = 0; tries < 14; tries++) {
+            const nx = Math.max(7 * TILE, Math.min(24 * TILE, v.x + (Math.random() - 0.5) * 260));
+            const ny = Math.max(8.5 * TILE, Math.min(17.5 * TILE, v.y + (Math.random() - 0.5) * 200));
+            if (isPathClear(v.x, v.y, nx, ny)) {
+              v.tx = nx; v.ty = ny;
+              if (Math.random() < 0.3) v.bubble = { text: v.lines[Math.floor(Math.random() * v.lines.length)], t: 6 };
+              break;
+            }
+          }
         }
       }
     }
@@ -1000,16 +1187,34 @@
       if (r.bubble) { r.bubble.t -= dt; if (r.bubble.t <= 0) r.bubble = null; }
       if (r.emote) { r.emote.t -= dt; if (r.emote.t <= 0) r.emote = null; }
       const dx = r.tx - r.x, dy = r.ty - r.y, d = Math.hypot(dx, dy);
-      if (d > 3) { const sp = r.simulated ? 66 : 160; r.fx = dx / d; r.fy = dy / d; r.x += r.fx * Math.min(sp * dt, d); r.y += r.fy * Math.min(sp * dt, d); r.walk += dt * 8.5; }
-      else {
+      if (d > 3) {
+        const sp = r.simulated ? 66 : 160;
+        const fx = dx / d, fy = dy / d, step = Math.min(sp * dt, d);
+        const nx = r.x + fx * step, ny = r.y + fy * step;
+        if (r.simulated) {
+          const canX = !isBlocked(nx, r.y);
+          const canY = !isBlocked(canX ? nx : r.x, ny);
+          if (canX || canY) {
+            if (canX) r.x = nx;
+            if (canY) r.y = ny;
+            r.fx = fx; r.fy = fy; r.walk += dt * 8.5;
+          } else {
+            r.tx = r.x; r.ty = r.y; r.walk = 0; r.wait = 0.8;
+          }
+        } else {
+          r.fx = fx; r.fy = fy; r.x = nx; r.y = ny; r.walk += dt * 8.5;
+        }
+      } else {
         r.walk = 0;
         if (r.simulated) {
           r.wait -= dt;
           if (r.wait <= 0) {
             r.wait = 4.5 + Math.random() * 2.5;
-            const nx = Math.max(9 * TILE, Math.min(21 * TILE, r.x + (Math.random() - 0.5) * 260));
-            const ny = Math.max(9.5 * TILE, Math.min(16.5 * TILE, r.y + (Math.random() - 0.5) * 200));
-            if (!isBlocked(nx, ny)) { r.tx = nx; r.ty = ny; }
+            for (let tries = 0; tries < 14; tries++) {
+              const nx = Math.max(9 * TILE, Math.min(21 * TILE, r.x + (Math.random() - 0.5) * 260));
+              const ny = Math.max(9.5 * TILE, Math.min(16.5 * TILE, r.y + (Math.random() - 0.5) * 200));
+              if (isPathClear(r.x, r.y, nx, ny)) { r.tx = nx; r.ty = ny; break; }
+            }
           }
         }
       }
