@@ -76,12 +76,13 @@
 
   const audio = new window.LeafAudio();
 
-  // Preload illustrated PNG sprites (generated storybook assets)
+  // Preload illustrated PNG sprites (generated storybook assets + ComfyUI replaceable)
   const SPRITE_NAMES = [
     'cottage_home', 'cottage_shop', 'cottage_blue', 'cottage_orange',
     'tree_sakura', 'tree_fruit', 'tree_autumn', 'tree_pine', 'tree_winter',
-    'villager_squirrel', 'villager_puppy', 'villager_cat',
+    'villager_squirrel', 'villager_puppy', 'villager_cat', 'villager_bunny',
     'visitor_girl', 'visitor_boy', 'player_hero',
+    'prop_flower_arch', 'prop_campfire', 'prop_picnic',
   ];
   const SPRITES = {};
   SPRITE_NAMES.forEach((name) => {
@@ -1018,7 +1019,7 @@
     }
 
     for (const f of fishList) { ctx.fillStyle = 'rgba(18,56,78,0.48)'; ctx.beginPath(); ctx.arc(f.x, f.y, 7 * f.size, 0, Math.PI * 2); ctx.fill(); }
-    for (const f of furniture) if (f.kind === 'picnic') { const px = (f.tx + 0.5) * TILE, py = (f.ty + 0.5) * TILE; ctx.fillStyle = '#fcf4ea'; roundRect(px - 33, py - 23, 66, 46, 6); ctx.fill(); ctx.fillStyle = 'rgba(236,108,114,0.55)'; ctx.fillRect(px - 28, py - 23, 12, 46); ctx.fillRect(px - 6, py - 23, 12, 46); ctx.fillRect(px + 16, py - 23, 12, 46); }
+    for (const f of furniture) if (f.kind === 'picnic') { const px = (f.tx + 0.5) * TILE, py = (f.ty + 0.5) * TILE; if (!drawSpriteBottom('prop_picnic', px, py + 26, 58)) { ctx.fillStyle = '#fcf4ea'; roundRect(px - 33, py - 23, 66, 46, 6); ctx.fill(); } }
     for (const fl of flowers) {
       const px = (fl.tx + 0.5) * TILE, py = (fl.ty + 0.55) * TILE, meta = FLOWERS.find(k => k.id === fl.kind) || FLOWERS[0];
       for (const [ox, oy] of [[-7, 2], [7, 3], [0, -5]]) {
@@ -1191,22 +1192,16 @@
     const px = (f.tx + 0.5) * TILE, py = (f.ty + 0.6) * TILE;
     if (f.kind === 'bench') { ctx.fillStyle = '#a47044'; roundRect(px - 21, py - 14, 42, 9, 3); ctx.fill(); ctx.fillStyle = '#c08a56'; roundRect(px - 21, py - 6, 42, 13, 3); ctx.fill(); }
     else if (f.kind === 'lamp') { ctx.strokeStyle = '#4c5852'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 4); ctx.lineTo(px, py - 34); ctx.stroke(); if (glow) { ctx.fillStyle = 'rgba(255,232,146,0.3)'; ctx.beginPath(); ctx.arc(px, py - 38, 34, 0, Math.PI * 2); ctx.fill(); } ctx.fillStyle = '#fff4ba'; ctx.beginPath(); ctx.arc(px, py - 38, 7.5, 0, Math.PI * 2); ctx.fill(); }
-    else if (f.kind === 'campfire') { ctx.fillStyle = '#fc7e2e'; ctx.beginPath(); ctx.arc(px, py - 7, 9 + Math.sin(elapsed * 12) * 1.5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffe45c'; ctx.beginPath(); ctx.arc(px, py - 10, 5.5, 0, Math.PI * 2); ctx.fill(); }
-    else if (f.kind === 'arch') { ctx.strokeStyle = '#e8e0d4'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(px - 22, py + 4); ctx.lineTo(px - 22, py - 30); ctx.moveTo(px + 22, py + 4); ctx.lineTo(px + 22, py - 30); ctx.stroke(); }
+    else if (f.kind === 'campfire') { if (!drawSpriteBottom('prop_campfire', px, py + 12, 48 + Math.sin(elapsed * 10))) { ctx.fillStyle = '#fc7e2e'; ctx.beginPath(); ctx.arc(px, py - 7, 9, 0, Math.PI * 2); ctx.fill(); } }
+    else if (f.kind === 'arch') { if (!drawSpriteBottom('prop_flower_arch', px, py + 12, 74)) { ctx.strokeStyle = '#e8e0d4'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(px - 22, py + 4); ctx.lineTo(px - 22, py - 30); ctx.moveTo(px + 22, py + 4); ctx.lineTo(px + 22, py - 30); ctx.stroke(); } }
     else if (f.kind === 'sign') { ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 22); ctx.stroke(); ctx.fillStyle = '#daae7a'; roundRect(px - 17, py - 31, 34, 18, 3); ctx.fill(); ctx.fillStyle = '#5c3a20'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('광장', px, py - 19); }
   }
 
   function drawVillager(v) {
-    const by = v.y - Math.abs(Math.sin(v.walk)) * 3.5, hy = by - 24;
+    const by = v.y - Math.abs(Math.sin(v.walk)) * 3.5;
     ctx.fillStyle = 'rgba(20,48,24,0.24)'; ctx.beginPath(); ctx.arc(v.x, v.y + 4, 14, 0, Math.PI * 2); ctx.fill();
-    const sname = v.species === 'squirrel' ? 'villager_squirrel' : v.species === 'puppy' ? 'villager_puppy' : v.species === 'cat' ? 'villager_cat' : null;
-    if (!sname || !drawSpriteBottom(sname, v.x, by + 6, 56, v.fx < -0.25)) {
-      ctx.fillStyle = v.shirt; roundRect(v.x - 10, by - 17, 20, 18, 8); ctx.fill();
-      ctx.fillStyle = v.fur;
-      roundRect(v.x - 10, hy - 25, 6.5, 18, 4); ctx.fill(); roundRect(v.x + 3.5, hy - 25, 6.5, 18, 4); ctx.fill();
-      ctx.beginPath(); ctx.arc(v.x, hy, 13.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#342620'; ctx.beginPath(); ctx.arc(v.x - 4.8 + v.fx * 2, hy - 1, 2.2, 0, Math.PI * 2); ctx.arc(v.x + 4.8 + v.fx * 2, hy - 1, 2.2, 0, Math.PI * 2); ctx.fill();
-    }
+    const sname = v.species === 'squirrel' ? 'villager_squirrel' : v.species === 'puppy' ? 'villager_puppy' : v.species === 'cat' ? 'villager_cat' : 'villager_bunny';
+    drawSpriteBottom(sname, v.x, by + 6, v.species === 'bunny' ? 62 : 56, v.fx < -0.25);
     drawNameplate(v.x, v.y + 15, v.name, false);
   }
 
