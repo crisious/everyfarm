@@ -297,13 +297,14 @@
   addChat('밤토리', '오늘 바람이 참 포근하네, 도토리!');
 
   function updateStatusHud() {
-    let remoteCount = 0;
-    for (const r of remotes.values()) if (!r.simulated || showDemoVisitors) remoteCount++;
+    // Count ONLY real connected players (local player + non-simulated remote players)
+    let realRemoteCount = 0;
+    for (const r of remotes.values()) if (!r.simulated) realRemoteCount++;
     const s = SEASONS[seasonIdx];
     document.getElementById('islandTitle').textContent = isIndoors ? '내 집 인테리어' : '나뭇잎 섬 이야기';
     document.getElementById('seasonPill').textContent = s.short;
     document.getElementById('seasonEmblem').style.background = s.badge;
-    document.getElementById('onlineCount').textContent = `접속 ${1 + remoteCount}명`;
+    document.getElementById('onlineCount').textContent = `접속 ${1 + realRemoteCount}명`;
     document.getElementById('bellsLabel').textContent = `${bells.toLocaleString()} 벨`;
     document.getElementById('timeLabel').textContent = TIMES[timeIdx].label;
     document.getElementById('btnHouse').textContent = isIndoors ? '섬으로' : '내 집';
@@ -411,12 +412,14 @@
         return;
       }
       if (msg.type === 'hello') {
+        if (!msg.id || msg.id === localId) return;
         const isNew = !remotes.has(msg.id);
         remotes.set(msg.id, {
           id: msg.id, name: msg.name || '친구', x: msg.x, y: msg.y, tx: msg.x, ty: msg.y,
           fx: 0, fy: 1, walk: 0, skin: '#ffe0c4', hair: '#563a2a',
           shirt: msg.shirt || '#4caf84', hat: msg.hat ?? 1,
-          bubble: { text: '안녕! 놀러 왔어~', t: 6 }, emote: { kind: 'wave', t: 5 }, simulated: false,
+          bubble: { text: '안녕! 놀러 왔어~', t: 6 }, emote: { kind: 'wave', t: 5 },
+          simulated: false, lastSeen: performance.now(),
         });
         if (isNew) {
           audio.playSfx('door');
@@ -425,9 +428,30 @@
           mp.broadcast({ type: 'hello', id: localId, name: player.name, x: player.x, y: player.y, shirt: player.shirt, hat: player.hat });
         }
         updateStatusHud();
-      } else if (msg.type === 'move') {
+      } else if (msg.type === 'move' || msg.type === 'heartbeat') {
+        if (!msg.id || msg.id === localId) return;
+        const nowMs = performance.now();
         const r = remotes.get(msg.id);
-        if (r) { r.tx = msg.x; r.ty = msg.y; r.fx = msg.fx; r.fy = msg.fy; if (msg.name) r.name = msg.name; if (msg.shirt) r.shirt = msg.shirt; if (msg.hat !== undefined) r.hat = msg.hat; }
+        if (r) {
+          r.lastSeen = nowMs;
+          if (msg.x !== undefined) { r.tx = msg.x; r.ty = msg.y; r.fx = msg.fx; r.fy = msg.fy; }
+          if (msg.name) r.name = msg.name;
+          if (msg.shirt) r.shirt = msg.shirt;
+          if (msg.hat !== undefined) r.hat = msg.hat;
+        } else {
+          remotes.set(msg.id, {
+            id: msg.id, name: msg.name || '친구', x: msg.x ?? 13 * TILE, y: msg.y ?? 12.6 * TILE,
+            tx: msg.x ?? 13 * TILE, ty: msg.y ?? 12.6 * TILE, fx: msg.fx ?? 0, fy: msg.fy ?? 1,
+            walk: 0, skin: '#ffe0c4', hair: '#563a2a', shirt: msg.shirt || '#68a8e8', hat: msg.hat ?? 1,
+            bubble: null, emote: null, simulated: false, lastSeen: nowMs,
+          });
+          updateStatusHud();
+        }
+      } else if (msg.type === 'disconnected') {
+        for (const [rid, r] of Array.from(remotes.entries())) {
+          if (!r.simulated) remotes.delete(rid);
+        }
+        updateStatusHud();
       } else if (msg.type === 'chat') {
         audio.playSfx('chat');
         const r = remotes.get(msg.id);
@@ -825,8 +849,13 @@
   });
   document.getElementById('chkDemoVisitors').addEventListener('change', (e) => { showDemoVisitors = e.target.checked; updateStatusHud(); });
 
+  // Cleanly notify peers when closing/refreshing tab so online count updates immediately
+  const sendLeave = () => mp.broadcast({ type: 'leave', id: localId });
+  window.addEventListener('beforeunload', sendLeave);
+  window.addEventListener('pagehide', sendLeave);
+
   // Simulation Loop
-  let lastTime = performance.now(), netTimer = 0, seasonTick = 0;
+  let lastTime = performance.now(), netTimer = 0, seasonTick = 0, pruneTimer = 0;
 
   function update(dt) {
     elapsed += dt;
@@ -873,9 +902,23 @@
     } else player.walk = 0;
 
     netTimer += dt;
-    if (netTimer >= 0.08) {
+    if (netTimer >= 0.12) {
       netTimer = 0;
       mp.broadcast({ type: 'move', id: localId, name: player.name, x: player.x, y: player.y, fx: player.fx, fy: player.fy, shirt: player.shirt, hat: player.hat });
+    }
+    // Prune stale disconnected remote players every 1.5s (6s timeout)
+    pruneTimer += dt;
+    if (pruneTimer >= 1.5) {
+      pruneTimer = 0;
+      const nowMs = performance.now();
+      let removedAny = false;
+      for (const [rid, r] of Array.from(remotes.entries())) {
+        if (!r.simulated && r.lastSeen && (nowMs - r.lastSeen) > 6000) {
+          remotes.delete(rid);
+          removedAny = true;
+        }
+      }
+      if (removedAny) updateStatusHud();
     }
 
     if (fishing) {
@@ -1034,7 +1077,7 @@
     furniture.filter(f => f.kind !== 'picnic').forEach(f => drawList.push({ y: (f.ty + 0.65) * TILE, draw: () => drawFurniture(f, tod.glow) }));
     drops.forEach(d => drawList.push({ y: d.y, draw: () => { ctx.fillStyle = d.kind === 'apple' ? '#ec4442' : d.kind === 'peach' ? '#fc92a4' : '#f89c2c'; ctx.beginPath(); ctx.arc(d.x, d.y - d.z, 7, 0, Math.PI * 2); ctx.fill(); } }));
     villagers.forEach(v => drawList.push({ y: v.y, draw: () => drawVillager(v) }));
-    for (const r of remotes.values()) if (!r.simulated || showDemoVisitors) drawList.push({ y: r.y, draw: () => drawHuman(r, true) });
+    for (const r of remotes.values()) if (!r.simulated || showDemoVisitors) drawList.push({ y: r.y, draw: () => drawHuman(r, !r.simulated) });
     drawList.push({ y: player.y, draw: () => { drawHuman(player, false); drawFishingLine(); } });
     drawList.sort((a, b) => a.y - b.y);
     drawList.forEach(it => it.draw());

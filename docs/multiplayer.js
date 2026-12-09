@@ -12,6 +12,7 @@ class LeafMultiplayer {
     this.peer = null;
     this.hostConn = null;
     this.clientConns = new Map();
+    this.peerToPlayerId = new Map();
 
     // Instant local multi-tab sync via BroadcastChannel
     this.bc = typeof BroadcastChannel !== 'undefined'
@@ -68,6 +69,9 @@ class LeafMultiplayer {
     });
     conn.on('data', (data) => {
       if (!data) return;
+      if (data.id && data.id !== this.localId) {
+        this.peerToPlayerId.set(conn.peer, data.id);
+      }
       this.onMessage(data);
       // Relay to all other connected friends on this island
       for (const [pid, other] of this.clientConns.entries()) {
@@ -78,8 +82,10 @@ class LeafMultiplayer {
     });
     conn.on('close', () => {
       this.clientConns.delete(conn.peer);
-      this.onMessage({ type: 'leave', id: conn.peer });
-      this.broadcast({ type: 'leave', id: conn.peer });
+      const playerId = this.peerToPlayerId.get(conn.peer) || conn.peer;
+      this.peerToPlayerId.delete(conn.peer);
+      this.onMessage({ type: 'leave', id: playerId });
+      this.broadcast({ type: 'leave', id: playerId });
     });
   }
 
@@ -111,6 +117,7 @@ class LeafMultiplayer {
       conn.on('close', () => {
         this.onStatus('호스트와의 연결이 종료되어 솔로 모드로 돌아왔습니다.');
         this.role = 'solo';
+        this.onMessage({ type: 'disconnected' });
       });
     });
     this.peer.on('error', (err) => {
