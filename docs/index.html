@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261210_1" />
+  <link rel="stylesheet" href="style.css?v=20261210_2" />
 </head>
 <body>
   <canvas id="gameCanvas"></canvas>
@@ -58,6 +58,11 @@
 
   <!-- Bottom-Center Tool & Emote Bar (Outdoors) -->
   <div class="hud-card tool-dock" id="outdoorDock">
+    <!-- 서쪽 투기장에 있을 때: 지금 경기 소식과 관전 모드로 들어가는 버튼 -->
+    <div class="arena-teaser hidden" id="arenaTeaser">
+      <span class="arena-teaser-text" id="arenaTeaserText"></span>
+      <button class="pill-btn small accent" id="btnSpectate">투기장 관전하기 (V)</button>
+    </div>
     <!-- 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과를 한 줄로 알려 준다 -->
     <div class="context-hint hidden" id="contextHint"></div>
     <div class="tool-row" id="toolButtons">
@@ -89,6 +94,54 @@
   <div class="minimap-wrap" id="minimapWrap" title="클릭해서 세계 지도 & 빠른 이동 열기">
     <div class="minimap-hint">세계 지도 · 클릭 이동</div>
     <canvas id="minimapCanvas" width="192" height="152"></canvas>
+  </div>
+
+  <!-- 투기장 관전 화면: 위쪽 점수판, 아래쪽 중계와 버튼 (관전 중에만 보인다) -->
+  <div class="spectator-hud hidden" id="spectatorHud">
+    <div class="sp-board">
+      <div class="sp-side left">
+        <div class="sp-name-row">
+          <span class="sp-chip" id="spChip0"></span>
+          <span class="sp-name" id="spName0"></span>
+          <span class="sp-pick hidden" id="spPick0">내 예측</span>
+        </div>
+        <div class="sp-hp" id="spHp0"><div class="sp-hp-fill" id="spHpFill0"></div><span class="sp-hp-num" id="spHpNum0">100</span></div>
+        <div class="sp-note" id="spNote0"></div>
+      </div>
+      <div class="sp-center">
+        <div class="sp-tag" id="spTag"></div>
+        <div class="sp-status" id="spStatus"></div>
+        <div class="sp-vs">VS</div>
+      </div>
+      <div class="sp-side right">
+        <div class="sp-name-row">
+          <span class="sp-chip" id="spChip1"></span>
+          <span class="sp-name" id="spName1"></span>
+          <span class="sp-pick hidden" id="spPick1">내 예측</span>
+        </div>
+        <div class="sp-hp" id="spHp1"><div class="sp-hp-fill" id="spHpFill1"></div><span class="sp-hp-num" id="spHpNum1">100</span></div>
+        <div class="sp-note" id="spNote1"></div>
+      </div>
+    </div>
+    <div class="sp-bottom">
+      <div class="sp-commentary">
+        <span class="sp-live">중계</span>
+        <div class="sp-lines">
+          <div class="sp-line" id="spLine0"></div>
+          <div class="sp-line prev" id="spLine1"></div>
+          <div class="sp-line newest" id="spLine2"></div>
+        </div>
+      </div>
+      <div class="sp-buttons">
+        <span class="sp-predict-label" id="spPredictLabel">승부 예측:</span>
+        <button class="pill-btn small" id="spPredict0">왼쪽 승 (A)</button>
+        <button class="pill-btn small" id="spPredict1">오른쪽 승 (D)</button>
+        <button class="pill-btn small" id="spCam">카메라: 자동 (C)</button>
+        <button class="pill-btn small" id="spCheer">응원하기 (Space)</button>
+        <button class="pill-btn small hidden" id="spSkip">결과 바로 보기 (Space)</button>
+        <button class="pill-btn small" id="spExit">관전 끝내기 (Esc)</button>
+      </div>
+    </div>
   </div>
 
   <!-- Modal Backdrop -->
@@ -284,10 +337,13 @@
 
   <!-- PeerJS for serverless WebRTC multiplayer on GitHub Pages (gracefully optional offline) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
-  <script src="audio.js?v=20261210_1" defer></script>
-  <script src="multiplayer.js?v=20261210_1" defer></script>
+  <script src="audio.js?v=20261210_2" defer></script>
+  <script src="multiplayer.js?v=20261210_2" defer></script>
   <!-- 육성 밸런스 공식과 표 (game.js 보다 먼저 불러야 한다) -->
-  <script src="balance.js?v=20261210_1" defer></script>
-  <script src="game.js?v=20261210_1" defer></script>
+  <script src="balance.js?v=20261210_2" defer></script>
+  <!-- 서쪽 투기장: 경기 내용(대본)과 경기 장면 그리기 (game.js 보다 먼저 불러야 한다) -->
+  <script src="arena_show.js?v=20261210_2" defer></script>
+  <script src="arena_view.js?v=20261210_2" defer></script>
+  <script src="game.js?v=20261210_2" defer></script>
 </body>
 </html>

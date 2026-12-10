@@ -10,6 +10,9 @@ class LeafAudio {
     this.step = 0;
     this.timer = null;
     this.started = false;
+    // 지금 내는 효과음의 크기 배율 (멀리서 들리는 투기장 소리는 작게)
+    this.sfxVol = 1;
+    this.noiseBuf = null;
 
     const unlock = () => {
       if (!this.started) this.start();
@@ -89,12 +92,61 @@ class LeafAudio {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+    gain.gain.linearRampToValueAtTime(vol * this.sfxVol, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(gain);
     gain.connect(ac.destination);
     osc.start(now);
     osc.stop(now + dur + 0.02);
+  }
+
+  /** 높이가 f0 에서 f1 로 미끄러지는 소리 (기합, 쓰러지는 소리) */
+  playSweep(f0, f1, dur, vol = 0.08, type = 'sine', delay = 0) {
+    const ac = this.ensureCtx();
+    if (!ac || this.muted) return;
+    const now = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(1, f0), now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(1, f1), now + dur);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(vol * this.sfxVol, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  /** 걸러 낸 잡음 한 줄기 (타격, 바람 가르는 소리, 관중 함성) */
+  playNoise(dur, vol = 0.08, filterType = 'lowpass', f0 = 1000, f1 = f0, delay = 0, attack = 0.005) {
+    const ac = this.ensureCtx();
+    if (!ac || this.muted) return;
+    if (!this.noiseBuf) {
+      const len = Math.floor(ac.sampleRate * 1.2);
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
+    }
+    const now = ac.currentTime + delay;
+    const src = ac.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const filter = ac.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(Math.max(20, f0), now);
+    if (f1 !== f0) filter.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(vol * this.sfxVol, now + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ac.destination);
+    src.start(now, Math.random() * 0.5);
+    src.stop(now + dur + 0.03);
   }
 
   playBgmBeat() {
@@ -110,10 +162,20 @@ class LeafAudio {
     }
   }
 
-  playSfx(kind) {
-    if (this.muted) return;
+  /** vol: 0 ~ 1 크기 배율 (기본 1) */
+  playSfx(kind, vol = 1) {
+    if (this.muted || !(vol > 0.01)) return;
     const ac = this.ensureCtx();
     if (!ac) return;
+    this.sfxVol = Math.min(1, vol);
+    try {
+      this.playSfxKind(kind);
+    } finally {
+      this.sfxVol = 1;
+    }
+  }
+
+  playSfxKind(kind) {
     if (kind === 'pop') {
       this.playTone(520, 0.08, 0.11, 'sine');
     } else if (kind === 'pickup') {
@@ -163,6 +225,47 @@ class LeafAudio {
       [880, 1108.73, 1318.51, 1760].forEach((f, idx) =>
         this.playTone(f, idx === 3 ? 0.22 : 0.06, 0.11, 'sine', idx * 0.05)
       );
+    } else if (kind === 'arena_gong') {
+      // 경기 시작을 알리는 징
+      this.playTone(196, 1.1, 0.16, 'sine', 0);
+      this.playTone(293.66, 0.9, 0.09, 'triangle', 0);
+      this.playTone(587.33, 0.5, 0.05, 'sine', 0.01);
+      this.playNoise(0.12, 0.06, 'bandpass', 2400, 1200);
+    } else if (kind === 'arena_whoosh') {
+      this.playNoise(0.2, 0.09, 'bandpass', 500, 2200, 0, 0.05);
+    } else if (kind === 'arena_hit') {
+      this.playSweep(170, 62, 0.14, 0.2, 'sine');
+      this.playNoise(0.09, 0.13, 'lowpass', 1500, 500);
+    } else if (kind === 'arena_crit') {
+      this.playSweep(210, 52, 0.2, 0.24, 'sine');
+      this.playNoise(0.14, 0.17, 'lowpass', 2600, 500);
+      this.playTone(1318.51, 0.16, 0.07, 'triangle', 0.02);
+      this.playTone(1760, 0.22, 0.06, 'sine', 0.05);
+    } else if (kind === 'arena_guard') {
+      this.playTone(622.25, 0.12, 0.1, 'triangle', 0);
+      this.playTone(932.33, 0.16, 0.06, 'sine', 0.01);
+      this.playNoise(0.06, 0.07, 'highpass', 2400);
+    } else if (kind === 'arena_clash') {
+      this.playTone(1244.51, 0.22, 0.09, 'triangle', 0);
+      this.playTone(1864.66, 0.28, 0.07, 'sine', 0.01);
+      this.playNoise(0.07, 0.09, 'highpass', 3200);
+    } else if (kind === 'arena_charge') {
+      // 필살기를 모으는 기합
+      this.playSweep(196, 880, 0.36, 0.09, 'sawtooth');
+      this.playSweep(392, 1568, 0.36, 0.05, 'sine', 0.02);
+    } else if (kind === 'arena_special') {
+      this.playSweep(150, 38, 0.42, 0.28, 'sine');
+      this.playNoise(0.34, 0.2, 'lowpass', 3200, 240);
+      [1046.5, 1318.51, 1567.98, 2093].forEach((f, idx) => this.playTone(f, 0.2, 0.06, 'triangle', 0.03 + idx * 0.04));
+    } else if (kind === 'arena_ko') {
+      this.playSweep(330, 55, 0.5, 0.2, 'triangle');
+      this.playNoise(0.2, 0.12, 'lowpass', 900, 200, 0.05);
+      this.playTone(98, 0.9, 0.14, 'sine', 0.12);
+    } else if (kind === 'arena_cheer') {
+      // 관중의 함성: 천천히 부풀었다 가라앉는 잡음에 높은 환호를 조금 얹는다.
+      this.playNoise(1.1, 0.085, 'bandpass', 900, 1500, 0, 0.3);
+      this.playNoise(0.9, 0.05, 'bandpass', 2200, 2800, 0.08, 0.25);
+      [880, 1046.5, 1174.66].forEach((f, idx) => this.playTone(f, 0.18, 0.025, 'sine', 0.1 + idx * 0.11));
     }
   }
 }

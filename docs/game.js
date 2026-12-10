@@ -1,8 +1,11 @@
 // 나뭇잎 섬 이야기 - GitHub Pages 멀티플레이어 힐링 섬 생활 게임
 // 집 내부 인테리어 꾸미기 + 계절별 축제 이벤트 + Web Audio 배경음악 & 효과음 포함
 // 육성으로 올린 능력치가 섬 콘텐츠에 주는 효과(밸런스)의 공식과 표는 balance.js(LeafBalance)에 있다.
+// 서쪽 투기장의 경기 내용은 arena_show.js(LeafArenaShow), 경기 장면 그리기는 arena_view.js(LeafArenaView)에 있다.
 (() => {
   const B = window.LeafBalance;
+  const S = window.LeafArenaShow;
+  const AV = window.LeafArenaView;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -31,7 +34,7 @@
     {
       id: 'west', name: '서쪽 · 사막 투기장', bg: '#feeed2', fg: '#b06222',
       tx: 11.5, ty: 27.0,
-      desc: '뜨거운 해변과 황금빛 사막 한가운데에 세워진 고대 석조 전투 투기장! 투기장 중앙에서 Space/E로 무술 대련을 펼칠 수 있어요.',
+      desc: '뜨거운 해변과 황금빛 사막 한가운데에 세워진 고대 석조 전투 투기장! 투기장 중앙에서 Space/E로 무술 대련에 도전하고, V 키나 "투기장 관전하기" 버튼으로 시범 경기를 관전할 수 있어요.',
     },
     {
       id: 'south', name: '남쪽 · 다도해 바다', bg: '#d8f4fc', fg: '#247ca6',
@@ -293,7 +296,7 @@
     { tx: VOX + 13, ty: VOY + 9, kind: 'arch' }, { tx: VOX + 17, ty: VOY + 11, kind: 'sign' },
     { tx: VOX + 15, ty: VOY + 16, kind: 'picnic' }, { tx: VOX + 12, ty: VOY + 19, kind: 'lamp' },
     { tx: 51, ty: 26, kind: 'sign' }, { tx: 57, ty: 26, kind: 'campfire' }, { tx: 54, ty: 21, kind: 'bench' }, { tx: 59, ty: 33, kind: 'picnic' },
-    { tx: 14, ty: 26, kind: 'sign' }, { tx: 13, ty: 27, kind: 'arch' },
+    { tx: 15, ty: 26, kind: 'sign' }, { tx: 14, ty: 27, kind: 'arch' }, // 투기장 동쪽 입구 (선수가 이 아치 아래로 입장한다)
     { tx: 6, ty: 24, kind: 'campfire' }, { tx: 12, ty: 24, kind: 'campfire' }, { tx: 6, ty: 30, kind: 'campfire' }, { tx: 12, ty: 30, kind: 'campfire' }, { tx: 9, ty: 22, kind: 'lamp' },
     { tx: 33, ty: 41, kind: 'sign' }, { tx: 22, ty: 43, kind: 'campfire' }, { tx: 41, ty: 44, kind: 'picnic' }, { tx: 15, ty: 47, kind: 'bench' }, { tx: 48, ty: 47, kind: 'lamp' },
     { tx: 32, ty: 12, kind: 'sign' }, { tx: 34, ty: 9, kind: 'campfire' }, { tx: 38, ty: 10, kind: 'lamp' }, { tx: 29, ty: 9, kind: 'bench' },
@@ -463,6 +466,8 @@
       friendship: [0, 0, 0, 0],    // 주민별 우정 점수 (20점 = 하트 1개, 최대 100점)
       // 다시 할 수 있게 되는 시각(ms). 새로고침으로 대기 시간을 건너뛸 수 없게 저장한다.
       cd: { arena: 0, meditate: 0, emote: 0, decor: 0, talk: [0, 0, 0, 0], practice: [0, 0, 0, 0, 0] },
+      // 승패는 정해졌지만 아직 경기 장면이 끝나지 않은 대련 (창을 닫았다 열면 이어서 결과를 반영한다)
+      pendingDuel: null,
       balanceVer: BALANCE_VER,
     };
   }
@@ -502,6 +507,15 @@
       talk: [0, 1, 2, 3].map(i => ts(arr(cd.talk)[i], B.TALK_COOLDOWN_SECS)),
       practice: [0, 1, 2, 3, 4].map(i => ts(arr(cd.practice)[i], B.PRACTICE_COOLDOWN_SECS)),
     };
+    const pd = g.pendingDuel;
+    if (pd && typeof pd === 'object' && typeof pd.won === 'boolean'
+      && [pd.rankIdx, pd.power, pd.enemyPower, pd.chance].every(v => typeof v === 'number' && isFinite(v))) {
+      out.pendingDuel = {
+        rankIdx: Math.max(0, Math.min(B.ARENA_RANKS.length - 1, Math.floor(pd.rankIdx))),
+        won: pd.won, power: Math.max(0, pd.power), enemyPower: Math.max(0, pd.enemyPower),
+        chance: Math.max(0, Math.min(1, pd.chance)),
+      };
+    }
     out.balanceVer = g.balanceVer;
     return out;
   }
@@ -686,6 +700,8 @@
   let particles = [];
   let fireworks = [];
   let camX = player.x, camY = player.y, zoom = 1.12, elapsed = 0;
+  // 실제로 그리는 배율 (투기장 관전 중에는 카메라 연출에 따라 달라진다)
+  let viewZoom = zoom;
 
   function saveProgress() {
     try {
@@ -942,6 +958,8 @@
       } else if (msg.type === 'firework') {
         spawnFirework(msg.x, msg.y, msg.color);
         audio.playSfx('firework');
+      } else if (msg.type === 'duel') {
+        arenaOnRemoteDuel(msg);
       } else if (msg.type === 'leave') {
         remotes.delete(msg.id);
         updateStatusHud();
@@ -1144,28 +1162,36 @@
     saveProgress();
   }
 
-  /** 투기장 대련: 전투력(체력 중심)과 현재 랭크 상대의 전투력 차이로 승패가 갈린다. */
-  function arenaDuel() {
+  /** 투기장 대련 시작: 대기 시간·컨디션을 확인하고 승패를 정한다. 보상은 경기가 끝날 때 준다. */
+  function arenaDuelBegin() {
     const wait = cdLeft(growth.cd.arena);
     if (wait > 0) {
       showToast(`숨을 고르는 중이에요! ${Math.ceil(wait)}초 뒤에 다시 대련할 수 있어요.`);
-      return;
+      return null;
     }
     if (growth.stress >= B.ARENA_STRESS_LIMIT) {
       showToast(`너무 지쳐서 대련할 수 없어요! (스트레스 ${B.ARENA_STRESS_LIMIT} 이상) 휴식이나 설산 명상으로 회복하세요.`);
-      return;
+      return null;
     }
     growth.cd.arena = cdAfter(B.ARENA_COOLDOWN_SECS);
     recordIslandAction();
-    const last = B.ARENA_RANKS.length - 1;
-    const rankIdx = Math.min(growth.arenaRank, last);
+    const rankIdx = Math.min(growth.arenaRank, B.ARENA_RANKS.length - 1);
     const rank = B.ARENA_RANKS[rankIdx];
     const power = arenaPowerNow();
     const chance = B.arenaWinChance(power, rank.power);
     const won = Math.random() < chance;
-    const chancePct = pct(chance), myPower = Math.round(power), enemyPower = Math.round(rank.power);
-    let msg;
-    if (won) {
+    return { rankIdx, won, power, enemyPower: rank.power, chance };
+  }
+
+  /** 투기장 대련 마무리: 정해진 승패대로 상금·능력치·스트레스·승급을 반영한다. */
+  function arenaDuelFinish(ticket) {
+    growth.pendingDuel = null;
+    const last = B.ARENA_RANKS.length - 1;
+    const rankIdx = Math.min(ticket.rankIdx, last);
+    const rank = B.ARENA_RANKS[rankIdx];
+    const chancePct = pct(ticket.chance), myPower = Math.round(ticket.power), enemyPower = Math.round(rank.power);
+    let msg, promoted = false;
+    if (ticket.won) {
       bells += rank.prize;
       const tired = B.stressGain(B.ARENA_STRESS_WIN, growth.grace);
       applyGain(B.GAIN_ARENA_WIN);
@@ -1174,19 +1200,16 @@
       if (rankIdx < last && growth.arenaWins >= B.ARENA_WINS_TO_PROMOTE) {
         growth.arenaRank = rankIdx + 1;
         growth.arenaWins = 0;
+        promoted = true;
         const next = B.ARENA_RANKS[rankIdx + 1];
         msg = `투기장 승급! '${rank.name}'을(를) 3번 꺾었어요! 상금 +${rank.prize}벨 — 다음 상대는 '${next.name}' (전투력 ${Math.round(next.power)})`;
         pushDiary(msg);
-        addChat('투기장', msg, true);
       } else if (rankIdx === last) {
         if (addTrophy('투기장 챔피언 격파')) pushDiary('전설의 투기장 챔피언을 꺾고 사막의 영웅이 되었어요!');
         msg = `'${rank.name}' 격파! (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 상금 +${rank.prize}벨 & 체력+2 기품+1`;
       } else {
         msg = `대련 승리! '${rank.name}' (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 상금 +${rank.prize}벨 · 승급까지 ${growth.arenaWins}/${B.ARENA_WINS_TO_PROMOTE}승`;
       }
-      audio.playSfx('fanfare');
-      player.emote = { kind: 'sparkle', t: 3.5 };
-      spawnFirework(player.x, player.y - 30, '#ffc648');
     } else {
       const consolation = B.arenaConsolation(rank.prize);
       bells += consolation;
@@ -1194,11 +1217,938 @@
       applyGain(B.GAIN_ARENA_LOSE);
       addGrowth(0, 0, 0, 0, 0, 0, tired);
       msg = `'${rank.name}'에게 아쉽게 패배... (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 격려금 +${consolation}벨 — 체력을 키워 다시 도전해요!`;
-      audio.playSfx('pop');
-      spawnParticles(player.x, player.y - 18, '#dec6a0', 8);
     }
-    showToast(msg);
-    saveProgress(); updateStatusHud();
+    return { won: ticket.won, promoted, msg };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 서쪽 투기장: 시범 경기와 관전 모드
+  // 경기 내용(대본)은 arena_show.js 가 만들고, 그리기는 arena_view.js 가 맡는다.
+  // 여기서는 어떤 경기를 보여 줄지 정하고 효과·보상·카메라·입력을 처리한다 (데스크톱의 arena_app.rs 와 같다).
+  // ---------------------------------------------------------------------------
+  const ARENA_X = S.ARENA_CX, ARENA_Y = S.ARENA_CY;
+  const CAM_LABELS = ['자동', '전체', '근접'];
+  const VIEW_EXHIBITION = 'exhibition', VIEW_REST = 'rest', VIEW_MY_DUEL = 'myDuel', VIEW_REMOTE_DUEL = 'remoteDuel';
+  const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  // 움직임을 줄여 달라고 설정한 기기에서는 화면 흔들림·번쩍임·집중선을 쓰지 않는다.
+  const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  const arena = {
+    spectating: false,
+    autoEntered: false, // 내 대련 때문에 자동으로 관전 화면에 들어왔는가 (끝나면 원래 화면으로 돌아간다)
+    camMode: 0,         // 0 자동, 1 전체, 2 근접
+    zoomAdjust: 1,      // 관전 중 마우스 휠로 조절하는 배율
+    myDuel: null,
+    remoteDuel: null,
+    exh: null,          // 지금 주기의 시범 경기 { matchup, script, sides }
+    next: null,         // 다음 주기의 시범 경기 { cycle, matchup, sides }
+    view: null,         // 이번 프레임에 투기장에서 벌어지고 있는 일
+    fxKey: null,
+    fxStage: -1,
+    floaters: [],
+    impacts: [],
+    commentary: [],
+    predict: null,      // 내 승부 예측 { cycle, side, koTime, winner, winnerName, prize }
+    watchKey: null,
+    watchSecs: 0,
+    watchPaid: false,
+    cheerCd: 0,
+    cheerFx: 0,
+    debug: null,        // 화면 점검용: 멈춰 있는 시계 { clock }
+    muted: false,       // 점검용 장면을 준비하는 동안에는 소리와 흩날리는 입자를 내지 않는다
+    lastClock: null,
+    toasts: [],         // 한 프레임에 겹친 안내를 한 줄로 모아 보여 준다
+    crowd: S.crowdSpots().map(([x, y]) => [ARENA_X + x, ARENA_Y + y]),
+    duelCounter: 0,
+  };
+
+  function arenaSay(line) {
+    const c = arena.commentary;
+    if (c[c.length - 1] === line) return;
+    c.push(line);
+    if (c.length > 4) c.shift();
+  }
+
+  /** 경기 시계 (초). 시범 경기는 실제 시각을 따라가므로 같은 섬의 모두가 같은 장면을 본다. */
+  function arenaNow() {
+    return arena.debug ? arena.debug.clock : Date.now() / 1000;
+  }
+
+  function arenaInRegion() { return !isIndoors && regionAt(player.x, player.y).id === 'west'; }
+
+  /** [효과음 크기, 입자 효과를 낼지]: 관전 중이면 또렷하게, 근처에 있으면 작게, 멀면 없음. */
+  function arenaPresence() {
+    if (isIndoors) return [0, false];
+    let vol = 1;
+    if (!arena.spectating) {
+      const dist = Math.hypot(player.x - ARENA_X, player.y - ARENA_Y);
+      if (dist >= 760) return [0, false];
+      vol = 0.42 * (1 - dist / 1100);
+    }
+    return [arena.muted ? 0 : vol, true];
+  }
+
+  function arenaExhibitionSides(m) {
+    const name = (i) => B.ARENA_RANKS[m.idx[i]].name;
+    return {
+      names: [name(0), name(1)],
+      looks: [AV.gladiatorLook(m.idx[0]), AV.gladiatorLook(m.idx[1])],
+      colors: [S.RANK_COLORS[m.idx[0]], S.RANK_COLORS[m.idx[1]]],
+      specials: [S.SPECIAL_NAMES[m.idx[0]], S.SPECIAL_NAMES[m.idx[1]]],
+      powers: m.power, chance: m.chance, payout: m.payout,
+    };
+  }
+
+  function arenaDuelSides(name, look, rankIdx, power) {
+    const rank = clampNum(rankIdx, 0, B.ARENA_RANKS.length - 1);
+    const enemy = B.ARENA_RANKS[rank];
+    const chance = B.arenaWinChance(power, enemy.power);
+    return {
+      names: [name, enemy.name],
+      looks: [look, AV.gladiatorLook(rank)],
+      colors: [S.PLAYER_COLOR, S.RANK_COLORS[rank]],
+      specials: [S.PLAYER_SPECIAL, S.SPECIAL_NAMES[rank]],
+      powers: [power, enemy.power], chance: [chance, 1 - chance], payout: [0, 0],
+    };
+  }
+
+  /** 효과를 한 번씩만 터뜨리기 위한 "장면 번호". 시간이 흐를수록 커진다. */
+  function arenaStageOf(frame, t) {
+    switch (frame.phase) {
+      case S.PHASE.INTRO: return t >= 1.90 ? 2 : t >= 1.30 ? 1 : 0;
+      case S.PHASE.FIGHT: {
+        const sub = frame.u >= S.U_HIT ? 2 : frame.u >= S.U_WIND ? 1 : 0;
+        return 10 + Math.max(0, frame.beat) * 10 + sub;
+      }
+      case S.PHASE.KO: return frame.u * S.KO_SECS >= 0.6 ? 10001 : 10000;
+      case S.PHASE.RESULT: return 10002;
+      default: return 10003;
+    }
+  }
+
+  // ---- 관전 모드 드나들기 ----
+
+  function arenaToggleSpectate() {
+    if (arena.spectating) arenaExitSpectate();
+    else if (arenaInRegion()) arenaEnterSpectate(false);
+    else if (!isIndoors) showToast('서쪽 사막 투기장에 가면 경기를 관전할 수 있어요! (세계 지도에서 이동)');
+  }
+
+  function arenaEnterSpectate(auto) {
+    if (arena.spectating || isIndoors) return;
+    arena.spectating = true;
+    arena.autoEntered = !!auto;
+    arena.watchSecs = 0;
+    closeModals();
+    fishing = null;
+    player.walkTarget = null;
+    player.walk = 0;
+    document.body.classList.add('spectating');
+    if (!auto) {
+      audio.playSfx('door');
+      showToast('관전 모드! C 카메라 · Space 응원 · A/D 승부 예측 · Esc 나가기');
+    }
+    updateArenaHud();
+  }
+
+  function arenaLeaveSpectate() {
+    arena.spectating = false;
+    arena.autoEntered = false;
+    // 점검용으로 멈춰 둔 장면에서 나오면 실제 경기 일정으로 돌아간다.
+    if (arena.debug) {
+      arena.debug = null;
+      arena.lastClock = null;
+      if (arena.myDuel && arena.myDuel.preview) arena.myDuel = null;
+    }
+    document.body.classList.remove('spectating');
+    updateArenaHud();
+  }
+
+  function arenaExitSpectate() {
+    if (!arena.spectating || arena.myDuel) return;
+    arenaLeaveSpectate();
+    audio.playSfx('pop');
+  }
+
+  // ---- 내 대련 (도전 경기) ----
+
+  /**
+   * 투기장 바닥에서 맨손 행동: 현재 랭크 상대에게 도전한다.
+   * 승패는 이 순간 밸런스 공식으로 정해지고, 그 결과로 끝나는 경기를 관전 화면으로 보여 준다.
+   */
+  function arenaChallenge() {
+    if (arena.myDuel) return;
+    const now = arenaNow();
+    const rd = arena.remoteDuel;
+    if (rd && now - rd.start < S.totalSecs(rd.script, S.RESULT_SECS_DUEL)) {
+      showToast(`지금은 ${rd.sides.names[0]} 님의 도전 경기가 진행 중이에요. 끝나면 도전할 수 있어요!`);
+      return;
+    }
+    const ticket = arenaDuelBegin();
+    if (!ticket) return;
+    // 경기 도중에 창을 닫아도 정해진 결과가 사라지지 않게 적어 둔다.
+    growth.pendingDuel = ticket;
+    saveProgress();
+    const seed = Math.floor(Math.random() * 4294967296) >>> 0;
+    const from = [clampNum(player.x - ARENA_X, -184, 184), clampNum(player.y - ARENA_Y, -74, 74)];
+    arenaStartMyDuel(ticket, seed, from, now);
+    mp.broadcast({
+      type: 'duel', id: localId, name: player.name, seed, rank: ticket.rankIdx,
+      power: ticket.power, won: ticket.won, fromX: from[0], fromY: from[1],
+    });
+    showToast(`'${arena.myDuel.sides.names[1]}'에게 도전! 경기가 시작됩니다 (Space: 결과 바로 보기)`);
+  }
+
+  function arenaStartMyDuel(ticket, seed, from, now) {
+    const script = S.buildScript(seed, ticket.power, ticket.enemyPower, ticket.won ? 0 : 1, S.DUEL_BEATS, [from, [S.GATE_X, 0]]);
+    arena.duelCounter++;
+    arena.myDuel = {
+      script, start: now, ticket, applied: false, preview: false,
+      key: `m${arena.duelCounter}`,
+      sides: arenaDuelSides(player.name, AV.playerLook(player), ticket.rankIdx, ticket.power),
+      // 경기 전에 서 있던 자리 (끝난 자리가 막혀 있으면 여기로 돌아온다)
+      returnPos: [player.x, player.y],
+    };
+    player.bubble = null;
+    player.emote = null;
+    fishing = null;
+    player.walkTarget = null;
+    if (!arena.spectating) arenaEnterSpectate(true);
+  }
+
+  /** 내 대련의 남은 장면을 건너뛰고 결과로 간다. */
+  function arenaSkip() {
+    const d = arena.myDuel;
+    if (!d) return;
+    const now = arenaNow();
+    const t = now - d.start;
+    const ko = S.koTime(d.script);
+    if (t >= 1.0 && t < ko - 0.05) d.start = now - (ko - 0.02);
+  }
+
+  /** 경기가 끝난 순간: 정해져 있던 승패대로 상금·능력치를 반영한다. */
+  function arenaApplyMyDuel(d) {
+    d.applied = true;
+    if (d.preview) return;
+    const out = arenaDuelFinish(d.ticket);
+    audio.playSfx(out.won ? 'fanfare' : 'pop');
+    if (out.promoted) addChat('투기장', out.msg, true);
+    arena.toasts.push(out.msg);
+    saveProgress();
+    updateStatusHud();
+  }
+
+  /** 경기 장면이 다 끝났다: 선수로 나갔던 내 캐릭터를 경기가 끝난 자리에 세운다. */
+  function arenaEndMyDuel() {
+    const d = arena.myDuel;
+    if (!d) return;
+    arena.myDuel = null;
+    if (!d.applied) arenaApplyMyDuel(d);
+    const total = S.totalSecs(d.script, S.RESULT_SECS_DUEL);
+    const last = S.frameAt(d.script, total + 1, S.RESULT_SECS_DUEL);
+    const ex = ARENA_X + last.pose[0].x, ey = ARENA_Y + last.pose[0].y;
+    if (isBlocked(ex, ey)) { player.x = d.returnPos[0]; player.y = d.returnPos[1]; }
+    else { player.x = ex; player.y = ey; }
+    player.fx = 0; player.fy = 1;
+    player.walkTarget = null; player.walk = 0;
+    if (d.ticket.won) player.emote = { kind: 'sparkle', t: 3.5 };
+    else spawnParticles(player.x, player.y - 18, '#dec6a0', 6);
+    if (arena.autoEntered) arenaLeaveSpectate();
+  }
+
+  /** 다른 플레이어의 도전 경기 소식을 받았다. 같은 씨앗 값으로 모두가 같은 경기 장면을 본다. */
+  function arenaOnRemoteDuel(msg) {
+    if (!msg || typeof msg.id !== 'string' || !msg.id || msg.id === localId) return;
+    const ok = (v) => typeof v === 'number' && Number.isFinite(v);
+    if (!ok(msg.power) || !ok(msg.fromX) || !ok(msg.fromY)) return;
+    const rank = clampNum(Math.floor(Number(msg.rank)) || 0, 0, B.ARENA_RANKS.length - 1);
+    const power = clampNum(msg.power, 0, 5000);
+    const seed = (Number(msg.seed) || 0) >>> 0;
+    const enemy = B.ARENA_RANKS[rank];
+    const from = [clampNum(msg.fromX, -184, 184), clampNum(msg.fromY, -74, 74)];
+    const script = S.buildScript(seed, power, enemy.power, msg.won ? 0 : 1, S.DUEL_BEATS, [from, [S.GATE_X, 0]]);
+    const r = remotes.get(msg.id);
+    const rawName = typeof msg.name === 'string' && msg.name.trim() ? msg.name.trim() : (r && r.name) || '친구';
+    const name = Array.from(rawName).slice(0, 16).join('');
+    arena.duelCounter++;
+    addChat('투기장', `${name} 님이 '${enemy.name}'에게 도전합니다!`, true);
+    arena.remoteDuel = {
+      script, start: arenaNow(), id: msg.id, key: `d${arena.duelCounter}`,
+      sides: arenaDuelSides(name, AV.playerLook(r), rank, power), announced: false,
+    };
+  }
+
+  // ---- 응원과 승부 예측 ----
+
+  function arenaCheer() {
+    if (arena.cheerCd > 0 || arena.myDuel) return;
+    arena.cheerCd = 1.1;
+    arena.cheerFx = 1;
+    audio.playSfx('emote_joy');
+    audio.playSfx('arena_cheer', 0.5);
+    player.emote = { kind: 'joy', t: 2.6 };
+    spawnParticles(player.x, player.y - 40, '#ffd660', 7);
+    for (let i = 0; i < 4; i++) {
+      const [sx, sy] = arena.crowd[Math.floor(Math.random() * arena.crowd.length) % arena.crowd.length];
+      spawnParticles(sx, sy - 34, '#ffaabe', 3);
+    }
+    mp.broadcast({ type: 'emote', id: localId, emote: 'joy' });
+    // 응원의 보람도 감정표현처럼 잠깐씩만 능력치에 반영된다.
+    if (tryTimedGain('emote', B.EMOTE_COOLDOWN_SECS, B.GAIN_EMOTE)) {
+      showToast(`신나게 응원했어요! (${gainText(B.GAIN_EMOTE)})`);
+      saveProgress();
+    }
+  }
+
+  function arenaPredict(sideIn) {
+    const side = sideIn ? 1 : 0;
+    const view = arena.view;
+    if (!view) return;
+    let cycle, matchup, script, sides;
+    if (view.kind === VIEW_EXHIBITION) {
+      if (view.tc >= S.PREDICT_LOCK_SECS) {
+        showToast('이번 경기의 예측은 마감됐어요. 다음 경기를 기다려 주세요!');
+        return;
+      }
+      cycle = view.cycle; matchup = arena.exh.matchup; script = arena.exh.script; sides = view.sides;
+    } else if (view.kind === VIEW_REST) {
+      if (!arena.next) return;
+      cycle = arena.next.cycle; matchup = arena.next.matchup; script = S.exhibitionScript(matchup); sides = arena.next.sides;
+    } else {
+      showToast('도전 경기에서는 승부 예측을 받지 않아요.');
+      return;
+    }
+    arena.predict = {
+      cycle, side,
+      koTime: S.koTime(script),
+      winner: script.winner,
+      winnerName: B.ARENA_RANKS[matchup.idx[script.winner]].name,
+      prize: matchup.payout[side],
+    };
+    audio.playSfx('place');
+    showToast(`'${sides.names[side]}'의 승리를 예측했어요! 맞히면 +${sides.payout[side]}벨`);
+  }
+
+  /** 예측한 경기의 승패가 났으면 결과를 알려 준다 (그 장면을 보고 있지 않아도). */
+  function arenaResolvePrediction(now) {
+    const p = arena.predict;
+    if (!p) return;
+    const [cur, tc] = S.cycleOf(now);
+    if (cur === ((p.cycle + 4294967295) % 4294967296)) return; // 아직 시작 전
+    if (cur === p.cycle && tc < p.koTime) return;
+    arena.predict = null;
+    if (p.winner === p.side) {
+      bells += p.prize;
+      audio.playSfx('coin');
+      arena.toasts.push(`예측 적중! '${p.winnerName}' 승리 · +${p.prize}벨`);
+      saveProgress();
+      updateStatusHud();
+    } else {
+      arena.toasts.push(`예측이 빗나갔어요. '${p.winnerName}'의 승리!`);
+    }
+  }
+
+  // ---- 매 프레임 ----
+
+  function arenaTick(dt) {
+    const now = arenaNow();
+
+    // 내 대련: 결과 반영과 마무리
+    const mine = arena.myDuel;
+    if (mine) {
+      const t = now - mine.start;
+      if (!mine.applied && t >= S.koTime(mine.script) + 0.5) arenaApplyMyDuel(mine);
+      if (t >= S.totalSecs(mine.script, S.RESULT_SECS_DUEL)) arenaEndMyDuel();
+    }
+    // 다른 플레이어의 도전 경기: 끝나면 치운다.
+    const rd = arena.remoteDuel;
+    if (rd && now - rd.start >= S.totalSecs(rd.script, S.RESULT_SECS_DUEL)) arena.remoteDuel = null;
+
+    // 시범 경기 일정
+    const [cycle, tc] = S.cycleOf(now);
+    if (!arena.exh || arena.exh.matchup.cycle !== cycle) {
+      const matchup = arena.next && arena.next.cycle === cycle ? arena.next.matchup : S.matchup(cycle);
+      arena.exh = { matchup, script: S.exhibitionScript(matchup), sides: arenaExhibitionSides(matchup) };
+    }
+    const nextCycle = (cycle + 1) % 4294967296;
+    if (!arena.next || arena.next.cycle !== nextCycle) {
+      const matchup = S.matchup(nextCycle);
+      arena.next = { cycle: nextCycle, matchup, sides: arenaExhibitionSides(matchup) };
+    }
+
+    // 지금 보여 줄 장면: 내 대련 > 다른 플레이어의 도전 경기 > 시범 경기(또는 쉬는 시간)
+    let view;
+    const duel = arena.myDuel || arena.remoteDuel;
+    if (duel) {
+      const t = now - duel.start;
+      view = {
+        kind: arena.myDuel ? VIEW_MY_DUEL : VIEW_REMOTE_DUEL,
+        key: duel.key, script: duel.script, t,
+        frame: S.frameAt(duel.script, t, S.RESULT_SECS_DUEL),
+        sides: duel.sides, cycle, tc, next: null, restT: 0, restLeft: 0,
+      };
+    } else {
+      const exh = arena.exh;
+      const total = S.totalSecs(exh.script, S.RESULT_SECS_SHOW);
+      const resting = tc >= total;
+      view = {
+        kind: resting ? VIEW_REST : VIEW_EXHIBITION,
+        key: (resting ? 'r' : 'e') + cycle,
+        script: exh.script, t: tc,
+        frame: S.frameAt(exh.script, tc, S.RESULT_SECS_SHOW),
+        sides: exh.sides, cycle, tc,
+        next: resting ? arena.next.sides : null,
+        restT: Math.max(0, tc - total),
+        restLeft: Math.max(0, S.CYCLE_SECS - tc),
+      };
+    }
+
+    // 장면이 바뀌는 순간마다 효과를 한 번씩 터뜨린다.
+    const stage = view.kind === VIEW_REST ? 20000 : arenaStageOf(view.frame, view.t);
+    if (arena.fxKey !== view.key) {
+      arena.fxKey = view.key;
+      arena.fxStage = stage;
+      arena.floaters.length = 0;
+      arena.impacts.length = 0;
+      arenaOnViewStart(view);
+    } else if (stage > arena.fxStage) {
+      arena.fxStage = stage;
+      arenaFireStage(view, stage);
+    }
+
+    // 지켜본 시간
+    if (arena.watchKey !== view.key) {
+      arena.watchKey = view.key;
+      arena.watchSecs = 0;
+      arena.watchPaid = false;
+    }
+    if (arena.spectating && (view.kind === VIEW_EXHIBITION || view.kind === VIEW_REMOTE_DUEL)
+      && (view.frame.phase === S.PHASE.INTRO || view.frame.phase === S.PHASE.FIGHT)) {
+      arena.watchSecs += dt;
+    }
+
+    arenaResolvePrediction(now);
+
+    // 효과 수명 (점검용 시계로 볼 때는 그 시계의 속도를 따른다)
+    const fxDt = arena.debug ? Math.max(0, now - (arena.lastClock === null ? now : arena.lastClock)) : dt;
+    arena.lastClock = now;
+    for (const f of arena.floaters) f.age += fxDt;
+    arena.floaters = arena.floaters.filter(f => f.age < f.life);
+    for (const f of arena.impacts) f.age += fxDt;
+    arena.impacts = arena.impacts.filter(f => f.age < AV.impactLife(f.kind));
+    arena.cheerCd = Math.max(0, arena.cheerCd - dt);
+    arena.cheerFx = Math.max(0, arena.cheerFx - dt * 1.6);
+
+    // 관전 중에 투기장을 떠날 일이 생기면(집에 들어가기 등) 관전을 끝낸다.
+    if (arena.spectating && isIndoors && !arena.myDuel) arenaLeaveSpectate();
+
+    // 같은 순간에 겹친 안내(관람 보람 + 예측 결과 등)는 한 줄로 모아 보여 준다.
+    if (arena.toasts.length > 0) {
+      showToast(arena.toasts.join(' · '));
+      arena.toasts.length = 0;
+    }
+
+    arena.view = view;
+  }
+
+  /** 새 경기(또는 쉬는 시간)가 화면에 잡힌 순간의 중계 */
+  function arenaOnViewStart(view) {
+    const names = view.sides.names;
+    if (view.kind === VIEW_REST) {
+      if (view.next) arenaSay(`다음 경기는 ${view.next.names[0]} 대 ${view.next.names[1]}! 승부를 예측해 보세요.`);
+    } else if (view.kind === VIEW_EXHIBITION) {
+      if (view.frame.phase === S.PHASE.INTRO) arenaSay(`${names[0]} 선수와 ${names[1]} 선수가 입장합니다!`);
+      else arenaSay(`${names[0]} 대 ${names[1]}, 경기가 한창입니다!`);
+    } else {
+      arena.commentary.length = 0;
+      arenaSay(`도전자 ${names[0]}, '${names[1]}'에게 도전합니다!`);
+    }
+  }
+
+  function arenaConfetti(count) {
+    if (arena.muted) return;
+    const palette = ['#ff7896', '#ffd660', '#78d6ff', '#96eca0', '#cea0ff'];
+    const spots = arena.crowd.length;
+    for (let i = 0; i < count; i++) {
+      const [sx, sy] = arena.crowd[Math.floor(Math.random() * spots) % spots];
+      spawnParticles(sx, sy - 36, palette[Math.floor(Math.random() * palette.length) % palette.length], 3);
+    }
+  }
+
+  function arenaFireStage(view, stage) {
+    const [vol, showFx] = arenaPresence();
+    const f = view.frame;
+    const names = view.sides.names;
+    const pos = (side) => [ARENA_X + f.pose[side].x, ARENA_Y + f.pose[side].y];
+    const impact = (x, y, kind, dir, color, seed) => arena.impacts.push({ x, y, kind, age: 0, dir, color, seed });
+    const winner = view.script.winner;
+
+    if (stage === 1) {
+      arenaSay(S.introLine(names[0], names[1]));
+      audio.playSfx('pop', vol * 0.8);
+    } else if (stage === 2) {
+      arenaSay(S.startLine());
+      audio.playSfx('arena_gong', vol);
+    } else if (stage === 10000) {
+      const loser = 1 - winner;
+      const [lx, ly] = pos(loser);
+      arenaSay(S.koLine(names[loser]));
+      audio.playSfx('arena_ko', vol);
+      audio.playSfx('arena_cheer', vol * 0.85);
+      if (showFx) {
+        impact(lx, ly - 26, 'ko', loser === 0 ? -1 : 1, view.sides.colors[winner], view.t);
+        arenaConfetti(9);
+      }
+      // 끝까지 지켜본 보람
+      if (arena.spectating && view.kind !== VIEW_MY_DUEL && !arena.watchPaid && arena.watchSecs >= S.WATCH_MIN_SECS) {
+        arena.watchPaid = true;
+        const before = growth.islandActions;
+        addGrowth(0, 0, 0, 0, 0, 0, -S.WATCH_STRESS_RELIEF);
+        recordIslandAction();
+        let msg = `경기 관람으로 기분 전환! 스트레스 -${S.WATCH_STRESS_RELIEF}`;
+        if (growth.islandActions > before) msg += ' · 섬 활동 +1';
+        arena.toasts.push(msg);
+        saveProgress();
+      }
+      if (view.kind === VIEW_REMOTE_DUEL && arena.remoteDuel && !arena.remoteDuel.announced) {
+        arena.remoteDuel.announced = true;
+        addChat('투기장', winner === 0
+          ? `${names[0]} 님이 '${names[1]}'을(를) 꺾었습니다!`
+          : `${names[0]} 님이 '${names[1]}'에게 아쉽게 졌습니다.`, true);
+      }
+    } else if (stage === 10001) {
+      if (view.kind !== VIEW_MY_DUEL) audio.playSfx('fanfare', vol * 0.8);
+      if (showFx) {
+        const wx = pos(winner)[0];
+        if (!arena.muted) {
+          spawnFirework(wx - 40, ARENA_Y - 170, AV.rgb(AV.lighten(view.sides.colors[winner], 0.25)));
+          spawnFirework(wx + 52, ARENA_Y - 196, '#ffe282');
+        }
+        arenaConfetti(6);
+      }
+    } else if (stage === 10002) {
+      arenaSay(S.resultLine(names[winner], S.closeCall(view.script)));
+    } else if (stage >= 10 && stage < 10000) {
+      const i = Math.floor((stage - 10) / 10);
+      const sub = (stage - 10) % 10;
+      const b = view.script.beats[i];
+      if (!b) return;
+      const K = S.KIND;
+      const atk = b.atk, def = 1 - atk;
+      const dir = atk === 0 ? 1 : -1;
+      const [ax, ay] = pos(atk);
+      const [dx, dy] = pos(def);
+      if (sub === 0) {
+        if (b.kind === K.SPECIAL) audio.playSfx('arena_charge', vol);
+      } else if (sub === 1) {
+        audio.playSfx('arena_whoosh', vol * 0.8);
+        if (showFx) impact(ax, ay, 'dust', dir, [226, 198, 150], 0);
+      } else {
+        arenaSay(S.beatLine(b, names[atk], names[def], view.sides.specials[atk]));
+        const seed = view.t * 7.3 + i;
+        const chest = [dx - dir * 8, dy - 24];
+        let sfx, kind, text, color, size, at;
+        if (b.kind === K.HIT) {
+          sfx = 'arena_hit'; kind = 'hit'; text = `-${b.dmg}`; color = [255, 244, 214]; size = 15; at = chest;
+        } else if (b.kind === K.CRIT) {
+          sfx = 'arena_crit'; kind = 'crit'; text = `치명타! -${b.dmg}`; color = [255, 186, 72]; size = 19; at = chest;
+        } else if (b.kind === K.GUARD) {
+          sfx = 'arena_guard'; kind = 'guard'; text = b.dmg > 0 ? `막기 -${b.dmg}` : '막기!'; color = [168, 220, 255]; size = 13.5;
+          at = [dx - dir * 15, dy - 22];
+        } else if (b.kind === K.DODGE) {
+          const c = view.script.centers[i];
+          sfx = 'arena_whoosh'; kind = 'whiff'; text = '회피!'; color = [176, 244, 214]; size = 14;
+          at = [ARENA_X + c[0] + (def === 0 ? -1 : 1) * S.HALF_GAP, ARENA_Y + c[1] - 24];
+        } else if (b.kind === K.CLASH) {
+          sfx = 'arena_clash'; kind = 'clash'; text = '챙!'; color = [255, 226, 120]; size = 14;
+          at = [(ax + dx) * 0.5, (ay + dy) * 0.5 - 30];
+        } else {
+          sfx = 'arena_special'; kind = 'special'; text = `필살! -${b.dmg}`; color = AV.lighten(view.sides.colors[atk], 0.35); size = 22; at = chest;
+        }
+        const big = b.kind === K.CRIT || b.kind === K.SPECIAL;
+        audio.playSfx(sfx, vol * (b.kind === K.DODGE ? 0.55 : 1));
+        if (big) audio.playSfx('arena_cheer', vol * 0.6);
+        if (showFx) {
+          // 방패 빛은 공격이 날아온 쪽을 향한다.
+          impact(at[0], at[1], kind, b.kind === K.GUARD ? -dir : dir, view.sides.colors[atk], seed);
+          const floatAt = b.kind === K.CLASH ? [at[0], at[1] - 18] : [dx, dy - 58];
+          arena.floaters.push({ x: floatAt[0], y: floatAt[1], text, color, age: 0, life: 0.95, size });
+          const sparks = b.kind === K.HIT ? 5 : b.kind === K.CRIT ? 10 : b.kind === K.SPECIAL ? 16 : b.kind === K.CLASH ? 6 : 0;
+          if (sparks > 0 && !arena.muted) spawnParticles(at[0], at[1], '#ffecaa', sparks);
+          if (S.lands(b.kind)) impact(dx, dy, 'dust', -dir, [226, 198, 150], 0);
+          if (big) arenaConfetti(b.kind === K.SPECIAL ? 8 : 4);
+        }
+      }
+    }
+  }
+
+  // ---- 카메라와 입력 ----
+
+  /** 평소에는 내 캐릭터를 따라가고, 관전 중에는 싸움을 따라가며 큰 장면에서 화면을 당긴다. */
+  function arenaCamera(dt) {
+    const W = window.innerWidth, H = window.innerHeight;
+    if (arena.spectating && !isIndoors) {
+      const v = arena.view;
+      const live = !!v && v.kind !== VIEW_REST;
+      const fx = live ? v.frame.focus[0] : 0, fy = live ? v.frame.focus[1] : 0;
+      const kick = live && !reduceMotion ? v.frame.zoomKick : 0;
+      const fit = clampNum(W * 0.67 / 440, 1.3, 2.5);
+      let tx, ty, tz, speed;
+      if (arena.camMode === 0) {
+        tx = ARENA_X + fx * 0.85; ty = ARENA_Y + fy * 0.7 - 17; tz = fit * (1 + 0.14 * kick); speed = 5.5;
+      } else if (arena.camMode === 1) {
+        tx = ARENA_X; ty = ARENA_Y - 8; tz = clampNum(Math.min(W / 640, H / 680), 0.9, 1.8); speed = 4;
+      } else {
+        tx = ARENA_X + fx; ty = ARENA_Y + fy - 22; tz = fit * 1.28 * (1 + 0.16 * kick); speed = 8;
+      }
+      tz *= arena.zoomAdjust;
+      const k = Math.min(1, dt * speed);
+      camX += (tx - camX) * k;
+      camY += (ty - camY) * k;
+      viewZoom += (tz - viewZoom) * Math.min(1, dt * 6);
+    } else {
+      camX += (clampNum(player.x, 240, MAP_W * TILE - 240) - camX) * Math.min(1, dt * 5);
+      camY += (clampNum(player.y, 180, MAP_H * TILE - 180) - camY) * Math.min(1, dt * 5);
+      const dz = zoom - viewZoom;
+      if (Math.abs(dz) < 0.002) viewZoom = zoom;
+      else viewZoom += dz * Math.min(1, dt * 9);
+    }
+  }
+
+  /** 타격 순간의 화면 흔들림 (관전 중에만) */
+  function arenaShake() {
+    if (!arena.spectating || reduceMotion) return [0, 0];
+    const v = arena.view;
+    const amp = (v && v.kind !== VIEW_REST ? v.frame.shake : 0) * 0.55;
+    if (amp <= 0.01) return [0, 0];
+    return [Math.sin(elapsed * 71) * amp, Math.cos(elapsed * 59) * amp * 0.7];
+  }
+
+  function arenaCycleCam() {
+    arena.camMode = (arena.camMode + 1) % CAM_LABELS.length;
+    audio.playSfx('pop');
+  }
+
+  /** 관전 중의 키 입력. 관전용 키였으면 true. */
+  function arenaKey(code, repeat) {
+    const isAct = code === 'Space' || code === 'KeyE';
+    const isLeft = code === 'KeyA' || code === 'ArrowLeft';
+    const isRight = code === 'KeyD' || code === 'ArrowRight';
+    if (!(isAct || isLeft || isRight || code === 'KeyC' || code === 'KeyV' || code === 'Escape')) return false;
+    if (repeat) return true; // 누르고 있어서 반복된 입력은 한 번으로 친다
+    if (code === 'KeyC') { arenaCycleCam(); return true; }
+    if (arena.myDuel) {
+      if (arena.myDuel.preview && code === 'Escape') arenaLeaveSpectate(); // 점검용 미리보기 끝내기
+      else if (isAct || code === 'Escape') arenaSkip();
+      return true;
+    }
+    if (code === 'Escape' || code === 'KeyV') arenaExitSpectate();
+    else if (isAct) arenaCheer();
+    else if (isLeft) arenaPredict(0);
+    else if (isRight) arenaPredict(1);
+    return true;
+  }
+
+  // ---- 화면에 넘길 내용 ----
+
+  /** 이번 프레임에 투기장에 그릴 것 전부 */
+  function arenaScene() {
+    const a = arena;
+    const scene = {
+      fighters: [],
+      flagColors: [S.RANK_COLORS[0], S.RANK_COLORS[1]],
+      hype: 0.25,
+      banner: null,
+      floaters: a.floaters,
+      impacts: a.impacts,
+      flashScreen: 0,
+      speedLines: 0,
+      focus: [ARENA_X, ARENA_Y],
+      spectating: a.spectating,
+      hideLocal: !!a.myDuel,
+      hideRemote: a.remoteDuel ? a.remoteDuel.id : null,
+      crowd: a.crowd,
+      clock: arenaNow() % 3600,
+      cheer: a.cheerFx,
+    };
+    const view = a.view;
+    if (!view) return scene;
+    const showBar = !a.spectating;
+    const fighter = (side, sides, x, y, act, phase, alpha) => ({
+      x: ARENA_X + x, y: ARENA_Y + y, act, phase, flash: 0, lift: 0, aura: 0, side,
+      look: sides.looks[side], name: sides.names[side], color: sides.colors[side],
+      hp: 100, alpha, showBar, t: view.t, slash: -1, slashScale: 1,
+    });
+
+    if (view.kind === VIEW_REST) {
+      // 방금 끝난 경기의 선수들은 사라지고, 다음 선수들이 입구에서 몸을 푼다.
+      const out = 1 - clampNum(view.restT / 0.9, 0, 1);
+      if (out > 0.01) {
+        for (let side = 0; side < 2; side++) {
+          const p = view.frame.pose[side];
+          const f = fighter(side, view.sides, p.x, p.y, p.act, p.phase, out);
+          f.lift = p.lift; f.hp = view.frame.hp[side]; f.showBar = false;
+          scene.fighters.push(f);
+        }
+      }
+      if (view.next) {
+        const fadeIn = clampNum((view.restT - 0.7) / 0.8, 0, 1);
+        if (fadeIn > 0.01) {
+          const gates = S.defaultGates();
+          const beat = arenaNow() * 1.2;
+          const idle = beat - Math.floor(beat);
+          for (let side = 0; side < 2; side++) {
+            const f = fighter(side, view.next, gates[side][0], gates[side][1], S.ACT.IDLE, idle, fadeIn);
+            f.showBar = false;
+            scene.fighters.push(f);
+          }
+        }
+        scene.flagColors = view.next.colors;
+      }
+      scene.hype = 0.22;
+      return scene;
+    }
+
+    const fr = view.frame;
+    const beat = fr.phase === S.PHASE.FIGHT && fr.beat >= 0 ? view.script.beats[fr.beat] : null;
+    for (let side = 0; side < 2; side++) {
+      const p = fr.pose[side];
+      // 도전 경기의 상대 선수는 입구에서 서서히 나타난다.
+      const alpha = view.kind !== VIEW_EXHIBITION && side === 1 ? clampNum(view.t / 0.35, 0, 1) : 1;
+      const f = fighter(side, view.sides, p.x, p.y, p.act, p.phase, alpha);
+      f.flash = p.flash; f.lift = p.lift; f.aura = p.aura; f.hp = fr.hp[side];
+      if (beat && beat.atk === side && beat.kind !== S.KIND.CLASH) {
+        const from = S.U_HIT - 0.03, to = S.U_HIT + 0.29;
+        if (fr.u >= from && fr.u <= to) {
+          f.slash = (fr.u - from) / (to - from);
+          f.slashScale = beat.kind === S.KIND.SPECIAL ? 1.55 : beat.kind === S.KIND.CRIT ? 1.25 : 1;
+        }
+      }
+      scene.fighters.push(f);
+    }
+    scene.flagColors = view.sides.colors;
+    scene.hype = fr.hype;
+    scene.focus = [ARENA_X + fr.focus[0], ARENA_Y + fr.focus[1]];
+    if (!reduceMotion) {
+      scene.flashScreen = fr.flashScreen;
+      if (beat && beat.kind === S.KIND.SPECIAL && fr.u < S.U_HIT) scene.speedLines = fr.zoomKick;
+    }
+    const winner = view.script.winner;
+    const age = fr.bannerAge;
+    if (fr.banner === S.BANNER.READY) scene.banner = { text: '준비...', age, color: [255, 244, 214] };
+    else if (fr.banner === S.BANNER.FIGHT && age < 0.9) scene.banner = { text: '시작!', age, color: [255, 214, 96] };
+    else if (fr.banner === S.BANNER.KO && age < 1.6) scene.banner = { text: 'K.O.!', age, color: [255, 128, 104] };
+    else if (fr.banner === S.BANNER.WINNER) {
+      scene.banner = { text: `${view.sides.names[winner]} 승리!`, age, color: AV.lighten(view.sides.colors[winner], 0.45) };
+    }
+    return scene;
+  }
+
+  /** 관전 화면의 점수판·중계·버튼에 넣을 내용 (관전 중이 아니면 null) */
+  function arenaHudData() {
+    const view = arena.view;
+    if (!arena.spectating || !view) return null;
+    const hud = {
+      tag: '', status: '', names: ['', ''], notes: ['', ''], hp: [100, 100],
+      colors: [S.RANK_COLORS[0], S.RANK_COLORS[1]], winner: -1,
+      canPredict: false, predictOpen: false, predicted: -1,
+      commentary: arena.commentary, camLabel: CAM_LABELS[arena.camMode], isMyDuel: false, canSkip: false,
+    };
+    const predictedFor = (cycle) => (arena.predict && arena.predict.cycle === cycle ? arena.predict.side : -1);
+    if (view.kind === VIEW_REST) {
+      const next = view.next || view.sides;
+      const nextCycle = (view.cycle + 1) % 4294967296;
+      hud.tag = `시범 경기 · 제 ${S.matchNumber(nextCycle)} 경기`;
+      hud.status = `다음 경기까지 ${Math.ceil(view.restLeft)}초`;
+      hud.names = next.names; hud.colors = next.colors;
+      hud.notes = [0, 1].map(s => `승률 ${pct(next.chance[s])}% · 적중 시 +${next.payout[s]}벨`);
+      hud.canPredict = true; hud.predictOpen = true;
+      hud.predicted = predictedFor(nextCycle);
+    } else if (view.kind === VIEW_EXHIBITION) {
+      hud.tag = `시범 경기 · 제 ${S.matchNumber(view.cycle)} 경기`;
+      hud.names = view.sides.names; hud.colors = view.sides.colors;
+      hud.hp = view.frame.hp;
+      hud.notes = [0, 1].map(s => `승률 ${pct(view.sides.chance[s])}% · 적중 시 +${view.sides.payout[s]}벨`);
+      hud.canPredict = true;
+      hud.predictOpen = view.tc < S.PREDICT_LOCK_SECS;
+      hud.predicted = predictedFor(view.cycle);
+    } else {
+      hud.isMyDuel = view.kind === VIEW_MY_DUEL;
+      hud.tag = hud.isMyDuel ? '도전 경기 · 내 대련' : `도전 경기 · ${view.sides.names[0]} 님`;
+      hud.names = view.sides.names; hud.colors = view.sides.colors;
+      hud.hp = view.frame.hp;
+      hud.notes = [0, 1].map(s => `전투력 ${Math.round(view.sides.powers[s])} · 승률 ${pct(view.sides.chance[s])}%`);
+      hud.canSkip = hud.isMyDuel && view.t >= 1.0 && view.t < S.koTime(view.script) - 0.05;
+    }
+    if (view.kind !== VIEW_REST) {
+      const ph = view.frame.phase;
+      if (ph === S.PHASE.INTRO) hud.status = view.t < 1.3 ? '선수 입장' : '준비';
+      else if (ph === S.PHASE.FIGHT) hud.status = view.frame.beat >= 0 ? `제 ${view.frame.beat + 1} 합` : '경기 중';
+      else if (ph === S.PHASE.KO) hud.status = 'K.O.!';
+      else hud.status = '경기 종료';
+      if (ph === S.PHASE.KO || ph === S.PHASE.RESULT || ph === S.PHASE.DONE) hud.winner = view.script.winner;
+    }
+    return hud;
+  }
+
+  /** 투기장 지역에 있을 때 관전 버튼 옆에 보여 줄 한 줄 소식 (아니면 null) */
+  function arenaTeaser() {
+    const view = arena.view;
+    if (arena.spectating || !view || !arenaInRegion()) return null;
+    if (view.kind === VIEW_REST) {
+      const next = view.next || view.sides;
+      return `다음 경기: ${next.names[0]} 대 ${next.names[1]} · ${Math.ceil(view.restLeft)}초 후`;
+    }
+    if (view.kind === VIEW_EXHIBITION) return `지금 경기: ${view.sides.names[0]} 대 ${view.sides.names[1]}`;
+    return `도전 경기: ${view.sides.names[0]} 대 ${view.sides.names[1]}`;
+  }
+
+  const arenaEls = {};
+  function arenaEl(id) { return arenaEls[id] || (arenaEls[id] = document.getElementById(id)); }
+
+  /** 관전 안내 줄과 관전 화면(점수판·중계·버튼)을 지금 상태에 맞춘다. */
+  function updateArenaHud() {
+    const hudEl = arenaEl('spectatorHud'), teaserEl = arenaEl('arenaTeaser');
+    if (!hudEl || !teaserEl) return;
+    const teaser = arenaTeaser();
+    teaserEl.classList.toggle('hidden', !teaser);
+    if (teaser) setText(arenaEl('arenaTeaserText'), teaser);
+    const hud = arenaHudData();
+    hudEl.classList.toggle('hidden', !hud);
+    if (!hud) return;
+
+    setText(arenaEl('spTag'), hud.tag);
+    setText(arenaEl('spStatus'), hud.status);
+    for (let side = 0; side < 2; side++) {
+      const won = hud.winner === side, lost = hud.winner >= 0 && !won;
+      let label = hud.names[side];
+      if (won) label = side === 0 ? `${label} · 승리!` : `승리! · ${label}`;
+      const nameEl = arenaEl(`spName${side}`);
+      setText(nameEl, label);
+      nameEl.classList.toggle('won', won);
+      nameEl.classList.toggle('lost', lost);
+      const color = AV.rgb(hud.colors[side]);
+      arenaEl(`spChip${side}`).style.background = color;
+      arenaEl(`spHp${side}`).style.borderColor = color;
+      arenaEl(`spPick${side}`).classList.toggle('hidden', hud.predicted !== side);
+      const ratio = clampNum(hud.hp[side] / 100, 0, 1);
+      const fill = arenaEl(`spHpFill${side}`);
+      fill.style.width = `${(ratio * 100).toFixed(1)}%`;
+      fill.classList.toggle('warn', ratio <= 0.5 && ratio > 0.25);
+      fill.classList.toggle('danger', ratio <= 0.25); // 위험할 때는 깜빡인다
+      setText(arenaEl(`spHpNum${side}`), String(Math.max(0, Math.round(hud.hp[side]))));
+      setText(arenaEl(`spNote${side}`), hud.notes[side]);
+    }
+
+    // 중계: 최근 세 줄 (맨 아래가 가장 새 줄)
+    const lines = hud.commentary.slice(-3);
+    for (let i = 0; i < 3; i++) {
+      const el = arenaEl(`spLine${i}`);
+      const text = lines[lines.length - 3 + i] || '';
+      if (el._lastText !== text && i === 2 && text) {
+        // 새 중계가 올라올 때 살짝 튀어 오르게 한다.
+        el.style.animation = 'none';
+        void el.offsetWidth;
+        el.style.animation = '';
+      }
+      setText(el, text);
+    }
+
+    setText(arenaEl('spPredictLabel'), hud.predictOpen ? '승부 예측:' : '예측 마감');
+    arenaEl('spPredictLabel').classList.toggle('hidden', !hud.canPredict);
+    for (let side = 0; side < 2; side++) {
+      const b = arenaEl(`spPredict${side}`);
+      b.classList.toggle('hidden', !hud.canPredict);
+      b.classList.toggle('active', hud.predicted === side);
+      b.disabled = !hud.predictOpen;
+    }
+    setText(arenaEl('spCam'), `카메라: ${hud.camLabel} (C)`);
+    arenaEl('spSkip').classList.toggle('hidden', !hud.isMyDuel);
+    arenaEl('spSkip').disabled = !hud.canSkip;
+    arenaEl('spCheer').classList.toggle('hidden', hud.isMyDuel);
+    arenaEl('spExit').classList.toggle('hidden', hud.isMyDuel);
+  }
+
+  // 관전 버튼들 (누른 뒤에는 초점을 풀어서, 이어서 누르는 Space 가 같은 버튼을 다시 누르지 않게 한다)
+  {
+    const bind = (id, fn) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', (e) => { fn(); if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); });
+    };
+    bind('btnSpectate', () => arenaEnterSpectate(false));
+    bind('spPredict0', () => arenaPredict(0));
+    bind('spPredict1', () => arenaPredict(1));
+    bind('spCam', arenaCycleCam);
+    bind('spCheer', arenaCheer);
+    bind('spSkip', arenaSkip);
+    bind('spExit', arenaExitSpectate);
+  }
+
+  /**
+   * 화면 점검용: 주소 끝에 ?open=arena&at=fight 처럼 적으면 정해진 경기 장면에서 시작한다.
+   * at = world(관전하지 않고 옆에 서 있기) / intro / fight / special / ko / result / rest / duel(내 대련) / t<초>
+   * 저장 데이터는 건드리지 않는다.
+   */
+  function arenaOpenAtStart(modeIn) {
+    const mode = modeIn || 'fight';
+    // 치명타가 들어 있는, 보기 좋은 경기를 하나 고른다 (데스크톱의 점검용 장면과 같은 경기).
+    let pick = null;
+    for (let c = 100; c < 600 && !pick; c++) {
+      const script = S.exhibitionScript(S.matchup(c));
+      const i = script.beats.findIndex(b => b.kind === S.KIND.CRIT);
+      if (i >= 2 && i + 2 < script.beats.length) pick = { cycle: c, script, beat: i };
+    }
+    if (!pick) pick = { cycle: 100, script: S.exhibitionScript(S.matchup(100)), beat: 2 };
+    const atBeat = (i) => S.INTRO_SECS + (i + 0.53) * S.BEAT_SECS;
+    const script = pick.script;
+    let t;
+    if (mode === 'intro') t = 1.62;
+    else if (mode === 'special') t = atBeat(script.beats.length - 1);
+    else if (mode === 'ko') t = S.koTime(script) + 0.34;
+    else if (mode === 'result') t = S.resultTime(script) + 0.9;
+    else if (mode === 'rest') t = S.totalSecs(script, S.RESULT_SECS_SHOW) + 2.4;
+    else if (/^t\d/.test(mode)) t = clampNum(parseFloat(mode.slice(1)) || 0, 0, 27.9);
+    else t = atBeat(pick.beat);
+    const atShot = pick.cycle * S.CYCLE_SECS + t;
+    const lead = 1.4;
+    arena.debug = { clock: atShot - lead };
+    arena.lastClock = null;
+    player.bubble = null;
+    player.emote = null;
+    lastRegionId = 'west';
+    player.fx = 0; player.fy = -1;
+
+    if (mode === 'duel') {
+      // 투기장 바닥에서 바로 도전한 장면 (보상도 대기 시간도 없는 미리보기)
+      player.x = ARENA_X - 120; player.y = ARENA_Y + 44;
+      const rankIdx = Math.min(growth.arenaRank, B.ARENA_RANKS.length - 1);
+      const power = arenaPowerNow();
+      const ticket = { rankIdx, won: true, power, enemyPower: B.ARENA_RANKS[rankIdx].power, chance: arenaWinChanceNow() };
+      arenaStartMyDuel(ticket, 20261210, [-120, 44], atShot);
+      const d = arena.myDuel;
+      d.preview = true;
+      // 내 공격이 들어가는 순간이 보이도록 경기 시작 시각을 맞춘다.
+      let i = d.script.beats.findIndex(b => b.atk === 0 && S.lands(b.kind));
+      if (i < 0) i = 1;
+      d.start = atShot - atBeat(i);
+    } else {
+      // 남쪽 관중석 사이에 서서 구경한다.
+      player.x = ARENA_X + 84; player.y = ARENA_Y + 238;
+      if (mode !== 'world') arenaEnterSpectate(true);
+      arena.autoEntered = false;
+    }
+    // 그 장면에 이르기까지의 1.4초를 미리 돌려서 타격 효과와 떠오르는 숫자가 제 나이로 보이게 한 뒤, 시계를 멈춘다.
+    arena.muted = true;
+    const steps = 84;
+    for (let i = 1; i <= steps; i++) {
+      arena.debug.clock = atShot - lead + lead * i / steps;
+      arenaTick(lead / steps);
+    }
+    arena.muted = false;
+    camX = player.x; camY = player.y;
+    arenaCamera(1);
+    updateStatusHud();
+    updateArenaHud();
   }
 
   /** 설산 명상: 기품이 높을수록 스트레스가 더 많이 풀린다 (40초에 한 번). */
@@ -1300,7 +2250,7 @@
     }
   }
 
-  /** 맨손 도구: 주민 대화 -> 집·상점 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 대련, 설산 명상) 순으로 시도한다. */
+  /** 맨손 도구: 주민 대화 -> 집·상점 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 도전, 설산 명상) 순으로 시도한다. */
   function useHand(rx, ry) {
     const vIdx = villagers.findIndex(v => Math.hypot(v.x - player.x, v.y - player.y) < 70);
     if (vIdx >= 0) { talkToVillager(vIdx); return; }
@@ -1317,7 +2267,7 @@
     const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
     const under = tileAt(cur[0], cur[1]), ahead = tileAt(front[0], front[1]);
     if (under === TILES.FARMLAND || ahead === TILES.FARMLAND) harvestCrop([front, cur]);
-    else if (under === TILES.ARENA || ahead === TILES.ARENA) arenaDuel();
+    else if (under === TILES.ARENA || ahead === TILES.ARENA) arenaChallenge();
     else if (regionAt(player.x, player.y).id === 'north') meditate();
     else showToast('나무, 주민, 내 집 문, 농장 밭, 사막 투기장 근처에서 사용해 보세요!');
   }
@@ -1325,7 +2275,7 @@
   /** 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과를 한 줄로 알려 준다 (없으면 null). */
   function contextHint() {
     if (fishing) return fishing.biting ? '물고기가 물었어요! 지금 Space를 눌러 당기세요!' : '찌가 움직이길 기다리는 중...';
-    if (isIndoors || !backdrop.classList.contains('hidden')) return null;
+    if (isIndoors || arena.spectating || !backdrop.classList.contains('hidden')) return null;
     if (activeTool === 0) {
       const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
       const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
@@ -1370,7 +2320,7 @@
   }
 
   function performAction() {
-    if (isIndoors) return;
+    if (isIndoors || arena.spectating) return;
     if (fishing) {
       const f = fishing;
       fishing = null;
@@ -1424,6 +2374,12 @@
   window.addEventListener('keydown', (e) => {
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     keys[e.code] = true;
+    // 투기장 관전 중: 이동·행동 대신 관전용 키(카메라·응원·예측·나가기)만 받는다.
+    if (arena.spectating) {
+      if (arenaKey(e.code, !!e.repeat)) e.preventDefault();
+      return;
+    }
+    if (!isIndoors && e.code === 'KeyV' && !e.repeat && backdrop.classList.contains('hidden')) { arenaToggleSpectate(); return; }
     if (!isIndoors && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); performAction(); }
     if (!isIndoors && e.code.startsWith('Digit')) {
       const idx = parseInt(e.code.slice(5), 10) - 1;
@@ -1469,15 +2425,19 @@
       }
       return;
     }
+    if (arena.spectating) return; // 관전 중에는 걷지 않는다
     const rect = canvas.getBoundingClientRect();
-    const wx = camX + (e.clientX - rect.width / 2) / zoom;
-    const wy = camY + (e.clientY - rect.height / 2) / zoom;
+    const wx = camX + (e.clientX - rect.width / 2) / viewZoom;
+    const wy = camY + (e.clientY - rect.height / 2) / viewZoom;
     if (Math.hypot(wx - player.x, wy - player.y) < 58) performAction();
     else player.walkTarget = { x: wx, y: wy };
   });
 
   canvas.addEventListener('wheel', (e) => {
-    if (!isIndoors) zoom = Math.max(0.75, Math.min(1.65, zoom - e.deltaY * 0.0008));
+    if (isIndoors) return;
+    // 관전 중에는 카메라 연출 위에 배율만 조절한다.
+    if (arena.spectating) arena.zoomAdjust = Math.max(0.72, Math.min(1.4, arena.zoomAdjust - e.deltaY * 0.0008));
+    else zoom = Math.max(0.75, Math.min(1.65, zoom - e.deltaY * 0.0008));
   }, { passive: true });
 
   // HUD Controls
@@ -2247,15 +3207,21 @@
   function update(dt) {
     elapsed += dt;
     tickGrowthSchedule(dt);
+    arenaTick(dt);
     if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
     if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
 
     let mx = 0, my = 0;
-    if (keys.KeyW || keys.ArrowUp) my -= 1;
-    if (keys.KeyS || keys.ArrowDown) my += 1;
-    if (keys.KeyA || keys.ArrowLeft) mx -= 1;
-    if (keys.KeyD || keys.ArrowRight) mx += 1;
+    if (arena.spectating) {
+      // 관전 중에는 제자리에서 구경한다.
+      player.walkTarget = null;
+    } else {
+      if (keys.KeyW || keys.ArrowUp) my -= 1;
+      if (keys.KeyS || keys.ArrowDown) my += 1;
+      if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+      if (keys.KeyD || keys.ArrowRight) mx += 1;
+    }
 
     if (isIndoors) {
       if (mx || my) {
@@ -2452,13 +3418,14 @@
     }
     for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
     particles = particles.filter(p => p.life > 0);
-    camX += (Math.max(240, Math.min(MAP_W * TILE - 240, player.x)) - camX) * Math.min(1, dt * 5);
-    camY += (Math.max(180, Math.min(MAP_H * TILE - 180, player.y)) - camY) * Math.min(1, dt * 5);
+    arenaCamera(dt);
     const curReg = regionAt(player.x, player.y);
     if (curReg.id !== lastRegionId) {
       lastRegionId = curReg.id;
       updateStatusHud();
-      showToast(`${curReg.name}에 도착했어요!`);
+      showToast(curReg.id === 'west'
+        ? `${curReg.name}에 도착했어요! V 키로 투기장 경기를 관전해 보세요!`
+        : `${curReg.name}에 도착했어요!`);
     }
   }
 
@@ -2468,14 +3435,20 @@
     if (isIndoors) { renderIndoors(); return; }
     const W = window.innerWidth, H = window.innerHeight;
     const tod = TIMES[timeIdx], sid = SEASONS[seasonIdx].id;
+    // 투기장 경기 장면과, 관전 중의 화면 흔들림
+    const scene = arenaScene();
+    const shake = arenaShake();
+    const cx = camX + shake[0], cy = camY + shake[1], zoomNow = viewZoom;
+    const arenaVisible = Math.abs(cx - ARENA_X) < W / (2 * zoomNow) + 330 && Math.abs(cy - ARENA_Y) < H / (2 * zoomNow) + 330;
+    const applyCamera = () => { ctx.translate(W / 2, H / 2); ctx.scale(zoomNow, zoomNow); ctx.translate(-cx, -cy); };
     ctx.fillStyle = tod.ocean; ctx.fillRect(0, 0, W, H);
-    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-camX, -camY);
+    ctx.save(); applyCamera();
 
     const grassPal = sid === 'autumn' ? ['#ceb25c', '#c6a854'] : sid === 'winter' ? ['#ecf4fa', '#e4eef6'] : sid === 'summer' ? ['#6ac25c', '#62ba56'] : ['#82ce70', '#7ac668'];
-    const minX = Math.max(0, Math.floor((camX - W / (2 * zoom)) / TILE) - 1);
-    const maxX = Math.min(MAP_W - 1, Math.ceil((camX + W / (2 * zoom)) / TILE) + 1);
-    const minY = Math.max(0, Math.floor((camY - H / (2 * zoom)) / TILE) - 1);
-    const maxY = Math.min(MAP_H - 1, Math.ceil((camY + H / (2 * zoom)) / TILE) + 1);
+    const minX = Math.max(0, Math.floor((cx - W / (2 * zoomNow)) / TILE) - 1);
+    const maxX = Math.min(MAP_W - 1, Math.ceil((cx + W / (2 * zoomNow)) / TILE) + 1);
+    const minY = Math.max(0, Math.floor((cy - H / (2 * zoomNow)) / TILE) - 1);
+    const maxY = Math.min(MAP_H - 1, Math.ceil((cy + H / (2 * zoomNow)) / TILE) + 1);
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
         const px = x * TILE, py = y * TILE, t = map[y][x];
@@ -2534,10 +3507,23 @@
           ctx.fillStyle = '#c29e72'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
           ctx.fillStyle = (x + y) % 2 === 0 ? '#e0c294' : '#d4b486'; roundRect(px + 2, py + 2, TILE - 4, TILE - 4, 4); ctx.fill();
           if (x === 9 && y === 27) {
-            ctx.fillStyle = '#b83e36'; ctx.beginPath(); ctx.arc(px + 24, py + 24, 18, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = '#f6ca52'; ctx.lineWidth = 2.5; ctx.stroke();
-            ctx.strokeStyle = '#fcecb8'; ctx.lineWidth = 2.8;
-            ctx.beginPath(); ctx.moveTo(px + 15, py + 15); ctx.lineTo(px + 33, py + 33); ctx.moveTo(px + 33, py + 15); ctx.lineTo(px + 15, py + 33); ctx.stroke();
+            // 투기장 한가운데의 문양: 모래빛 원판 위에 엇갈린 두 자루의 검
+            const ex = px + 24, ey = py + 24;
+            ctx.fillStyle = '#b08350'; ctx.beginPath(); ctx.arc(ex, ey, 18, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#e8c66e'; ctx.lineWidth = 2.2; ctx.stroke();
+            ctx.strokeStyle = 'rgba(122, 84, 44, 0.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(ex, ey, 14.4, 0, Math.PI * 2); ctx.stroke();
+            ctx.lineCap = 'round';
+            for (const sx of [1, -1]) {
+              // 칼날 (왼쪽 아래 손잡이에서 오른쪽 위 칼끝으로, 다른 한 자루는 좌우 반대)
+              ctx.strokeStyle = '#f6ecd0'; ctx.lineWidth = 2.4;
+              ctx.beginPath(); ctx.moveTo(ex - sx * 4.5, ey + 4.5); ctx.lineTo(ex + sx * 10, ey - 10); ctx.stroke();
+              // 코등이와 손잡이
+              ctx.strokeStyle = '#e8c66e'; ctx.lineWidth = 2.2;
+              ctx.beginPath(); ctx.moveTo(ex - sx * 8.2, ey + 1.2); ctx.lineTo(ex - sx * 1.2, ey + 8.2); ctx.stroke();
+              ctx.strokeStyle = '#6e4826'; ctx.lineWidth = 2.6;
+              ctx.beginPath(); ctx.moveTo(ex - sx * 5.6, ey + 5.6); ctx.lineTo(ex - sx * 9.6, ey + 9.6); ctx.stroke();
+            }
+            ctx.lineCap = 'butt';
           }
         } else if (t === TILES.SNOW) {
           ctx.fillStyle = (x + y) % 2 === 0 ? '#f2f8fe' : '#e8f2fa'; ctx.fillRect(px, py, TILE + 0.6, TILE + 0.6);
@@ -2568,14 +3554,30 @@
       }
     }
 
+    // 투기장 바닥의 선과 싸움 자리의 은은한 빛 (타일 위, 캐릭터 아래)
+    if (arenaVisible) AV.drawGround(ctx, scene);
+
     const drawList = [];
     cottages.forEach(c => drawList.push({ y: (c.ty + 1.6) * TILE, draw: () => drawCottage(c, tod.glow, sid) }));
     trees.forEach(tr => drawList.push({ y: (tr.ty + 0.72) * TILE, draw: () => drawTree(tr, sid) }));
     furniture.filter(f => f.kind !== 'picnic').forEach(f => drawList.push({ y: (f.ty + 0.65) * TILE, draw: () => drawFurniture(f, tod.glow) }));
     drops.forEach(d => drawList.push({ y: d.y, draw: () => { ctx.fillStyle = d.kind === 'apple' ? '#ec4442' : d.kind === 'peach' ? '#fc92a4' : '#f89c2c'; ctx.beginPath(); ctx.arc(d.x, d.y - d.z, 7, 0, Math.PI * 2); ctx.fill(); } }));
     villagers.forEach(v => drawList.push({ y: v.y, draw: () => drawVillager(v) }));
-    for (const r of remotes.values()) if (!r.simulated || showDemoVisitors) drawList.push({ y: r.y, draw: () => drawHuman(r, !r.simulated) });
-    drawList.push({ y: player.y, draw: () => { drawHuman(player, false); drawFishingLine(); } });
+    // 도전 경기에 선수로 나간 플레이어는 경기장의 선수로 대신 그린다.
+    for (const r of remotes.values()) {
+      if ((!r.simulated || showDemoVisitors) && r.id !== scene.hideRemote) drawList.push({ y: r.y, draw: () => drawHuman(r, !r.simulated) });
+    }
+    if (!scene.hideLocal) drawList.push({ y: player.y, draw: () => { drawHuman(player, false); drawFishingLine(); } });
+    if (arenaVisible) {
+      const env = { elapsed, zoom: zoomNow, drawBody: (c, parts, flipX) => drawCharacterWithParts(c, 0, 6, parts, 1.0, flipX) };
+      scene.fighters.forEach(f => drawList.push({ y: f.y, draw: () => AV.drawFighter(ctx, f, env) }));
+      // 관중: 북쪽·옆쪽 관중은 얼굴이, 남쪽 관중은 뒷모습이 보인다.
+      scene.crowd.forEach(([sx, sy], i) => drawList.push({ y: sy, draw: () => AV.drawSpectator(ctx, sx, sy, i, sy < ARENA_Y + 120, scene) }));
+      for (const side of [0, 1]) {
+        const flagX = ARENA_X + (side === 0 ? -190 : 190), flagY = ARENA_Y - 205;
+        drawList.push({ y: flagY, draw: () => AV.drawFlag(ctx, flagX, flagY, side, scene) });
+      }
+    }
     drawList.sort((a, b) => a.y - b.y);
     drawList.forEach(it => it.draw());
 
@@ -2603,12 +3605,22 @@
     }
 
     villagers.forEach(v => { if (v.bubble) drawBubble(v.x, v.y - 68, v.name, v.bubble.text, '#fffaec'); });
-    for (const r of remotes.values()) if ((!r.simulated || showDemoVisitors) && r.bubble) drawBubble(r.x, r.y - 72, r.name, r.bubble.text, '#f0fcf8');
-    if (player.bubble) drawBubble(player.x, player.y - 74, player.name, player.bubble.text, '#fffef6');
+    for (const r of remotes.values()) if ((!r.simulated || showDemoVisitors) && r.bubble && r.id !== scene.hideRemote) drawBubble(r.x, r.y - 72, r.name, r.bubble.text, '#f0fcf8');
+    if (player.bubble && !scene.hideLocal) drawBubble(player.x, player.y - 74, player.name, player.bubble.text, '#fffef6');
     ctx.restore();
 
     if (tod.tint) { ctx.fillStyle = tod.tint; ctx.fillRect(0, 0, W, H); }
-    renderMinimap();
+    // 투기장의 타격 효과·떠오르는 숫자·현수막은 시간대 색조 위에 또렷하게 얹고, 관전 중이면 화면 연출을 더한다.
+    if (arenaVisible) {
+      ctx.save(); applyCamera();
+      AV.drawWorldOverlay(ctx, scene, { elapsed, zoom: zoomNow });
+      ctx.restore();
+      AV.drawScreenOverlay(ctx, scene, {
+        elapsed, W, H,
+        w2s: (x, y) => [(x - cx) * zoomNow + W / 2, (y - cy) * zoomNow + H / 2],
+      });
+    }
+    if (!arena.spectating) renderMinimap();
   }
 
   function renderIndoors() {
@@ -2954,13 +3966,25 @@
     saveProgress();
   }
 
+  if (growth.pendingDuel) {
+    // 대련 장면이 끝나기 전에 창을 닫았던 경우: 정해져 있던 결과를 이어서 반영한다.
+    const out = arenaDuelFinish(growth.pendingDuel);
+    addChat('투기장', `지난 대련의 결과예요. ${out.msg}`, true);
+    showToast(out.msg);
+    saveProgress();
+    updateStatusHud();
+  }
+
   // 주소 끝에 ?open=growth&tab=2 처럼 적으면 그 창을 연 채로 시작한다 (화면 점검용).
+  // ?open=arena&at=fight 처럼 적으면 투기장 관전 장면에서 시작한다.
   {
     const params = new URLSearchParams(window.location.search);
     const openId = { growth: 'modalGrowth', shop: 'modalShop', bag: 'modalBag' }[params.get('open')];
     if (openId) {
       growthTab = Math.max(0, Math.min(3, parseInt(params.get('tab') || '0', 10) || 0));
       openModal(openId);
+    } else if (params.get('open') === 'arena') {
+      arenaOpenAtStart(params.get('at'));
     }
   }
 
@@ -2976,6 +4000,15 @@
       performAction, selectTool, update, render, openModal, closeModals, toggleHouse,
       enterContest, startSchedule, resetGrowth, contextHint, updateContextHint, saveProgress,
       activityPreview, activityLabel, growthRank, tileAt, fishSpotAt, farmReady,
+      // 투기장 관전 모드
+      S,
+      arena: {
+        state: () => arena,
+        now: arenaNow, tick: arenaTick, scene: arenaScene, hud: arenaHudData, teaser: arenaTeaser, updateHud: updateArenaHud,
+        toggle: arenaToggleSpectate, enter: arenaEnterSpectate, exit: arenaExitSpectate,
+        challenge: arenaChallenge, skip: arenaSkip, cheer: arenaCheer, predict: arenaPredict,
+        onRemoteDuel: arenaOnRemoteDuel, camera: () => ({ camX, camY, viewZoom }),
+      },
     });
   }
 
@@ -2985,6 +4018,7 @@
     update(dt);
     render();
     updateContextHint();
+    updateArenaHud();
     const profEl = document.getElementById('modalProfile');
     if (profEl && !profEl.classList.contains('hidden')) {
       const pc = document.getElementById('portraitCanvas');

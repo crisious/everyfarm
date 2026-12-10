@@ -857,6 +857,294 @@ span.small-note {
   max-height: 150px;
 }
 
+/* ---- 서쪽 투기장: 관전 안내 줄과 관전 화면(점수판 · 중계 · 버튼) ---- */
+
+.arena-teaser {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(40, 30, 46, 0.92);
+  border: 2px solid #e8be60;
+  border-radius: 14px;
+  padding: 5px 8px 5px 12px;
+  color: #fceece;
+  font-size: 12.2px;
+  font-weight: 700;
+  max-width: 92vw;
+}
+
+/* 관전 중에는 평소 화면 요소를 숨기고 경기에 집중한다. */
+body.spectating .top-left,
+body.spectating .top-right,
+body.spectating .chat-panel,
+body.spectating .tool-dock,
+body.spectating .minimap-wrap {
+  display: none;
+}
+body.spectating .toast {
+  top: 118px;
+}
+body.spectating #gameCanvas {
+  cursor: default;
+}
+
+.spectator-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.sp-board {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(800px, calc(100vw - 24px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: start;
+  background: rgba(34, 26, 42, 0.9);
+  border: 2px solid #f0c868;
+  border-radius: 18px;
+  padding: 8px 18px 9px;
+  color: #fff6e2;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.sp-center {
+  text-align: center;
+  min-width: 0;
+}
+.sp-tag {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f0c868;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-status {
+  font-family: 'Jua', 'Noto Sans KR', sans-serif;
+  font-size: 20px;
+  line-height: 1.35;
+  color: #fff;
+  white-space: nowrap;
+}
+.sp-vs {
+  font-size: 13px;
+  font-weight: 700;
+  color: #c4a060;
+}
+
+.sp-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 22px;
+}
+.sp-side.right .sp-name-row {
+  flex-direction: row-reverse;
+}
+.sp-chip {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1.5px solid #fff6e2;
+  flex-shrink: 0;
+}
+.sp-name {
+  font-size: 15.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-name.won {
+  color: #ffe278;
+}
+.sp-name.lost {
+  color: #aaa0ac;
+}
+.sp-pick {
+  background: #f0c868;
+  color: #462c10;
+  font-size: 10.8px;
+  font-weight: 700;
+  border-radius: 9px;
+  padding: 1px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 체력 막대는 바깥쪽 끝에서부터 줄어든다. */
+.sp-hp {
+  position: relative;
+  display: flex;
+  height: 17px;
+  margin-top: 3px;
+  padding: 2px;
+  background: #140e18;
+  border: 1.5px solid #8a7a90;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.sp-side.left .sp-hp {
+  justify-content: flex-end;
+}
+.sp-hp-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 6px;
+  background: linear-gradient(#8ae29a, #68d67a 45%);
+  transition: width 0.14s linear;
+}
+.sp-hp-fill.warn {
+  background: linear-gradient(#fcdc7c, #facc4c 45%);
+}
+.sp-hp-fill.danger {
+  background: linear-gradient(#f88a80, #f06258 45%);
+  animation: sp-blink 0.7s ease-in-out infinite;
+}
+@keyframes sp-blink {
+  50% { filter: brightness(0.72); }
+}
+.sp-hp-num {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+.sp-side.right .sp-hp-num {
+  left: auto;
+  right: 8px;
+}
+.sp-note {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: #d6c8dc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-side.right .sp-note {
+  text-align: right;
+}
+
+.sp-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(680px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.sp-commentary {
+  width: 100%;
+  min-height: 80px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: rgba(34, 26, 42, 0.9);
+  border: 1.5px solid #967a4e;
+  border-radius: 14px;
+  padding: 9px 14px 8px 12px;
+}
+.sp-live {
+  background: #d64c4c;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 9px;
+  padding: 1px 9px;
+  flex-shrink: 0;
+}
+.sp-lines {
+  flex: 1;
+  min-width: 0;
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.sp-line {
+  font-size: 12px;
+  line-height: 20px;
+  color: rgba(226, 214, 230, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-line:empty {
+  display: none;
+}
+.sp-line.prev {
+  color: rgba(226, 214, 230, 0.78);
+}
+.sp-line.newest {
+  font-size: 14.5px;
+  line-height: 22px;
+  font-weight: 600;
+  color: #fff;
+  animation: sp-line-in 0.22s ease-out;
+}
+@keyframes sp-line-in {
+  from { transform: translateY(7px); opacity: 0.2; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.sp-buttons {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  background: var(--cream);
+  border: 2px solid var(--wood);
+  border-radius: 16px;
+  padding: 6px 12px;
+  box-shadow: 0 6px 18px rgba(48, 34, 18, 0.22);
+}
+.sp-predict-label {
+  font-size: 11.8px;
+  font-weight: 700;
+  color: #7a5e42;
+  margin-right: 2px;
+}
+
+@media (max-width: 640px) {
+  .sp-board {
+    grid-template-columns: minmax(0, 1fr) 104px minmax(0, 1fr);
+    column-gap: 8px;
+    padding: 7px 10px 8px;
+  }
+  .sp-tag { font-size: 10px; }
+  .sp-status { font-size: 16px; }
+  .sp-name { font-size: 12.5px; }
+  .sp-note { font-size: 10px; }
+  .sp-line.newest { font-size: 13px; white-space: normal; }
+  .sp-commentary { gap: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-hp-fill.danger,
+  .sp-line.newest {
+    animation: none;
+  }
+}
+
 @media (max-width: 920px) {
   .desktop-only, .minimap-wrap {
     display: none;
