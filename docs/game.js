@@ -2,10 +2,12 @@
 // 집 내부 인테리어 꾸미기 + 계절별 축제 이벤트 + Web Audio 배경음악 & 효과음 포함
 // 육성으로 올린 능력치가 섬 콘텐츠에 주는 효과(밸런스)의 공식과 표는 balance.js(LeafBalance)에 있다.
 // 서쪽 투기장의 경기 내용은 arena_show.js(LeafArenaShow), 경기 장면 그리기는 arena_view.js(LeafArenaView)에 있다.
+// 동쪽 농장 퀘스트(이야기 퀘스트·납품 주문·농부 등급)의 규칙과 문구는 farm_quest.js(LeafFarmQuest)에 있다.
 (() => {
   const B = window.LeafBalance;
   const S = window.LeafArenaShow;
   const AV = window.LeafArenaView;
+  const FQ = window.LeafFarmQuest;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -29,12 +31,12 @@
     {
       id: 'east', name: '동쪽 · 평원 숲 농장', bg: '#eaf6d4', fg: '#44802c',
       tx: 56.5, ty: 27.0,
-      desc: '푸른 평원과 울창한 숲 사이에 황금 밀·당근·호박 밭이 펼쳐진 풍요로운 농장 지대! 밭에서 Space/E로 농작물을 수확해 보세요.',
+      desc: '푸른 평원과 울창한 숲 사이에 황금 밀·당근·호박 밭이 펼쳐진 풍요로운 농장 지대! 밭에서 Space/E로 농작물을 수확하고, 농장지기 보리의 퀘스트(Q 키)를 도와 농부 등급을 올려 보세요.',
     },
     {
       id: 'west', name: '서쪽 · 사막 투기장', bg: '#feeed2', fg: '#b06222',
-      tx: 11.5, ty: 27.0,
-      desc: '뜨거운 해변과 황금빛 사막 한가운데에 세워진 고대 석조 전투 투기장! 투기장 중앙에서 Space/E로 무술 대련에 도전하고, V 키나 "투기장 관전하기" 버튼으로 시범 경기를 관전할 수 있어요.',
+      tx: 11.25, ty: 30.625, // 경기장 남쪽 가장자리의 관람 자리 (경기 한복판에 떨어지지 않게)
+      desc: '뜨거운 해변과 황금빛 사막 한가운데에 세워진 고대 석조 전투 투기장! 경기장 바닥에서 Space/E로 무술 대련에 도전할 수 있고, 어디서든 위쪽 "투기장 관전" 버튼이나 V 키를 누르면 시범 경기를 바로 관전할 수 있어요.',
     },
     {
       id: 'south', name: '남쪽 · 다도해 바다', bg: '#d8f4fc', fg: '#247ca6',
@@ -326,7 +328,7 @@
       name: '밤토리', species: 'squirrel', x: (VOX + 15.2) * TILE, y: (VOY + 11.4) * TILE, tx: (VOX + 15.2) * TILE, ty: (VOY + 11.4) * TILE,
       fx: -1, fy: 0.2, walk: 0, wait: 4.5, fur: '#c67e4c', shirt: '#f2c648', accent: '#f8e2c6',
       bubble: null, emote: { kind: 'joy', t: 8 },
-      lines: ['동쪽 다리를 건너면 넓은 평원과 숲 농장이 있대, 도토리!', '서쪽 사막 투기장에서 무술 대련도 할 수 있대!', '오른쪽 아래 미니맵을 누르면 5개 지역으로 바로 이동할 수 있어!'],
+      lines: ['동쪽 다리를 건너면 넓은 평원과 숲 농장이 있대, 도토리!', '서쪽 사막 투기장에서 무술 대련도 할 수 있대!', '위쪽 "투기장 관전" 버튼을 누르면 어디서든 투기장 경기를 구경할 수 있대!', '미니맵이나 위쪽의 지역 이름을 누르면 5개 지역으로 바로 이동할 수 있어!'],
     },
     {
       name: '복실이', species: 'puppy', x: (VOX + 9.2) * TILE, y: (VOY + 13.8) * TILE, tx: (VOX + 9.2) * TILE, ty: (VOY + 13.8) * TILE,
@@ -344,9 +346,18 @@
       name: '두부', species: 'bunny', x: (VOX + 14.0) * TILE, y: (VOY + 15.6) * TILE, tx: (VOX + 14.0) * TILE, ty: (VOY + 15.6) * TILE,
       fx: 0, fy: -1, walk: 0, wait: 4.8, fur: '#fcecf0', shirt: '#98ce92', accent: '#f6aabe',
       bubble: null, emote: { kind: 'music', t: 8 },
-      lines: ['피크닉 돗자리에서 과일 나눠 먹을래, 깡총!', '동쪽 숲 농장에서 당근과 딸기를 수확할 수 있대!', '서쪽 사막 투기장은 모래와 오아시스가 진짜 멋져!'],
+      lines: ['피크닉 돗자리에서 과일 나눠 먹을래, 깡총!', '동쪽 숲 농장에서 당근과 딸기를 수확할 수 있대!', '동쪽 농장의 농장지기 보리가 일손을 찾고 있대, 깡총!', '서쪽 사막 투기장은 모래와 오아시스가 진짜 멋져!'],
     },
   ];
+
+  // 동쪽 농장의 농장지기와 의뢰 게시판. 농장지기는 헛간 옆에 늘 서 있다 (주민처럼 돌아다니지 않는다).
+  const BOARD_X = FQ.BOARD_SPOT[0] * TILE, BOARD_Y = FQ.BOARD_SPOT[1] * TILE;
+  const keeper = {
+    name: FQ.KEEPER_NAME, x: FQ.KEEPER_SPOT[0] * TILE, y: FQ.KEEPER_SPOT[1] * TILE, fx: -0.5, fy: 0.9, walk: 0,
+    skin: '#ffe0c4', hair: '#7a4a2a', shirt: '#7ab85a',
+    ...FQ.KEEPER_LOOK,
+    bubble: null, emote: null, greetWait: 0,
+  };
 
   // Saved State + House Interior
   const localId = 'u_' + Math.random().toString(36).slice(2, 9);
@@ -392,6 +403,9 @@
   for (let c = 0; c < 4; c++) for (let q = 0; q < 3; q++) ITEM_BASE_PRICE.set(B.cropItemName(c, q), B.cropPrice(c, q));
   Object.values(FRUIT_INFO).forEach(([name, price]) => ITEM_BASE_PRICE.set(name, price));
   ITEM_BASE_PRICE.set(B.BOUQUET_NAME, B.BOUQUET_PRICE);
+  // 작물 수집품 이름 -> [작물 번호, 품질] (농장 퀘스트의 납품에서 가방의 작물을 셀 때 쓴다)
+  const CROP_ITEM_SLOT = new Map();
+  for (let c = 0; c < 4; c++) for (let q = 0; q < 3; q++) CROP_ITEM_SLOT.set(B.cropItemName(c, q), [c, q]);
 
   let bells = Math.max(0, Math.floor(Number(saved?.bells ?? 1250)) || 0);
   let inventory = (Array.isArray(saved?.inventory) ? saved.inventory : [{ name: '사과', count: 3 }, { name: '복숭아', count: 2 }])
@@ -447,6 +461,29 @@
   const CONTEST_COOLDOWN_MS = 15000;
   const BALANCE_VER = 2;
 
+  /** 동쪽 농장 퀘스트의 진행 상태 (육성 기록과 함께 저장되고, 함께 처음으로 돌아간다) */
+  function defaultFarmQuest() {
+    // chapter = 지금 하는 이야기 번호(다 마치면 8), prog = 그 이야기의 칸별 진행, rep = 농장 평판
+    // orderReadyAt = 다음 납품 주문이 붙는 시각(ms), met = 농장지기와 인사를 나눴는가
+    return { chapter: 0, prog: [0, 0, 0, 0], rep: 0, ordersDone: 0, orderReadyAt: 0, met: false };
+  }
+  function normalizeFarmQuest(q, now) {
+    const d = defaultFarmQuest();
+    if (!q || typeof q !== 'object') return d;
+    const int = (v, hi) => (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(hi, Math.floor(v))) : 0);
+    d.chapter = int(q.chapter, FQ.CHAPTERS.length);
+    const goal = d.chapter < FQ.CHAPTERS.length ? FQ.targets(FQ.CHAPTERS[d.chapter]) : [0, 0, 0, 0];
+    const prog = Array.isArray(q.prog) ? q.prog : [];
+    d.prog = [0, 1, 2, 3].map(i => int(prog[i], goal[i]));
+    d.rep = int(q.rep, 99999);
+    d.ordersDone = int(q.ordersDone, 999999);
+    // 대기 시각은 주문 대기 시간을 넘지 않게 한다 (기기 시계가 바뀌어도 영영 잠기지 않도록).
+    d.orderReadyAt = typeof q.orderReadyAt === 'number' && isFinite(q.orderReadyAt)
+      ? Math.max(0, Math.min(q.orderReadyAt, now + FQ.ORDER_COOLDOWN_SECS * 1000)) : 0;
+    d.met = q.met === true;
+    return d;
+  }
+
   function defaultGrowth() {
     return {
       day: 1, stamina: 25, intellect: 22, artistry: 26, charm: 24, social: 28, grace: 22, stress: 8,
@@ -468,6 +505,7 @@
       cd: { arena: 0, meditate: 0, emote: 0, decor: 0, talk: [0, 0, 0, 0], practice: [0, 0, 0, 0, 0] },
       // 승패는 정해졌지만 아직 경기 장면이 끝나지 않은 대련 (창을 닫았다 열면 이어서 결과를 반영한다)
       pendingDuel: null,
+      farmQuest: defaultFarmQuest(),
       balanceVer: BALANCE_VER,
     };
   }
@@ -516,6 +554,7 @@
         chance: Math.max(0, Math.min(1, pd.chance)),
       };
     }
+    out.farmQuest = normalizeFarmQuest(g.farmQuest, now);
     out.balanceVer = g.balanceVer;
     return out;
   }
@@ -703,7 +742,10 @@
   // 실제로 그리는 배율 (투기장 관전 중에는 카메라 연출에 따라 달라진다)
   let viewZoom = zoom;
 
+  // 점검용으로 꾸민 장면(?open=quest&at=...)에서는 실제 진행 상황을 덮어쓰지 않는다.
+  let saveDisabled = false;
   function saveProgress() {
+    if (saveDisabled) return;
     try {
       // 아직 다시 자라는 중인 밭과 나무만 적어 둔다.
       const now = Date.now();
@@ -739,8 +781,26 @@
   // UI Helpers
   const toastEl = document.getElementById('toast');
   let toastTimer = null;
+  /**
+   * 안내가 위쪽 버튼 줄(관전 중에는 점수판)을 가리지 않게, 그 바로 아래에 띄울 자리를 잰다.
+   * 화면 너비에 따라 위쪽 요소의 높이가 달라지므로 안내를 띄울 때마다 잰다.
+   */
+  function placeToast() {
+    const root = document.documentElement;
+    if (typeof document.querySelector !== 'function' || !root || !root.style || typeof root.style.setProperty !== 'function') return;
+    const watching = document.body.classList.contains('spectating');
+    let bottom = 0;
+    for (const sel of (watching ? ['.sp-board'] : ['.top-left', '.top-right'])) {
+      const el = document.querySelector(sel);
+      const r = el && typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+      if (r && r.height > 0) bottom = Math.max(bottom, r.bottom);
+    }
+    // 잴 수 없을 때는 마지막으로 잰 자리를 그대로 쓴다.
+    if (bottom > 0) root.style.setProperty('--toast-top', `${Math.round(bottom + 8)}px`);
+  }
   function showToast(msg) {
     toastEl.textContent = msg;
+    placeToast();
     toastEl.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
@@ -990,6 +1050,8 @@
     for (const c of cottages) if (Math.abs(px - (c.tx + 1) * TILE) < TILE * 1.15 && Math.abs(py - (c.ty + 1) * TILE) < TILE * 0.78) return true;
     for (const tr of trees) if (Math.hypot(px - (tr.tx + 0.5) * TILE, py - (tr.ty + 0.65) * TILE) < 16) return true;
     for (const f of furniture) if (f.kind !== 'picnic' && f.kind !== 'arch' && Math.hypot(px - (f.tx + 0.5) * TILE, py - (f.ty + 0.55) * TILE) < 15) return true;
+    // 농장지기와 의뢰 게시판
+    if (Math.hypot(px - keeper.x, py - keeper.y) < 14 || Math.hypot(px - BOARD_X, py - BOARD_Y) < 15) return true;
     return false;
   }
   function isPathClear(x0, y0, x1, y1) {
@@ -1111,6 +1173,7 @@
       ? `힘껏 흔들어 ${fruitName} ${total}개가 떨어졌어요! (체력 덤 +${bonus}개)`
       : `나무를 흔들어 ${fruitName} ${total}개가 떨어졌어요!`;
     if (gain) msg += ` · ${gainText(gain)}`;
+    if (tileInFarm(tr.tx, tr.ty)) msg += farmRecord({ type: FQ.EVENT.FRUIT, units: total }, null);
     showToast(msg);
     saveProgress();
   }
@@ -1128,7 +1191,7 @@
 
   /**
    * 밭 수확: 앞쪽 타일 -> 발밑 타일 순으로 다 자란 작물을 찾는다. 수확한 밭은 180초 뒤에 다시 자란다.
-   * 지성이 높을수록 상급·특상 작물이, 체력이 높을수록 2개 수확이 잘 나온다.
+   * 지성이 높을수록 상급·특상 작물이, 체력이 높을수록 2개 수확이 잘 나온다 (농부 등급이 오르면 2개 수확 확률에 덤이 붙는다).
    */
   function harvestCrop(candidates) {
     const ready = candidates.find(([x, y]) => farmReady(x, y));
@@ -1145,9 +1208,10 @@
     const [fx, fy] = ready;
     const crop = B.cropIndexForTile(fx, fy);
     const quality = B.pickWeighted(B.cropQualityWeights(growth.intellect, growth.stress), Math.random());
-    const isDouble = Math.random() < B.doubleHarvestChance(growth.stamina, growth.stress);
+    const isDouble = Math.random() < FQ.doubleHarvestChance(growth.stamina, growth.stress, farmRank());
     const count = isDouble ? 2 : 1;
     const name = B.cropItemName(crop, quality), price = B.cropPrice(crop, quality);
+    const bagBefore = farmBagCounts();
     for (let i = 0; i < count; i++) addItem(name, price);
     farmReadyAt[fy * MAP_W + fx] = cdAfter(B.FARM_REGROW_SECS);
     const gain = practice(2);
@@ -1158,8 +1222,489 @@
     let msg = `'${name}' ${count}개 수확! (개당 판매가 ${sell}벨)`;
     if (isDouble) msg += ' · 체력 덕분에 2개!';
     if (gain) msg += ` · ${gainText(gain)}`;
+    msg += farmRecord({ type: FQ.EVENT.HARVEST, crop, quality, units: count }, bagBefore);
     showToast(msg);
     saveProgress();
+  }
+
+  // ---- 동쪽 농장 퀘스트: 농장지기 보리의 이야기 퀘스트 · 납품 주문 · 농부 등급 ----
+  // 규칙·표·문구는 farm_quest.js(LeafFarmQuest)에 있고, 여기서는 게임 상태·화면과 잇는다.
+  // 진행 상황은 육성 기록(growth.farmQuest)에 들어 있어서 함께 저장되고 함께 처음으로 돌아간다.
+
+  /** 퀘스트 창 맨 위에 보여 줄 농장지기의 한마디 (없으면 지금 상황에 맞는 말을 고른다) */
+  let questSay = null;
+  /** 퀘스트 창에서 방금 한 일의 결과 { text, good } (창이 안내를 가리므로 창 안에도 적어 준다) */
+  let questFlash = null;
+  let questLastKey = '';
+
+  function farmQ() { return growth.farmQuest; }
+  function farmRank() { return FQ.rankFor(farmQ().rep); }
+  /** 그 타일이 동쪽 농장 지역인가 */
+  function tileInFarm(tx, ty) { return regionAt((tx + 0.5) * TILE, (ty + 0.5) * TILE).id === 'east'; }
+  /** 지금 동쪽 농장에 서 있는가 (보상 받기와 납품은 농장에서만 할 수 있다) */
+  function farmInRegion() { return !isIndoors && regionAt(player.x, player.y).id === 'east'; }
+  /** 지금 하는 이야기 (다 마쳤으면 null) */
+  function farmChapterDef() { const q = farmQ(); return q.chapter < FQ.CHAPTERS.length ? FQ.CHAPTERS[q.chapter] : null; }
+  function farmOrderOpen() { return farmQ().chapter >= FQ.ORDER_UNLOCK_CHAPTER; }
+  /** 다음 납품 주문이 붙을 때까지 남은 초 */
+  function farmOrderWait() { return cdLeft(farmQ().orderReadyAt); }
+
+  /** 가방에 든 작물을 [작물][품질] 개수로 센다. */
+  function farmBagCounts() {
+    const counts = FQ.emptyBag();
+    for (const it of inventory) {
+      const slot = CROP_ITEM_SLOT.get(it.name);
+      if (slot) counts[slot[0]][slot[1]] += it.count;
+    }
+    return counts;
+  }
+  /** 가방에서 작물을 꺼낸다. take[작물][품질] = 꺼낼 개수 */
+  function farmTakeFromBag(take) {
+    for (let c = 0; c < 4; c++) {
+      for (let q = 0; q < 3; q++) {
+        if (take[c][q] <= 0) continue;
+        const name = B.cropItemName(c, q);
+        const it = inventory.find(i => i.name === name);
+        if (it) it.count -= take[c][q];
+      }
+    }
+    inventory = inventory.filter(i => i.count > 0);
+  }
+  /** 가방에 작물을 넣는다 (점검용 장면과 자동 점검에서 쓴다). */
+  function farmGiveCrop(crop, quality, count) {
+    for (let i = 0; i < count; i++) addItem(B.cropItemName(crop, quality), B.cropPrice(crop, quality));
+  }
+
+  /**
+   * 동쪽 농장에서 한 일을 퀘스트에 반영하고, 그 일의 안내 끝에 붙일 말을 돌려준다 (달라진 게 없으면 빈 글).
+   * bagBefore = 방금 얻은 작물을 가방에 넣기 전의 작물 개수 (수확일 때만 넘긴다).
+   */
+  function farmRecord(ev, bagBefore) {
+    const q = farmQ();
+    const def = farmChapterDef();
+    if (def) {
+      if (def.kind === FQ.KIND.DELIVER) {
+        // 납품 퀘스트는 가방을 보고 판단한다: 방금 수확으로 다 모였으면 알려 준다.
+        return bagBefore ? FQ.deliverNote(def.need, def.minQ, bagBefore, farmBagCounts()) : '';
+      }
+      const before = q.prog;
+      q.prog = FQ.applyEvent(def, before, ev);
+      return FQ.progressNote(def, before, q.prog);
+    }
+    // 이야기를 다 마친 뒤에는 지금 붙어 있는 납품 주문을 살핀다.
+    if (bagBefore && farmOrderWait() <= 0) {
+      const o = FQ.ORDERS[FQ.orderIndex(q.ordersDone)];
+      return FQ.deliverNote(o.need, o.minQ, bagBefore, farmBagCounts());
+    }
+    return '';
+  }
+
+  /** 지금 이야기의 보상을 받을 수 있는가 (납품 퀘스트면 가방에 다 모였는가) */
+  function farmClaimReady() {
+    const def = farmChapterDef();
+    if (!def) return false;
+    if (def.kind === FQ.KIND.DELIVER) return !!FQ.deliverPlan(def.need, def.minQ, farmBagCounts());
+    return FQ.isComplete(def, farmQ().prog);
+  }
+  /** 지금 붙어 있는 납품 주문을 넘길 수 있는가 */
+  function farmOrderReady() {
+    if (!farmOrderOpen() || farmOrderWait() > 0) return false;
+    const o = FQ.ORDERS[FQ.orderIndex(farmQ().ordersDone)];
+    return !!FQ.deliverPlan(o.need, o.minQ, farmBagCounts());
+  }
+  /** 농장지기 머리 위와 '퀘스트' 버튼에 알림을 띄울 때: 아직 인사 전, 받을 보상이 있을 때, 넘길 주문이 다 모였을 때 */
+  function farmKeeperAlert() { return !farmQ().met || farmClaimReady() || farmOrderReady(); }
+
+  /** 농장 평판을 올린다. 등급이 올랐으면 새 등급 번호를, 아니면 -1 을 돌려준다. */
+  function farmAddRep(amount) {
+    const q = farmQ();
+    const before = FQ.rankFor(q.rep);
+    q.rep += amount;
+    const after = FQ.rankFor(q.rep);
+    if (after <= before) return -1;
+    pushDiary(FQ.rankDiary(after));
+    if (after >= FQ.RANK_NAMES.length - 1) addTrophy(FQ.TOP_RANK_TROPHY);
+    return after;
+  }
+
+  /** 퀘스트 창에서 한 일의 결과를 화면 안내와 창 안 양쪽에 알린다. */
+  function farmTell(text, good) {
+    questFlash = { text, good: !!good };
+    showToast(text);
+    if (!good) audio.playSfx('pop');
+    refreshQuestModalIfOpen();
+  }
+
+  /** 이야기 퀘스트의 보상을 받는다 (납품 퀘스트면 가방의 작물을 건넨다). 동쪽 농장에서만 할 수 있다. */
+  function farmClaim() {
+    const q = farmQ();
+    const def = farmChapterDef();
+    if (!def) { farmTell(FQ.MSG_STORY_DONE, false); return false; }
+    if (!farmInRegion()) { farmTell(FQ.MSG_NEED_REGION, false); return false; }
+    if (def.kind === FQ.KIND.DELIVER) {
+      const counts = farmBagCounts();
+      const plan = FQ.deliverPlan(def.need, def.minQ, counts);
+      if (!plan) { farmTell(FQ.shortageText(def.need, def.minQ, counts), false); return false; }
+      farmTakeFromBag(plan);
+    } else if (!FQ.isComplete(def, q.prog)) {
+      farmTell(FQ.MSG_NOT_DONE, false);
+      return false;
+    }
+    bells += def.bells;
+    applyGain(def.gain);
+    if (def.trophy) addTrophy(def.trophy);
+    pushDiary(FQ.chapterDiary(def));
+    const rankUp = farmAddRep(def.rep);
+    q.chapter += 1;
+    q.prog = [0, 0, 0, 0];
+    q.met = true;
+    audio.playSfx('fanfare');
+    player.emote = { kind: 'sparkle', t: 3 };
+    keeper.emote = { kind: 'heart', t: 4 };
+    questSay = FQ.thanksLine(q.chapter);
+    keeper.bubble = { text: questSay, t: 6.5 };
+    spawnParticles(keeper.x, keeper.y - 30, '#ffd65c', 14);
+    const msg = FQ.claimToast(def, rankUp);
+    addChat('농장', msg, true);
+    if (q.chapter >= FQ.CHAPTERS.length) addChat('농장', FQ.MSG_STORY_DONE, true);
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
+    farmTell(msg, true);
+    return true;
+  }
+
+  /** 납품 주문을 넘긴다. 동쪽 농장에서만 할 수 있고, 넘기면 다음 주문은 잠시 뒤에 붙는다. */
+  function farmDeliverOrder() {
+    const q = farmQ();
+    if (!farmOrderOpen()) { farmTell(FQ.MSG_ORDER_LOCKED, false); return false; }
+    const wait = farmOrderWait();
+    if (wait > 0) { farmTell(FQ.orderWaitText(wait), false); return false; }
+    if (!farmInRegion()) { farmTell(FQ.MSG_NEED_REGION, false); return false; }
+    const idx = FQ.orderIndex(q.ordersDone);
+    const o = FQ.ORDERS[idx];
+    const counts = farmBagCounts();
+    const plan = FQ.deliverPlan(o.need, o.minQ, counts);
+    if (!plan) { farmTell(FQ.shortageText(o.need, o.minQ, counts), false); return false; }
+    farmTakeFromBag(plan);
+    // 보상은 넘기는 순간의 등급으로 셈한다.
+    const rank = farmRank();
+    bells += FQ.orderBells(idx, rank);
+    applyGain(FQ.ORDER_GAIN);
+    q.ordersDone += 1;
+    q.orderReadyAt = cdAfter(FQ.ORDER_COOLDOWN_SECS);
+    q.met = true;
+    const rankUp = farmAddRep(FQ.ORDER_REP);
+    const msg = FQ.orderToast(idx, rank, rankUp);
+    addChat('농장', msg, true);
+    if (q.ordersDone >= FQ.ORDER_TROPHY_AT && addTrophy(FQ.ORDER_TROPHY)) {
+      pushDiary(FQ.orderTrophyDiary());
+      addChat('농장', FQ.orderTrophyDiary(), true);
+    }
+    audio.playSfx(rankUp >= 0 ? 'fanfare' : 'coin');
+    player.emote = { kind: 'joy', t: 3 };
+    keeper.emote = { kind: 'heart', t: 4 };
+    questSay = FQ.ORDER_THANKS;
+    keeper.bubble = { text: questSay, t: 6.5 };
+    spawnParticles(BOARD_X, BOARD_Y - 30, '#ffd65c', 12);
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
+    farmTell(msg, true);
+    return true;
+  }
+
+  /** 플레이어 가까이에 농장지기나 의뢰 게시판이 있으면 'keeper' 또는 'board', 없으면 null */
+  function farmNearWhat() {
+    if (isIndoors) return null;
+    const dk = Math.hypot(keeper.x - player.x, keeper.y - player.y);
+    const db = Math.hypot(BOARD_X - player.x, BOARD_Y - player.y);
+    if (dk >= FQ.TALK_REACH && db >= FQ.TALK_REACH) return null;
+    return db < dk ? 'board' : 'keeper';
+  }
+
+  /** 농장지기(또는 의뢰 게시판·헛간 문)에 말을 건다: 한마디를 듣고 퀘스트 창이 열린다. */
+  function farmTalkKeeper() {
+    const q = farmQ();
+    const ready = farmChapterDef() ? farmClaimReady() : farmOrderReady();
+    const line = FQ.keeperLine(q.chapter, ready, q.met);
+    keeper.bubble = { text: line, t: 6.5 };
+    keeper.emote = { kind: q.met ? 'joy' : 'wave', t: 3.5 };
+    keeper.fx = player.x < keeper.x ? -1 : 1; // 말을 건 쪽을 바라본다
+    audio.playSfx('chat');
+    addChat(keeper.name, line);
+    if (!q.met) { q.met = true; saveProgress(); }
+    questSay = line;
+    questFlash = null;
+    openModal('modalQuest');
+  }
+
+  /** 퀘스트 창의 '동쪽 농장으로 이동': 농장지기 앞에 선다 (창은 그대로 열어 둔다). */
+  function farmGoVisit() {
+    if (arena.spectating) return;
+    if (isIndoors) toggleHouse();
+    player.x = FQ.VISIT_SPOT[0] * TILE; player.y = FQ.VISIT_SPOT[1] * TILE;
+    const dx = keeper.x - player.x, dy = keeper.y - player.y, d = Math.hypot(dx, dy) || 1;
+    player.fx = dx / d; player.fy = dy / d;
+    player.walkTarget = null; fishing = null; lastRegionId = 'east';
+    camX = player.x; camY = player.y;
+    audio.playSfx('door');
+    updateStatusHud();
+    questFlash = { text: FQ.MSG_VISIT, good: true };
+    showToast(FQ.MSG_VISIT);
+    refreshQuestModalIfOpen();
+  }
+
+  function questModalOpen() {
+    const el = arenaEl('modalQuest');
+    return !!el && !el.classList.contains('hidden') && !backdrop.classList.contains('hidden');
+  }
+  function refreshQuestModalIfOpen() { if (questModalOpen()) renderQuestModal(); }
+  /** 위쪽 '퀘스트' 버튼과 도구 줄의 '퀘스트 보기': 어디서든 퀘스트 창을 연다. */
+  function farmOpenQuestModal() {
+    questSay = null;
+    questFlash = null;
+    audio.playSfx('pop');
+    openModal('modalQuest');
+  }
+  /** Q 키: 퀘스트 창을 열고 닫는다. */
+  function farmToggleQuestModal() {
+    if (questModalOpen()) { audio.playSfx('pop'); closeModals(); } else farmOpenQuestModal();
+  }
+
+  /** 지금 진행 상황 한 줄 */
+  function farmTracker() {
+    const q = farmQ();
+    return FQ.trackerLine(q.chapter, q.prog, q.ordersDone, farmBagCounts(), farmOrderWait());
+  }
+  /** 동쪽 농장에 있을 때 도구 줄 위에 보여 줄 퀘스트 한 줄 (아니면 null) */
+  function farmTeaser() { return (!farmInRegion() || arena.spectating) ? null : farmTracker(); }
+
+  /** 농장지기의 말풍선·표정 시간을 흘려보내고, 아직 인사하지 않은 플레이어가 다가오면 손을 흔든다. */
+  function farmTick(dt) {
+    if (keeper.bubble) { keeper.bubble.t -= dt; if (keeper.bubble.t <= 0) keeper.bubble = null; }
+    if (keeper.emote) { keeper.emote.t -= dt; if (keeper.emote.t <= 0) keeper.emote = null; }
+    if (keeper.greetWait > 0) keeper.greetWait -= dt;
+    if (keeper.greetWait <= 0 && !keeper.emote && !keeper.bubble && farmKeeperAlert() && !isIndoors
+      && Math.hypot(keeper.x - player.x, keeper.y - player.y) < 170) {
+      keeper.emote = { kind: 'wave', t: 2.6 };
+      keeper.fx = player.x < keeper.x ? -1 : 1;
+      keeper.greetWait = 18;
+    }
+  }
+
+  /** 퀘스트 창을 다시 그려야 하는지 알아보는 열쇠 (진행·가방·서 있는 곳·계절이 바뀌면 달라진다) */
+  function questRenderKey() {
+    const q = farmQ();
+    return JSON.stringify([
+      q.chapter, q.prog, q.rep, q.ordersDone, q.met, farmOrderWait() > 0, farmBagCounts(), farmInRegion(), seasonIdx,
+      questSay, questFlash && questFlash.text,
+    ]);
+  }
+
+  function renderQuestModal() {
+    const body = arenaEl('questBody');
+    if (!body) return;
+    const q = farmQ();
+    const U = FQ.UI;
+    const counts = farmBagCounts();
+    const inFarm = farmInRegion();
+    const rank = farmRank();
+    const def = farmChapterDef();
+    const sum = (a) => a[0] + a[1] + a[2] + a[3];
+    const bar = (ratio, color) =>
+      `<div class="bar-track"><div class="bar-fill" style="width:${(Math.max(0, Math.min(1, ratio)) * 100).toFixed(1)}%;background:${color};"></div></div>`;
+    const GREEN = '#6cae4a', GOLD = '#e8a52e';
+
+    // 농장지기의 한마디와 방금 한 일의 결과
+    const ready = def ? farmClaimReady() : farmOrderReady();
+    let html = `<div class="quest-say"><b>${esc(FQ.KEEPER_NAME)}</b><span>${esc(questSay || FQ.keeperLine(q.chapter, ready, q.met))}</span></div>`;
+    if (questFlash) html += `<div class="quest-flash${questFlash.good ? ' good' : ''}">${esc(questFlash.text)}</div>`;
+    if (!inFarm) {
+      html += `<div class="quest-away"><span>${esc(U.away)}</span><button class="pill-btn small accent" data-quest="visit">${esc(U.visit)}</button></div>`;
+    }
+
+    // 농부 등급
+    html += '<div class="quest-rank">'
+      + `<div class="quest-rank-head"><strong>${esc(FQ.rankHead(rank))}</strong><span class="small-note">${esc(FQ.rankLine(q.rep))}</span></div>`
+      + bar(FQ.rankProgress(q.rep), GREEN)
+      + `<div class="small-note">${esc(FQ.perkText(rank))}</div>`
+      + '</div>';
+
+    // 지금 하는 이야기
+    html += `<div class="challenge-title"><h3>${esc(U.storyHead)}</h3><span class="gold-text">${esc(FQ.storyCount(q.chapter))}</span></div>`;
+    if (def) {
+      const isDeliver = def.kind === FQ.KIND.DELIVER;
+      const filled = isDeliver ? FQ.deliverProgress(def.need, def.minQ, counts) : q.prog;
+      const cur = isDeliver ? sum(filled) : FQ.progressTotal(def, q.prog);
+      const goal = FQ.targetTotal(def);
+      const can = farmClaimReady();
+      const parts = FQ.partsText(def, filled);
+      const winter = def.kind === FQ.KIND.BUG && SEASONS[seasonIdx].id === 'winter';
+      const state = can ? (isDeliver ? U.stateCanDeliver : U.stateReady) : U.stateNow;
+      html += `<div class="quest-card${can ? ' ready' : ''}">`
+        + `<div class="quest-card-head"><strong>${esc(FQ.chapterHead(q.chapter))}</strong><span class="quest-state${can ? ' ready' : ' now'}">${esc(state)}</span></div>`
+        + `<p class="quest-story">${esc(def.story)}</p>`
+        + `<div class="quest-line"><b>${esc(U.goal)}</b>${esc(FQ.objectiveText(def))}</div>`
+        + `<div class="quest-progress">${bar(goal > 0 ? cur / goal : 0, can ? GOLD : GREEN)}<span>${cur}/${goal}</span></div>`
+        + (parts ? `<div class="small-note">${esc(parts)}</div>` : '')
+        + (winter ? `<div class="small-note warn">${esc(FQ.WINTER_BUG_NOTE)}</div>` : '')
+        + `<div class="quest-line gold-text"><b>${esc(U.reward)}</b>${esc(FQ.chapterReward(def))}</div>`
+        + `<div class="quest-actions"><button class="pill-btn small accent" data-quest="claim"${can && inFarm ? '' : ' disabled'}>${esc(isDeliver ? U.claimDeliver : U.claim)}</button></div>`
+        + '</div>';
+    } else {
+      html += `<div class="quest-card done"><p class="quest-story">${esc(U.storyDone)}</p></div>`;
+    }
+
+    // 납품 주문 게시판
+    const open = farmOrderOpen();
+    html += `<div class="challenge-title section"><h3>${esc(U.ordersHead)}</h3>`
+      + (open ? `<span class="small-note">${esc(FQ.ordersDoneLine(q.ordersDone))}</span>` : '')
+      + '</div>';
+    if (!open) {
+      html += `<p class="small-note">${esc(FQ.MSG_ORDER_LOCKED)}</p>`;
+    } else {
+      const wait = farmOrderWait();
+      if (wait > 0) {
+        html += `<div class="quest-card wait"><div class="quest-card-head"><strong>${esc(U.orderWaitHead)}</strong></div>`
+          + `<div class="small-note" id="questOrderWait">${esc(FQ.orderWaitText(wait))}</div></div>`;
+      } else {
+        const idx = FQ.orderIndex(q.ordersDone), o = FQ.ORDERS[idx];
+        const cur = sum(FQ.deliverProgress(o.need, o.minQ, counts)), goal = sum(o.need);
+        const can = !!FQ.deliverPlan(o.need, o.minQ, counts);
+        html += `<div class="quest-card${can ? ' ready' : ''}">`
+          + `<div class="quest-card-head"><strong>${esc(FQ.orderHead(q.ordersDone))}</strong><span class="quest-state${can ? ' ready' : ' now'}">${esc(can ? U.stateCanDeliver : U.stateNow)}</span></div>`
+          + `<div class="quest-line"><b>${esc(U.goal)}</b>${esc(FQ.needText(o.need, o.minQ))}</div>`
+          + `<div class="quest-progress">${bar(cur / goal, can ? GOLD : GREEN)}<span>${cur}/${goal}</span></div>`
+          + `<div class="small-note">${esc(FQ.needPartsText(o.need, o.minQ, counts))}</div>`
+          + `<div class="quest-line gold-text"><b>${esc(U.reward)}</b>${esc(FQ.orderReward(idx, rank))}</div>`
+          + `<div class="quest-actions"><button class="pill-btn small accent" data-quest="order"${can && inFarm ? '' : ' disabled'}>${esc(U.order)}</button></div>`
+          + '</div>';
+      }
+      html += `<p class="small-note">${esc(U.orderInfo)}</p>`;
+    }
+
+    // 이야기 목록
+    html += `<div class="challenge-title section"><h3>${esc(U.listHead)}</h3></div><div class="quest-list">`;
+    FQ.CHAPTERS.forEach((c, i) => {
+      const st = i < q.chapter ? 'done' : i === q.chapter ? 'now' : 'later';
+      const label = st === 'done' ? U.stateDone : st === 'now' ? U.stateNow : U.stateLater;
+      html += `<div class="quest-row ${st}"><span class="quest-state ${st}">${esc(label)}</span>`
+        + `<span class="quest-row-title">${esc(FQ.chapterHead(i))}</span>`
+        + `<span class="small-note">${esc(FQ.objectiveText(c))}</span>`
+        + `<span class="gold-text">+${c.bells}벨</span></div>`;
+    });
+    html += '</div>';
+
+    setHtml(body, html);
+    questLastKey = questRenderKey();
+  }
+
+  /** 농장 퀘스트 안내 줄, '퀘스트' 버튼의 알림 점, 열려 있는 퀘스트 창을 지금 상태에 맞춘다 (매 프레임). */
+  function updateFarmHud() {
+    const teaserEl = arenaEl('farmTeaser');
+    if (teaserEl) {
+      const teaser = farmTeaser();
+      teaserEl.classList.toggle('hidden', !teaser);
+      if (teaser) setText(arenaEl('farmTeaserText'), teaser);
+    }
+    const btn = arenaEl('btnQuest');
+    if (btn) btn.classList.toggle('notify', farmKeeperAlert());
+    if (!questModalOpen()) return;
+    if (questRenderKey() !== questLastKey) renderQuestModal();
+    const wait = farmOrderWait();
+    if (wait > 0) {
+      const waitEl = arenaEl('questBody').querySelector('#questOrderWait');
+      if (waitEl) setText(waitEl, FQ.orderWaitText(wait));
+    }
+  }
+
+  /** 퀘스트 알림 표시: 통통 튀는 금빛 느낌표 */
+  function drawQuestMark(x, y) {
+    const py = y - Math.abs(Math.sin(elapsed * 4.2)) * 5;
+    ctx.fillStyle = 'rgba(48,36,24,0.22)'; ctx.beginPath(); ctx.arc(x, py + 2, 11.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd23e'; ctx.beginPath(); ctx.arc(x, py, 11.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#a8701a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#6a3e0c'; ctx.font = 'bold 16px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', x, py + 5.5);
+  }
+
+  /** 농장지기: 캐릭터 파츠로 그린 사람 + 발치의 수확 바구니. 알릴 일이 있으면 머리 위에 느낌표가 뜬다. */
+  function drawKeeper() {
+    const bx = keeper.x + 27, by = keeper.y - 1;
+    ctx.fillStyle = 'rgba(20,48,24,0.20)'; ctx.beginPath(); ctx.ellipse(bx, by + 5, 14, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    // 바구니 위로 솟은 작물 (밀·당근·딸기 빛깔)
+    for (const [col, ox, oy] of [['#f6ce4a', -6, -10], ['#f48630', 0.5, -12.5], ['#ee4c6a', 6.5, -10]]) {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(bx + ox, by + oy, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#58a84a'; ctx.beginPath(); ctx.arc(bx - 2.5, by - 14.5, 2.6, 0, Math.PI * 2); ctx.arc(bx + 3.5, by - 15.5, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c08a50'; roundRect(bx - 11.5, by - 9, 23, 14, 4); ctx.fill();
+    ctx.strokeStyle = '#8a5c30'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx - 10.5, by - 4.5); ctx.lineTo(bx + 10.5, by - 4.5); ctx.moveTo(bx - 10.5, by); ctx.lineTo(bx + 10.5, by); ctx.stroke();
+    drawHuman(keeper, false);
+    if (!keeper.bubble && !keeper.emote && farmKeeperAlert()) drawQuestMark(keeper.x, keeper.y - 76);
+  }
+
+  /** 의뢰 게시판: 기둥 둘, 작은 지붕, 주문 쪽지. 넘길 주문이 다 모이면 쪽지가 금빛으로 반짝인다. */
+  function drawQuestBoard() {
+    const px = BOARD_X, py = BOARD_Y;
+    ctx.fillStyle = 'rgba(20,48,24,0.20)'; ctx.beginPath(); ctx.ellipse(px, py + 4, 27, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(px - 19, py + 4); ctx.lineTo(px - 19, py - 41); ctx.moveTo(px + 19, py + 4); ctx.lineTo(px + 19, py - 41); ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#e4c08c'; roundRect(px - 24, py - 41, 48, 29, 3); ctx.fill();
+    ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = '#b4583e'; ctx.beginPath(); ctx.moveTo(px - 30, py - 40); ctx.lineTo(px, py - 54); ctx.lineTo(px + 30, py - 40); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#8a3e2a'; ctx.lineWidth = 1.4; ctx.stroke();
+    // 쪽지: 주문이 아직 안 열렸으면 없고, 다음 주문을 기다리는 동안에는 한 장, 주문이 붙어 있으면 석 장
+    const open = farmOrderOpen(), waiting = open && farmOrderWait() > 0, ready = farmOrderReady();
+    const notes = !open ? 0 : waiting ? 1 : 3;
+    const spots = [[-15, -36, '#fffdf2'], [-1, -34, '#fff2c4'], [9, -37, '#eaf6dc']];
+    for (let i = 0; i < notes; i++) {
+      const [ox, oy, col] = spots[i];
+      const glow = ready && i === 1;
+      ctx.fillStyle = glow ? '#ffd23e' : col; roundRect(px + ox, py + oy, 11, 14, 1.5); ctx.fill();
+      ctx.strokeStyle = glow ? '#a8701a' : '#b89c74'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = glow ? '#8a5a12' : '#a89a84'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px + ox + 2.5, py + oy + 5); ctx.lineTo(px + ox + 8.5, py + oy + 5); ctx.moveTo(px + ox + 2.5, py + oy + 8.5); ctx.lineTo(px + ox + 7, py + oy + 8.5); ctx.stroke();
+      ctx.fillStyle = '#d8483c'; ctx.beginPath(); ctx.arc(px + ox + 5.5, py + oy + 1.6, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,250,236,0.94)'; roundRect(px - 31, py + 7, 62, 17, 8.5); ctx.fill();
+    ctx.strokeStyle = '#a8845c'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = '#563e2a'; ctx.font = 'bold 10.5px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(FQ.UI.boardLabel, px, py + 19.5);
+    if (ready && !questModalOpen()) drawQuestMark(px, py - 68);
+  }
+
+  /**
+   * 화면 점검용: 주소 끝에 ?open=farm 을 적으면 농장지기 앞에서, ?open=quest 를 적으면 퀘스트 창을 연 채로 시작한다.
+   * &at=new|mid|ready|deliver|orders|wait|top 을 덧붙이면 그 장면에 맞게 꾸민 진행 상황을 보여 준다.
+   * 꾸민 장면에서는 저장하지 않으므로 실제 진행 상황은 그대로다.
+   */
+  function farmOpenAtStart(openQuest, at) {
+    const preset = at || '';
+    const crops = (list) => {
+      inventory = [];
+      for (const [c, quality, n] of list) farmGiveCrop(c, quality, n);
+    };
+    if (preset) {
+      saveDisabled = true;
+      const q = defaultFarmQuest();
+      q.met = preset !== 'new';
+      if (preset === 'mid') { q.chapter = 1; q.prog = [2, 1, 2, 0]; q.rep = 10; }
+      else if (preset === 'ready') { q.chapter = 2; q.prog = [4, 0, 0, 0]; q.rep = 25; }
+      else if (preset === 'deliver') { q.chapter = 6; q.rep = 105; crops([[0, 0, 3], [1, 0, 2], [1, 1, 1], [2, 0, 3], [3, 0, 3]]); }
+      else if (preset === 'orders') { q.chapter = 8; q.rep = 211; q.ordersDone = 3; crops([[0, 0, 4], [2, 1, 2], [3, 0, 4], [3, 1, 2]]); }
+      else if (preset === 'wait') { q.chapter = 8; q.rep = 223; q.ordersDone = 4; q.orderReadyAt = cdAfter(42); crops([[0, 0, 2], [1, 0, 1]]); }
+      else if (preset === 'top') { q.chapter = 8; q.rep = 355; q.ordersDone = 15; crops([[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]]); }
+      growth.farmQuest = q;
+    }
+    if (preset || !openQuest) {
+      // 농장지기 앞에 선다
+      player.x = FQ.VISIT_SPOT[0] * TILE; player.y = FQ.VISIT_SPOT[1] * TILE;
+      const dx = keeper.x - player.x, dy = keeper.y - player.y, d = Math.hypot(dx, dy) || 1;
+      player.fx = dx / d; player.fy = dy / d;
+      player.bubble = null; player.emote = null;
+      lastRegionId = 'east';
+      camX = player.x; camY = player.y;
+    }
+    updateStatusHud();
+    if (openQuest) { questSay = null; questFlash = null; openModal('modalQuest'); }
+    updateFarmHud();
   }
 
   /** 투기장 대련 시작: 대기 시간·컨디션을 확인하고 승패를 정한다. 보상은 경기가 끝날 때 준다. */
@@ -1229,6 +1774,8 @@
   const ARENA_X = S.ARENA_CX, ARENA_Y = S.ARENA_CY;
   const CAM_LABELS = ['자동', '전체', '근접'];
   const VIEW_EXHIBITION = 'exhibition', VIEW_REST = 'rest', VIEW_MY_DUEL = 'myDuel', VIEW_REMOTE_DUEL = 'remoteDuel';
+  // 관전할 때 내 캐릭터가 서는 자리: 경기장 남쪽 가장자리 (선수들이 싸우는 곳 밖)
+  const WATCH_SPOT = [ARENA_X + S.WATCH_SPOT[0], ARENA_Y + S.WATCH_SPOT[1]];
   const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   // 움직임을 줄여 달라고 설정한 기기에서는 화면 흔들림·번쩍임·집중선을 쓰지 않는다.
   const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1236,6 +1783,7 @@
   const arena = {
     spectating: false,
     autoEntered: false, // 내 대련 때문에 자동으로 관전 화면에 들어왔는가 (끝나면 원래 화면으로 돌아간다)
+    returnTo: null,     // 다른 지역에서 '투기장 관전'으로 건너왔을 때 돌아갈 자리 { x, y, regionId }
     camMode: 0,         // 0 자동, 1 전체, 2 근접
     zoomAdjust: 1,      // 관전 중 마우스 휠로 조절하는 배율
     myDuel: null,
@@ -1330,8 +1878,41 @@
 
   function arenaToggleSpectate() {
     if (arena.spectating) arenaExitSpectate();
-    else if (arenaInRegion()) arenaEnterSpectate(false);
-    else if (!isIndoors) showToast('서쪽 사막 투기장에 가면 경기를 관전할 수 있어요! (세계 지도에서 이동)');
+    else arenaGoWatch();
+  }
+
+  /** 선수들이 싸우는 자리 안에 서 있는가 (관전할 때는 여기서 비켜 준다) */
+  function arenaInFightZone(x, y) {
+    return Math.abs(x - ARENA_X) < S.FIGHT_ZONE[0] && Math.abs(y - ARENA_Y) < S.FIGHT_ZONE[1];
+  }
+
+  function arenaStandAtWatchSpot() {
+    player.x = WATCH_SPOT[0]; player.y = WATCH_SPOT[1];
+    player.fx = 0; player.fy = -1;
+    player.walkTarget = null;
+    player.bubble = null;
+    player.emote = null;
+  }
+
+  /**
+   * 위쪽 '투기장 관전' 버튼과 V 키: 어디에 있든 바로 관전을 시작한다.
+   * 다른 지역(또는 집 안)에 있었다면 투기장 관람 자리로 건너가고, 관전을 끝내면 원래 있던 곳으로 돌아온다.
+   */
+  function arenaGoWatch() {
+    if (arena.spectating) return;
+    closeModals();
+    if (isIndoors) toggleHouse();
+    if (!arenaInRegion()) {
+      arena.returnTo = { x: player.x, y: player.y, regionId: regionAt(player.x, player.y).id };
+      arenaStandAtWatchSpot();
+      fishing = null;
+      lastRegionId = 'west';
+      // 먼 곳에서 건너왔으니 화면도 섬을 가로질러 훑지 않고 투기장으로 바로 옮긴다.
+      camX = ARENA_X; camY = ARENA_Y - 17;
+      updateStatusHud();
+    }
+    arenaEnterSpectate(false);
+    if (arena.returnTo) showToast('서쪽 투기장으로 건너와 관전을 시작했어요! C 카메라 · Space 응원 · A/D 승부 예측 · Esc 나가기');
   }
 
   function arenaEnterSpectate(auto) {
@@ -1344,23 +1925,36 @@
     player.walkTarget = null;
     player.walk = 0;
     document.body.classList.add('spectating');
+    // 선수들이 싸우는 자리에 서 있었다면 관람 자리로 비켜 선다.
+    if (!auto && arenaInFightZone(player.x, player.y)) arenaStandAtWatchSpot();
+    updateArenaHud(); // 점수판을 먼저 띄워야 안내가 그 아래에 자리 잡는다
     if (!auto) {
       audio.playSfx('door');
       showToast('관전 모드! C 카메라 · Space 응원 · A/D 승부 예측 · Esc 나가기');
     }
-    updateArenaHud();
   }
 
   function arenaLeaveSpectate() {
     arena.spectating = false;
     arena.autoEntered = false;
+    document.body.classList.remove('spectating');
+    // 다른 지역에서 건너와 관전했다면 원래 있던 곳으로 돌아간다.
+    const back = arena.returnTo;
+    arena.returnTo = null;
+    if (back && !isIndoors) {
+      player.x = back.x; player.y = back.y;
+      player.walkTarget = null;
+      camX = player.x; camY = player.y;
+      lastRegionId = back.regionId;
+      updateStatusHud();
+      showToast('관전을 마치고 원래 있던 곳으로 돌아왔어요.');
+    }
     // 점검용으로 멈춰 둔 장면에서 나오면 실제 경기 일정으로 돌아간다.
     if (arena.debug) {
       arena.debug = null;
       arena.lastClock = null;
       if (arena.myDuel && arena.myDuel.preview) arena.myDuel = null;
     }
-    document.body.classList.remove('spectating');
     updateArenaHud();
   }
 
@@ -1792,7 +2386,8 @@
       const live = !!v && v.kind !== VIEW_REST;
       const fx = live ? v.frame.focus[0] : 0, fy = live ? v.frame.focus[1] : 0;
       const kick = live && !reduceMotion ? v.frame.zoomKick : 0;
-      const fit = clampNum(W * 0.67 / 440, 1.3, 2.5);
+      // 휴대폰처럼 좁은 화면, 눕힌 휴대폰처럼 낮은 화면에서는 경기장이 다 들어오게 더 멀리서 본다
+      const fit = clampNum(Math.min(W * 0.67 / 440, H / 330), 0.95, 2.5);
       let tx, ty, tz, speed;
       if (arena.camMode === 0) {
         tx = ARENA_X + fx * 0.85; ty = ARENA_Y + fy * 0.7 - 17; tz = fit * (1 + 0.14 * kick); speed = 5.5;
@@ -1808,11 +2403,36 @@
       viewZoom += (tz - viewZoom) * Math.min(1, dt * 6);
     } else {
       camX += (clampNum(player.x, 240, MAP_W * TILE - 240) - camX) * Math.min(1, dt * 5);
-      camY += (clampNum(player.y, 180, MAP_H * TILE - 180) - camY) * Math.min(1, dt * 5);
+      // 휴대폰처럼 좁은 화면에서는 위·아래 화면 요소에 가리지 않는 빈 곳의 한가운데에 내 캐릭터가 오도록 카메라를 그만큼 내려 잡는다.
+      const focusY = player.y + viewShiftY() / viewZoom;
+      camY += (clampNum(focusY, 180, MAP_H * TILE - 180) - camY) * Math.min(1, dt * 5);
       const dz = zoom - viewZoom;
       if (Math.abs(dz) < 0.002) viewZoom = zoom;
       else viewZoom += dz * Math.min(1, dt * 9);
     }
+  }
+
+  /**
+   * 좁은 화면(위·아래 화면 요소를 차곡차곡 쌓는 배치)에서, 화면 요소에 가리지 않는 빈 곳의 한가운데가
+   * 화면 한가운데보다 얼마나 위에 있는지 (픽셀). 넓은 화면에서는 0.
+   * 아래 묶음(채팅·도구 줄·안내 줄)이 높아질수록 캐릭터가 그 뒤에 가려지지 않게 카메라를 맞추는 데 쓴다.
+   */
+  let viewShiftCache = 0, viewShiftAt = -1;
+  function viewShiftY() {
+    if (viewShiftAt >= 0 && elapsed - viewShiftAt < 0.2) return viewShiftCache;
+    viewShiftAt = elapsed;
+    viewShiftCache = 0;
+    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 920px)').matches) return 0;
+    const topEl = document.querySelector('.top-hud'), bottomEl = document.querySelector('.bottom-hud');
+    if (!topEl || !bottomEl) return 0;
+    const top = topEl.getBoundingClientRect(), bottom = bottomEl.getBoundingClientRect();
+    if (!(top.height > 0) || !(bottom.height > 0)) return 0;
+    const H = window.innerHeight;
+    const freeTop = clampNum(top.top + top.height, 0, H);
+    const freeBottom = clampNum(bottom.top, freeTop, H);
+    // 빈 곳이 너무 좁으면(캐릭터 하나도 안 들어가면) 그 안에서라도 위쪽에 붙지 않게 조금만 옮긴다.
+    viewShiftCache = clampNum(H / 2 - (freeTop + freeBottom) / 2, -H * 0.3, H * 0.3);
+    return viewShiftCache;
   }
 
   /** 타격 순간의 화면 흔들림 (관전 중에만) */
@@ -2076,6 +2696,7 @@
       if (el) el.addEventListener('click', (e) => { fn(); if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); });
     };
     bind('btnSpectate', () => arenaEnterSpectate(false));
+    bind('btnArenaWatch', arenaGoWatch);
     bind('spPredict0', () => arenaPredict(0));
     bind('spPredict1', () => arenaPredict(1));
     bind('spCam', arenaCycleCam);
@@ -2208,6 +2829,7 @@
       const sell = B.sellPrice(b.price, growth.intellect);
       let msg = `[${B.RARITY_NAMES[Math.min(3, b.rarity)]}] '${b.name}'을(를) 잡았어요! (판매가 ${sell}벨 · 포획률 ${chancePct}%)`;
       if (gain) msg += ` · ${gainText(gain)}`;
+      if (regionAt(b.hx, b.hy).id === 'east') msg += farmRecord({ type: FQ.EVENT.BUG, units: 1 }, null);
       showToast(msg);
       saveProgress();
     } else {
@@ -2222,11 +2844,14 @@
   function waterFlowers(rx, ry) {
     audio.playSfx('splash');
     spawnParticles(rx, ry, '#76cefc', 10);
-    let inReach = false, revived = false;
+    let inReach = false, revived = false, revivedInFarm = 0;
     for (const f of flowers) {
       if (Math.hypot((f.tx + 0.5) * TILE - rx, (f.ty + 0.5) * TILE - ry) < 54) {
         inReach = true;
-        if (!f.watered) { f.watered = true; f.dry = B.FLOWER_DRY_SECS; revived = true; }
+        if (!f.watered) {
+          f.watered = true; f.dry = B.FLOWER_DRY_SECS; revived = true;
+          if (tileInFarm(f.tx, f.ty)) revivedInFarm++;
+        }
       }
     }
     if (revived) {
@@ -2241,6 +2866,7 @@
         msg = '목마른 꽃에 물을 듬뿍 주었어요! 반짝반짝!';
       }
       if (gain) msg += ` · ${gainText(gain)}`;
+      if (revivedInFarm > 0) msg += farmRecord({ type: FQ.EVENT.WATER, units: revivedInFarm }, null);
       showToast(msg);
       saveProgress();
     } else if (inReach) {
@@ -2250,14 +2876,16 @@
     }
   }
 
-  /** 맨손 도구: 주민 대화 -> 집·상점 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 도전, 설산 명상) 순으로 시도한다. */
+  /** 맨손 도구: 주민 대화 -> 농장지기·의뢰 게시판 -> 집·상점·농장 헛간 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 도전, 설산 명상) 순으로 시도한다. */
   function useHand(rx, ry) {
     const vIdx = villagers.findIndex(v => Math.hypot(v.x - player.x, v.y - player.y) < 70);
     if (vIdx >= 0) { talkToVillager(vIdx); return; }
+    if (farmNearWhat()) { farmTalkKeeper(); return; }
     for (const c of cottages) {
       if (Math.hypot((c.tx + 1) * TILE - player.x, (c.ty + 1.8) * TILE - player.y) < 76) {
         if (c.isHome) { toggleHouse(); return; }
         if (c.isShop) { audio.playSfx('door'); openModal('modalShop'); return; }
+        if (c.label.includes('농장')) { farmTalkKeeper(); return; }
       }
     }
     for (const tr of trees) {
@@ -2269,7 +2897,7 @@
     if (under === TILES.FARMLAND || ahead === TILES.FARMLAND) harvestCrop([front, cur]);
     else if (under === TILES.ARENA || ahead === TILES.ARENA) arenaChallenge();
     else if (regionAt(player.x, player.y).id === 'north') meditate();
-    else showToast('나무, 주민, 내 집 문, 농장 밭, 사막 투기장 근처에서 사용해 보세요!');
+    else showToast('나무, 주민, 내 집 문, 농장 밭과 농장지기, 사막 투기장 근처에서 사용해 보세요!');
   }
 
   /** 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과를 한 줄로 알려 준다 (없으면 null). */
@@ -2277,13 +2905,15 @@
     if (fishing) return fishing.biting ? '물고기가 물었어요! 지금 Space를 눌러 당기세요!' : '찌가 움직이길 기다리는 중...';
     if (isIndoors || arena.spectating || !backdrop.classList.contains('hidden')) return null;
     if (activeTool === 0) {
+      const nearFarm = farmNearWhat();
+      if (nearFarm) return nearFarm === 'board' ? FQ.HINT_BOARD : FQ.HINT_KEEPER;
       const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
       const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
       const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
       const under = tileAt(cur[0], cur[1]), ahead = tileAt(front[0], front[1]);
       if (under === TILES.FARMLAND || ahead === TILES.FARMLAND) {
         if (farmReady(front[0], front[1]) || farmReady(cur[0], cur[1])) {
-          return `밭 수확 (Space/E) · 상급 이상 ${pct(B.cropFineChance(growth.intellect, growth.stress))}% · 2개 수확 ${pct(B.doubleHarvestChance(growth.stamina, growth.stress))}%`;
+          return `밭 수확 (Space/E) · 상급 이상 ${pct(B.cropFineChance(growth.intellect, growth.stress))}% · 2개 수확 ${pct(FQ.doubleHarvestChance(growth.stamina, growth.stress, farmRank()))}%`;
         }
         return '이 밭은 다시 자라는 중이에요. 다 자란 작물을 찾아보세요!';
       }
@@ -2379,6 +3009,8 @@
       if (arenaKey(e.code, !!e.repeat)) e.preventDefault();
       return;
     }
+    // Q: 동쪽 농장 퀘스트 창 여닫기 (어디서든)
+    if (e.code === 'KeyQ' && !e.repeat) { farmToggleQuestModal(); return; }
     if (!isIndoors && e.code === 'KeyV' && !e.repeat && backdrop.classList.contains('hidden')) { arenaToggleSpectate(); return; }
     if (!isIndoors && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); performAction(); }
     if (!isIndoors && e.code.startsWith('Digit')) {
@@ -2429,6 +3061,11 @@
     const rect = canvas.getBoundingClientRect();
     const wx = camX + (e.clientX - rect.width / 2) / viewZoom;
     const wy = camY + (e.clientY - rect.height / 2) / viewZoom;
+    // 가까이 있는 농장지기나 의뢰 게시판을 직접 누르면 바로 말을 건다.
+    if (farmNearWhat() && (Math.hypot(wx - keeper.x, wy - (keeper.y - 24)) < 34 || Math.hypot(wx - BOARD_X, wy - (BOARD_Y - 22)) < 34)) {
+      farmTalkKeeper();
+      return;
+    }
     if (Math.hypot(wx - player.x, wy - player.y) < 58) performAction();
     else player.walkTarget = { x: wx, y: wy };
   });
@@ -2456,6 +3093,7 @@
       for (const v of villagers) {
         if (Math.hypot(v.x - player.x, v.y - player.y) < 130) v.emote = { kind: em, t: 4.0 };
       }
+      if (Math.hypot(keeper.x - player.x, keeper.y - player.y) < 130) keeper.emote = { kind: em, t: 4.0 };
     }
     // 감정표현의 보람(매력·사교)은 25초에 한 번만 반영된다.
     if (tryTimedGain('emote', B.EMOTE_COOLDOWN_SECS, B.GAIN_EMOTE)) saveProgress();
@@ -2502,8 +3140,24 @@
     if (id === 'modalGrowth') renderGrowthModal();
     if (id === 'modalProfile') renderProfileModal();
     if (id === 'modalWorldMap') renderWorldMapModal();
+    if (id === 'modalQuest') renderQuestModal();
   }
   document.getElementById('btnBag').addEventListener('click', () => openModal('modalBag'));
+  // 위쪽 '퀘스트' 버튼과 농장 안내 줄의 '퀘스트 보기': 누른 뒤에는 초점을 풀어서,
+  // 창을 Q 키로 닫고 이어서 누르는 Space 가 이 버튼을 다시 누르지 않게 한다.
+  const openQuestFromButton = (e) => {
+    farmOpenQuestModal();
+    if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  };
+  document.getElementById('btnQuest').addEventListener('click', openQuestFromButton);
+  document.getElementById('btnFarmQuest').addEventListener('click', openQuestFromButton);
+  document.getElementById('questBody').addEventListener('click', (e) => {
+    const b = e.target.closest ? e.target.closest('[data-quest]') : null;
+    if (!b) return;
+    if (b.dataset.quest === 'claim') farmClaim();
+    else if (b.dataset.quest === 'order') farmDeliverOrder();
+    else if (b.dataset.quest === 'visit') farmGoVisit();
+  });
   document.getElementById('btnShop').addEventListener('click', () => openModal('modalShop'));
   document.getElementById('btnFestival').addEventListener('click', () => openModal('modalFestival'));
   document.getElementById('btnGrowth').addEventListener('click', () => openModal('modalGrowth'));
@@ -2532,7 +3186,10 @@
         camX = player.x; camY = player.y;
         player.walkTarget = null; fishing = null; lastRegionId = reg.id;
         audio.playSfx('door'); updateStatusHud(); closeModals();
-        showToast(`${reg.name}으로 이동했어요!`);
+        showToast(reg.id === 'west'
+          ? `${reg.name}으로 이동했어요! V 키나 "투기장 관전하기" 버튼으로 경기를 관전해 보세요!`
+          : reg.id === 'east' ? `${reg.name}으로 이동했어요!${FQ.arriveNote(farmQ().chapter)}`
+            : `${reg.name}으로 이동했어요!`);
       };
       card.appendChild(btn);
       list.appendChild(card);
@@ -2755,7 +3412,7 @@
       [
         `이동 속도 +${pct(B.moveSpeedMult(g.stamina, 0) - 1)}%`,
         `투기장 전투력 ${Math.round(arenaPowerNow())} · '${rank.name}' 상대 승률 ${pct(arenaWinChanceNow())}%`,
-        `밭에서 2개 수확 ${pct(B.doubleHarvestChance(g.stamina, g.stress))}% · 나무 열매 덤 ${pct(B.bonusFruitChance(g.stamina, g.stress))}%`,
+        `밭에서 2개 수확 ${pct(FQ.doubleHarvestChance(g.stamina, g.stress, farmRank()))}% · 나무 열매 덤 ${pct(B.bonusFruitChance(g.stamina, g.stress))}%`,
         `과수원 알바 급여 ${pay('orchard')}벨`,
       ],
       [
@@ -2855,7 +3512,7 @@
   function renderGrowthDiaryTab() {
     const trophies = growth.trophies.length
       ? `<div class="gold-text">${growth.trophies.map(esc).join(' · ')}</div>`
-      : '<p class="small-note">콘테스트 우승, 투기장 챔피언 격파, 주민과 단짝 되기로 트로피를 모아 보세요!</p>';
+      : '<p class="small-note">콘테스트 우승, 투기장 챔피언 격파, 주민과 단짝 되기, 동쪽 농장 퀘스트로 트로피를 모아 보세요!</p>';
     const armed = Date.now() < resetArmedUntil;
     document.getElementById('growthPanelDiary').innerHTML =
       `<h3>획득 트로피 ${growth.trophies.length}개</h3>${trophies}`
@@ -2863,7 +3520,7 @@
       + `<div class="diary-box">${growth.diary.slice(-14).map(l => `<div>• ${esc(l)}</div>`).join('')}</div>`
       + '<div class="reset-row">'
       + `<button class="chip-btn${armed ? ' danger' : ''}" data-reset-growth>${armed ? '정말 처음부터 다시 할까요? (한 번 더 누르면 실행)' : '처음부터 다시 육성하기'}</button>`
-      + '<span class="small-note">능력치·리그·랭크·우정·트로피·일기만 처음으로 돌아가요. 벨과 수집품, 가구는 그대로예요.</span>'
+      + '<span class="small-note">능력치·리그·랭크·우정·농장 퀘스트·트로피·일기만 처음으로 돌아가요. 벨과 수집품, 가구는 그대로예요.</span>'
       + '</div>';
     const box = document.querySelector('#growthPanelDiary .diary-box');
     if (box) box.scrollTop = box.scrollHeight;
@@ -2912,7 +3569,7 @@
     resetArmedUntil = 0;
     growthTab = 0;
     audio.playSfx('fanfare');
-    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen(); refreshQuestModalIfOpen();
     showToast('육성 기록을 처음부터 다시 시작했어요! (벨·수집품·가구는 그대로예요)');
   }
 
@@ -3208,6 +3865,7 @@
     elapsed += dt;
     tickGrowthSchedule(dt);
     arenaTick(dt);
+    farmTick(dt);
     if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
     if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
@@ -3425,7 +4083,8 @@
       updateStatusHud();
       showToast(curReg.id === 'west'
         ? `${curReg.name}에 도착했어요! V 키로 투기장 경기를 관전해 보세요!`
-        : `${curReg.name}에 도착했어요!`);
+        : curReg.id === 'east' ? `${curReg.name}에 도착했어요!${FQ.arriveNote(farmQ().chapter)}`
+          : `${curReg.name}에 도착했어요!`);
     }
   }
 
@@ -3563,6 +4222,8 @@
     furniture.filter(f => f.kind !== 'picnic').forEach(f => drawList.push({ y: (f.ty + 0.65) * TILE, draw: () => drawFurniture(f, tod.glow) }));
     drops.forEach(d => drawList.push({ y: d.y, draw: () => { ctx.fillStyle = d.kind === 'apple' ? '#ec4442' : d.kind === 'peach' ? '#fc92a4' : '#f89c2c'; ctx.beginPath(); ctx.arc(d.x, d.y - d.z, 7, 0, Math.PI * 2); ctx.fill(); } }));
     villagers.forEach(v => drawList.push({ y: v.y, draw: () => drawVillager(v) }));
+    drawList.push({ y: keeper.y, draw: drawKeeper });
+    drawList.push({ y: BOARD_Y, draw: drawQuestBoard });
     // 도전 경기에 선수로 나간 플레이어는 경기장의 선수로 대신 그린다.
     for (const r of remotes.values()) {
       if ((!r.simulated || showDemoVisitors) && r.id !== scene.hideRemote) drawList.push({ y: r.y, draw: () => drawHuman(r, !r.simulated) });
@@ -3605,6 +4266,7 @@
     }
 
     villagers.forEach(v => { if (v.bubble) drawBubble(v.x, v.y - 68, v.name, v.bubble.text, '#fffaec'); });
+    if (keeper.bubble) drawBubble(keeper.x, keeper.y - 74, keeper.name, keeper.bubble.text, '#f4fbe6');
     for (const r of remotes.values()) if ((!r.simulated || showDemoVisitors) && r.bubble && r.id !== scene.hideRemote) drawBubble(r.x, r.y - 72, r.name, r.bubble.text, '#f0fcf8');
     if (player.bubble && !scene.hideLocal) drawBubble(player.x, player.y - 74, player.name, player.bubble.text, '#fffef6');
     ctx.restore();
@@ -3916,13 +4578,34 @@
     ctx.fillStyle = '#fff'; ctx.font = '600 11px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name, x, y + 4);
   }
 
+  /** 말풍선. 긴 말은 여러 줄로 나눠서 글이 풍선 밖으로 넘치지 않게 한다 (줄이 늘면 풍선이 위로 자란다). */
   function drawBubble(x, y, speaker, text, bg) {
     const label = `${speaker}: ${text}`;
     ctx.font = '600 11.5px "Noto Sans KR", sans-serif';
-    const w = Math.min(280, Math.max(110, ctx.measureText(label).width + 24));
-    ctx.fillStyle = bg; roundRect(x - w / 2, y - 14, w, 26, 12); ctx.fill();
+    const MAX = 256, LINE = 15;
+    const wide = (t) => ctx.measureText(t).width > MAX;
+    const lines = [];
+    let line = '';
+    for (const word of label.split(' ')) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && wide(next)) { lines.push(line); line = word; } else line = next;
+      // 띄어쓰기 없이 아주 긴 말은 글자 단위로 끊는다.
+      while (line.length > 1 && wide(line)) {
+        let cut = line.length - 1;
+        while (cut > 1 && wide(line.slice(0, cut))) cut--;
+        lines.push(line.slice(0, cut));
+        line = line.slice(cut);
+      }
+    }
+    if (line) lines.push(line);
+    let widest = 0;
+    for (const l of lines) widest = Math.max(widest, ctx.measureText(l).width);
+    const w = Math.max(110, widest + 24);
+    const extra = (lines.length - 1) * LINE;
+    ctx.fillStyle = bg; roundRect(x - w / 2, y - 14 - extra, w, 26 + extra, 12); ctx.fill();
     ctx.strokeStyle = '#ba9a6e'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.fillStyle = '#483426'; ctx.textAlign = 'center'; ctx.fillText(label, x, y + 3);
+    ctx.fillStyle = '#483426'; ctx.textAlign = 'center';
+    lines.forEach((l, i) => ctx.fillText(l, x, y + 3 - extra + i * LINE));
   }
 
   function renderMinimap() {
@@ -3942,6 +4625,8 @@
     tag(25, mmCanvas.height / 2, '서·투기장', '#9c3e1c');
     tag(mmCanvas.width - 25, mmCanvas.height / 2, '동·농장', '#2a6c26');
     villagers.forEach(v => { mmCtx.fillStyle = '#f48470'; mmCtx.beginPath(); mmCtx.arc((v.x / (MAP_W * TILE)) * mmCanvas.width, (v.y / (MAP_H * TILE)) * mmCanvas.height, 2.5, 0, Math.PI * 2); mmCtx.fill(); });
+    // 농장지기: 알릴 일이 있으면 금빛, 아니면 초록 점
+    mmCtx.fillStyle = farmKeeperAlert() ? '#ffb41e' : '#3e9a4a'; mmCtx.beginPath(); mmCtx.arc((keeper.x / (MAP_W * TILE)) * mmCanvas.width, (keeper.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill();
     mmCtx.fillStyle = '#ffe03a'; mmCtx.beginPath(); mmCtx.arc((player.x / (MAP_W * TILE)) * mmCanvas.width, (player.y / (MAP_H * TILE)) * mmCanvas.height, 4, 0, Math.PI * 2); mmCtx.fill();
   }
 
@@ -3985,7 +4670,22 @@
       openModal(openId);
     } else if (params.get('open') === 'arena') {
       arenaOpenAtStart(params.get('at'));
+    } else if (params.get('open') === 'quest' || params.get('open') === 'farm') {
+      // ?open=quest (퀘스트 창), ?open=quest&at=ready|deliver|mid|orders|wait|done (꾸민 장면), ?open=farm (농장지기 앞)
+      farmOpenAtStart(params.get('open') === 'quest', params.get('at'));
     }
+  }
+
+  // 화면 구석에 지금 버전을 적어 둔다 (새 버전이 반영됐는지 눈으로 확인하는 용도).
+  {
+    const tag = document.getElementById('buildTag');
+    if (tag && window.LEAF_BUILD) tag.textContent = `버전 ${window.LEAF_BUILD}`;
+  }
+  // 게임을 켜 둔 사이에 새 버전이 올라오면 한 번 알려 준다 (버튼은 index.html 의 버전 확인이 띄운다).
+  {
+    const tellUpdate = () => showToast('새 버전이 올라왔어요! 왼쪽 위의 "새 버전 받기"를 누르면 바로 바뀌어요. (진행 상황은 그대로예요)');
+    if (window.LEAF_UPDATE) tellUpdate();
+    if (typeof window.addEventListener === 'function') window.addEventListener('leaf-update', tellUpdate);
   }
 
   // 자동 점검(tools/web_smoke.mjs)이 게임 규칙을 직접 불러 볼 수 있게 하는 훅. 평소에는 아무 일도 하지 않는다.
@@ -4000,12 +4700,20 @@
       performAction, selectTool, update, render, openModal, closeModals, toggleHouse,
       enterContest, startSchedule, resetGrowth, contextHint, updateContextHint, saveProgress,
       activityPreview, activityLabel, growthRank, tileAt, fishSpotAt, farmReady,
+      // 동쪽 농장 퀘스트
+      FQ, keeper,
+      farm: {
+        state: farmQ, rank: farmRank, inRegion: farmInRegion, bag: farmBagCounts, give: farmGiveCrop, nearWhat: farmNearWhat,
+        claimReady: farmClaimReady, orderOpen: farmOrderOpen, orderReady: farmOrderReady, alert: farmKeeperAlert,
+        claim: farmClaim, deliverOrder: farmDeliverOrder, talk: farmTalkKeeper, visit: farmGoVisit,
+        tracker: farmTracker, teaser: farmTeaser, updateHud: updateFarmHud, renderModal: renderQuestModal,
+      },
       // 투기장 관전 모드
       S,
       arena: {
         state: () => arena,
         now: arenaNow, tick: arenaTick, scene: arenaScene, hud: arenaHudData, teaser: arenaTeaser, updateHud: updateArenaHud,
-        toggle: arenaToggleSpectate, enter: arenaEnterSpectate, exit: arenaExitSpectate,
+        toggle: arenaToggleSpectate, enter: arenaEnterSpectate, exit: arenaExitSpectate, goWatch: arenaGoWatch,
         challenge: arenaChallenge, skip: arenaSkip, cheer: arenaCheer, predict: arenaPredict,
         onRemoteDuel: arenaOnRemoteDuel, camera: () => ({ camX, camY, viewZoom }),
       },
@@ -4019,6 +4727,7 @@
     render();
     updateContextHint();
     updateArenaHud();
+    updateFarmHud();
     const profEl = document.getElementById('modalProfile');
     if (profEl && !profEl.classList.contains('hidden')) {
       const pc = document.getElementById('portraitCanvas');

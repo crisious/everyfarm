@@ -46,6 +46,10 @@
   const U_STRIKE_END = 0.62;
 
   const WATCH_MIN_SECS = 6;
+  // 관전할 때 내 캐릭터가 서는 자리 (투기장 중심 기준 px): 경기장 남쪽 가장자리
+  const WATCH_SPOT = [60, 150];
+  // 선수들이 싸우는 자리의 반너비·반높이. 이 안에 서 있던 관전자는 관람 자리로 비켜 선다.
+  const FIGHT_ZONE = [232, 96];
   const WATCH_STRESS_RELIEF = 2;
   const PREDICT_BASE = 28;
   const PREDICT_MIN = 30;
@@ -716,6 +720,8 @@
         watchMin: WATCH_MIN_SECS,
         watchRelief: WATCH_STRESS_RELIEF,
         arenaCenter: [ARENA_CX, ARENA_CY],
+        watchSpot: WATCH_SPOT,
+        fightZone: FIGHT_ZONE,
       },
       specials: SPECIAL_NAMES,
       playerSpecial: PLAYER_SPECIAL,
@@ -736,7 +742,7 @@
     EXH_BEATS, DUEL_BEATS, PREDICT_LOCK_SECS,
     ARENA_CX, ARENA_CY, HALF_GAP, CENTER_X_MIN, CENTER_X_MAX, CENTER_Y_LIMIT, KO_SLIDE, GATE_X, GATE_WEST_X,
     U_WIND, U_HIT, U_SETTLE, U_STRIKE_END,
-    WATCH_MIN_SECS, WATCH_STRESS_RELIEF, PREDICT_BASE, PREDICT_MIN, PREDICT_MAX,
+    WATCH_MIN_SECS, WATCH_STRESS_RELIEF, WATCH_SPOT, FIGHT_ZONE, PREDICT_BASE, PREDICT_MIN, PREDICT_MAX,
     SPECIAL_NAMES, PLAYER_SPECIAL, RANK_COLORS, PLAYER_COLOR, RANK_BODY, crowdSpots,
     KIND, ACT, PHASE, BANNER, MOTION, lands,
     makeRng, mixSeed, defaultGates, buildScript,
