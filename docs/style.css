@@ -1423,8 +1423,147 @@ body.spectating .farm-teaser {
   display: none;
 }
 
+/* ---- 계절 축제 한마당: 위쪽 '축제' 버튼의 알림 점, 축제 창 ---- */
+
+/* 위쪽 '축제' 버튼: 무대에 오를 수 있거나 건넬 재료가 모이면 금빛 점이 뜬다. */
+.pill-btn.fest-btn {
+  position: relative;
+  background: #ffe9f1;
+  border-color: #d8769c;
+  color: #8a2e56;
+}
+.pill-btn.fest-btn:hover {
+  background: #ffdbe8;
+}
+.pill-btn.fest-btn.notify::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffc21e;
+  border: 2px solid #fffaec;
+  box-shadow: 0 0 0 1px #a8701a;
+  animation: quest-dot 1.1s ease-in-out infinite;
+}
+
+.quest-say.fest-say {
+  background: #fff3f8;
+  border-color: #f0b4cc;
+}
+.quest-say.fest-say b {
+  color: #c04878;
+}
+.quest-rank.fest-rank {
+  background: #fff3f8;
+  border-color: #f0b4cc;
+}
+.quest-rank.fest-rank .quest-rank-head {
+  color: #b03e6c;
+}
+
+/* 도장판: 미션 카드 두 줄씩, 재료 건네기 카드는 한 줄을 다 쓴다 */
+.fest-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.fest-card.offer {
+  grid-column: 1 / -1;
+}
+.fest-card .quest-card-head,
+.fest-stage .quest-card-head {
+  color: #8a3a5e;
+}
+.quest-card.fest-card.stamped {
+  background: #f1f7e6;
+  border-color: #a8c48a;
+}
+.fest-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.fest-tag {
+  flex-shrink: 0;
+  padding: 0 7px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fest-tag.tag0 {
+  background: #d8ecfa;
+  color: #2c5c86;
+}
+.fest-tag.tag1 {
+  background: #f0dcfa;
+  color: #74388e;
+}
+.fest-tag.tag2 {
+  background: #e0f0c8;
+  color: #3c6a1e;
+}
+
+.fest-expect {
+  margin: 5px 0 2px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #b0562a;
+}
+.fest-status {
+  font-size: 12.2px;
+  font-weight: 700;
+  color: #3a5676;
+}
+.fest-stage .quest-actions {
+  justify-content: center;
+  margin: 8px 0 6px;
+}
+
+.fest-medals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.fest-medal {
+  background: #f8efd9;
+  border: 1.5px solid transparent;
+  border-radius: 9px;
+  padding: 3px 10px;
+  font-size: 11.8px;
+}
+.fest-medal.expected {
+  background: #fff3c8;
+  border-color: #e2bc58;
+  font-weight: 700;
+}
+.fest-medal.got::before {
+  content: '★ ';
+  color: #d89a1e;
+}
+
+/* 퀘스트 창과 육성 창에 보이는 축제 한 칸 */
+.fest-link {
+  background: #fff3f8;
+  border: 1.5px solid #f0b4cc;
+  border-radius: 12px;
+  padding: 7px 12px;
+  font-size: 12.6px;
+  line-height: 1.5;
+}
+.quest-card.fest-link {
+  background: #fff3f8;
+  border-color: #f0b4cc;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .pill-btn.quest-btn.notify::after {
+  .pill-btn.quest-btn.notify::after,
+  .pill-btn.fest-btn.notify::after {
     animation: none;
   }
 }
@@ -1645,7 +1784,9 @@ body.spectating .build-tag {
     white-space: nowrap;
   }
   .effect-grid,
-  .challenge-grid {
+  .challenge-grid,
+  .fest-grid,
+  .fest-medals {
     grid-template-columns: 1fr;
   }
   .next-note {

@@ -3,11 +3,13 @@
 // 육성으로 올린 능력치가 섬 콘텐츠에 주는 효과(밸런스)의 공식과 표는 balance.js(LeafBalance)에 있다.
 // 서쪽 투기장의 경기 내용은 arena_show.js(LeafArenaShow), 경기 장면 그리기는 arena_view.js(LeafArenaView)에 있다.
 // 동쪽 농장 퀘스트(이야기 퀘스트·납품 주문·농부 등급)의 규칙과 문구는 farm_quest.js(LeafFarmQuest)에 있다.
+// 계절 축제 한마당(축제 도장판·축제 무대·축제 등급)의 규칙과 문구는 festival.js(LeafFestival)에 있다.
 (() => {
   const B = window.LeafBalance;
   const S = window.LeafArenaShow;
   const AV = window.LeafArenaView;
   const FQ = window.LeafFarmQuest;
+  const FS = window.LeafFestival;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -26,7 +28,7 @@
     {
       id: 'village', name: '중앙 · 나뭇잎 마을', bg: '#e2f6e0', fg: '#348244',
       tx: VOX + 13.0, ty: VOY + 12.6,
-      desc: '내 집, 도토리 상점, 축제 광장과 동물 친구들이 사는 평화로운 본섬이에요.',
+      desc: '내 집, 도토리 상점, 축제 광장과 동물 친구들이 사는 평화로운 본섬이에요. 광장 옆 축제 무대의 축제지기 라온에게 말을 걸어(F 키) 축제 도장판을 채우고 무대에 올라 보세요.',
     },
     {
       id: 'east', name: '동쪽 · 평원 숲 농장', bg: '#eaf6d4', fg: '#44802c',
@@ -334,7 +336,7 @@
       name: '복실이', species: 'puppy', x: (VOX + 9.2) * TILE, y: (VOY + 13.8) * TILE, tx: (VOX + 9.2) * TILE, ty: (VOY + 13.8) * TILE,
       fx: 1, fy: 0, walk: 0, wait: 5, fur: '#f4d6a6', shirt: '#ec7680', accent: '#b0784a',
       bubble: { text: '꽃에 물을 주니까 향기가 솔솔~', t: 10 }, emote: { kind: 'heart', t: 8 },
-      lines: ['꽃에 물을 주니까 향기가 솔솔~', '북쪽 설산 산맥엔 일 년 내내 하얀 눈이 내린대, 멍!', '남쪽 다도해 섬들 사이로 나무 다리가 쭉 이어져 있어!'],
+      lines: ['꽃에 물을 주니까 향기가 솔솔~', '북쪽 설산 산맥엔 일 년 내내 하얀 눈이 내린대, 멍!', '남쪽 다도해 섬들 사이로 나무 다리가 쭉 이어져 있어!', '광장 옆 축제 무대에서 축제지기 라온이 도장판을 나눠 준대, 멍!'],
     },
     {
       name: '모찌', species: 'cat', x: (VOX + 18.0) * TILE, y: (VOY + 10.2) * TILE, tx: (VOX + 18.0) * TILE, ty: (VOY + 10.2) * TILE,
@@ -356,6 +358,14 @@
     name: FQ.KEEPER_NAME, x: FQ.KEEPER_SPOT[0] * TILE, y: FQ.KEEPER_SPOT[1] * TILE, fx: -0.5, fy: 0.9, walk: 0,
     skin: '#ffe0c4', hair: '#7a4a2a', shirt: '#7ab85a',
     ...FQ.KEEPER_LOOK,
+    bubble: null, emote: null, greetWait: 0,
+  };
+
+  // 본섬 광장 옆 축제 무대의 축제지기. 무대 위에 늘 서서 축제 도장판과 무대를 안내한다.
+  const host = {
+    name: FS.HOST_NAME, x: FS.HOST_SPOT[0] * TILE, y: FS.HOST_SPOT[1] * TILE, fx: -0.3, fy: 1, walk: 0,
+    skin: '#ffe0c4', hair: '#6a4a8a', shirt: '#f2849e',
+    ...FS.HOST_LOOK,
     bubble: null, emote: null, greetWait: 0,
   };
 
@@ -484,6 +494,33 @@
     return d;
   }
 
+  /** 계절 축제 한마당의 진행 상태 (육성 기록과 함께 저장되고, 함께 처음으로 돌아간다) */
+  function defaultFestival() {
+    // cards = 계절별 도장판의 진행 값, best = 계절별 무대의 최고 메달(없으면 -1), shows = 무대에 오른 횟수, fame = 축제 명성
+    // stageReadyAt = 무대에 다시 오를 수 있는 시각(ms), fireworkAt = 폭죽이 다시 도장판에 세어지는 시각(ms), met = 축제지기와 인사를 나눴는가
+    return {
+      cards: [0, 1, 2, 3].map(() => FS.emptyCard()), best: [-1, -1, -1, -1], shows: 0, fame: 0,
+      stageReadyAt: 0, fireworkAt: 0, met: false,
+    };
+  }
+  function normalizeFestival(f, now) {
+    const d = defaultFestival();
+    if (!f || typeof f !== 'object') return d;
+    const int = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : lo);
+    // 대기 시각은 그 대기의 최대 길이를 넘지 않게 한다 (기기 시계가 바뀌어도 영영 잠기지 않도록).
+    const ts = (v, maxSecs) => (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(v, now + maxSecs * 1000)) : 0);
+    const cards = Array.isArray(f.cards) ? f.cards : [];
+    const best = Array.isArray(f.best) ? f.best : [];
+    d.cards = [0, 1, 2, 3].map(s => FS.normalizeCard(s, Array.isArray(cards[s]) ? cards[s] : null));
+    d.best = [0, 1, 2, 3].map(s => int(best[s], -1, FS.MEDAL_NAMES.length - 1));
+    d.shows = int(f.shows, 0, 999999);
+    d.fame = int(f.fame, 0, 999999);
+    d.stageReadyAt = ts(f.stageReadyAt, FS.STAGE_COOLDOWN_SECS);
+    d.fireworkAt = ts(f.fireworkAt, FS.FIREWORK_COUNT_SECS);
+    d.met = f.met === true;
+    return d;
+  }
+
   function defaultGrowth() {
     return {
       day: 1, stamina: 25, intellect: 22, artistry: 26, charm: 24, social: 28, grace: 22, stress: 8,
@@ -506,6 +543,7 @@
       // 승패는 정해졌지만 아직 경기 장면이 끝나지 않은 대련 (창을 닫았다 열면 이어서 결과를 반영한다)
       pendingDuel: null,
       farmQuest: defaultFarmQuest(),
+      festival: defaultFestival(),
       balanceVer: BALANCE_VER,
     };
   }
@@ -555,6 +593,7 @@
       };
     }
     out.farmQuest = normalizeFarmQuest(g.farmQuest, now);
+    out.festival = normalizeFestival(g.festival, now);
     out.balanceVer = g.balanceVer;
     return out;
   }
@@ -798,12 +837,13 @@
     // 잴 수 없을 때는 마지막으로 잰 자리를 그대로 쓴다.
     if (bottom > 0) root.style.setProperty('--toast-top', `${Math.round(bottom + 8)}px`);
   }
-  function showToast(msg) {
+  /** 화면 위쪽에 안내를 잠깐 띄운다. ms = 띄워 두는 시간 */
+  function showToast(msg, ms = 3200) {
     toastEl.textContent = msg;
     placeToast();
     toastEl.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+    toastTimer = setTimeout(() => toastEl.classList.add('hidden'), ms);
   }
 
   const chatLogEl = document.getElementById('chatLog');
@@ -920,7 +960,8 @@
     fireworks.push({ x, y, age: 0, maxAge: 1.45, color });
   }
 
-  function launchFireworks() {
+  /** 광장 하늘에 축제 폭죽 세 발. note = 안내 끝에 붙일 말 (축제 도장판 진행) */
+  function launchFireworks(note = '') {
     if (isIndoors) toggleHouse();
     const palette = ['#ff7298', '#ffdc52', '#66e0ff', '#c090ff', '#80f6a8'];
     for (let i = 0; i < 3; i++) {
@@ -932,7 +973,7 @@
     }
     audio.playSfx('firework');
     player.emote = { kind: 'joy', t: 4 };
-    showToast('팡팡! 광장 하늘에 축제 불꽃이 터졌어요!');
+    showToast('팡팡! 광장 하늘에 축제 불꽃이 터졌어요!' + note);
   }
 
   function myAppearanceMsg(type) {
@@ -1052,6 +1093,8 @@
     for (const f of furniture) if (f.kind !== 'picnic' && f.kind !== 'arch' && Math.hypot(px - (f.tx + 0.5) * TILE, py - (f.ty + 0.55) * TILE) < 15) return true;
     // 농장지기와 의뢰 게시판
     if (Math.hypot(px - keeper.x, py - keeper.y) < 14 || Math.hypot(px - BOARD_X, py - BOARD_Y) < 15) return true;
+    // 축제 무대 위의 축제지기
+    if (Math.hypot(px - host.x, py - host.y) < 14) return true;
     return false;
   }
   function isPathClear(x0, y0, x1, y1) {
@@ -1095,6 +1138,7 @@
     const sell = B.sellPrice(fish.price, growth.intellect);
     let msg = `[${B.RARITY_NAMES[fish.rarity]}] '${fish.name}'을(를) 낚았어요! (판매가 ${sell}벨)`;
     if (gain) msg += ` · ${gainText(gain)}`;
+    msg += festRecord(FS.EV.FISH, 1);
     showToast(msg);
     if (rare) addChat('낚시', `${player.name} 님이 [${B.RARITY_NAMES[fish.rarity]}] ${fish.name}을(를) 낚았습니다!`, true);
     saveProgress();
@@ -1144,6 +1188,7 @@
     else msg = `단짝 ${v.name}와(과) 즐겁게 이야기했어요! ${heartsTxt}`;
     if (gift > 0) { msg += ` · 선물로 ${gift}벨을 받았어요!`; audio.playSfx('coin'); }
     if (bestFriend) audio.playSfx('fanfare');
+    msg += festRecord(FS.EV.TALK, 1);
     showToast(msg);
     saveProgress(); updateStatusHud();
   }
@@ -1174,6 +1219,7 @@
       : `나무를 흔들어 ${fruitName} ${total}개가 떨어졌어요!`;
     if (gain) msg += ` · ${gainText(gain)}`;
     if (tileInFarm(tr.tx, tr.ty)) msg += farmRecord({ type: FQ.EVENT.FRUIT, units: total }, null);
+    msg += festRecord(FS.EV.FRUIT, total);
     showToast(msg);
     saveProgress();
   }
@@ -1223,6 +1269,7 @@
     if (isDouble) msg += ' · 체력 덕분에 2개!';
     if (gain) msg += ` · ${gainText(gain)}`;
     msg += farmRecord({ type: FQ.EVENT.HARVEST, crop, quality, units: count }, bagBefore);
+    msg += festRecord(FS.EV.HARVEST, count);
     showToast(msg);
     saveProgress();
   }
@@ -1367,8 +1414,9 @@
     const msg = FQ.claimToast(def, rankUp);
     addChat('농장', msg, true);
     if (q.chapter >= FQ.CHAPTERS.length) addChat('농장', FQ.MSG_STORY_DONE, true);
+    const festNote = festRecord(FS.EV.FARM_QUEST, 1);
     saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
-    farmTell(msg, true);
+    farmTell(msg + festNote, true);
     return true;
   }
 
@@ -1405,8 +1453,9 @@
     questSay = FQ.ORDER_THANKS;
     keeper.bubble = { text: questSay, t: 6.5 };
     spawnParticles(BOARD_X, BOARD_Y - 30, '#ffd65c', 12);
+    const festNote = festRecord(FS.EV.FARM_QUEST, 1);
     saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
-    farmTell(msg, true);
+    farmTell(msg + festNote, true);
     return true;
   }
 
@@ -1494,7 +1543,7 @@
     const q = farmQ();
     return JSON.stringify([
       q.chapter, q.prog, q.rep, q.ordersDone, q.met, farmOrderWait() > 0, farmBagCounts(), farmInRegion(), seasonIdx,
-      questSay, questFlash && questFlash.text,
+      questSay, questFlash && questFlash.text, festCard(), festStageWait() > 0,
     ]);
   }
 
@@ -1580,6 +1629,14 @@
       html += `<p class="small-note">${esc(U.orderInfo)}</p>`;
     }
 
+    // 계절 축제와 이어지는 농장 미션 (축제 도장판)
+    html += `<div class="challenge-title section"><h3>${esc(FS.UI.questHead)}</h3></div>`
+      + '<div class="quest-card fest-link">'
+      + `<div class="fest-status" id="questFestLine">${esc(festTracker())}</div>`
+      + `<div class="small-note">${esc(FS.tagLine(seasonIdx, festCard(), FS.TAG.FARM))}</div>`
+      + `<div class="quest-actions"><button class="pill-btn small" data-quest="festival">${esc(FS.UI.questButton)}</button></div>`
+      + '</div>';
+
     // 이야기 목록
     html += `<div class="challenge-title section"><h3>${esc(U.listHead)}</h3></div><div class="quest-list">`;
     FQ.CHAPTERS.forEach((c, i) => {
@@ -1613,6 +1670,8 @@
       const waitEl = arenaEl('questBody').querySelector('#questOrderWait');
       if (waitEl) setText(waitEl, FQ.orderWaitText(wait));
     }
+    const festEl = arenaEl('questBody').querySelector('#questFestLine');
+    if (festEl) setText(festEl, festTracker());
   }
 
   /** 퀘스트 알림 표시: 통통 튀는 금빛 느낌표 */
@@ -1707,6 +1766,617 @@
     updateFarmHud();
   }
 
+  // ---- 계절 축제 한마당: 축제 도장판 · 축제 무대 · 축제 등급 ----
+  // 규칙·표·문구는 festival.js(LeafFestival)에 있고, 여기서는 게임 상태·화면과 잇는다.
+  // 섬 활동·육성(스케줄·콘테스트·투기장)·농장(수확·퀘스트·작물 건네기)을 하면 지금 계절의 도장판에 도장이 찍히고,
+  // 무대 점수는 육성으로 키운 능력치와 컨디션, 모은 도장, 농부 등급, 축제 등급으로 정해진다.
+  // 진행 상황은 육성 기록(growth.festival)에 들어 있어서 함께 저장되고 함께 처음으로 돌아간다.
+
+  /** 축제 창 맨 위에 보여 줄 축제지기의 한마디 (없으면 지금 상황에 맞는 말을 고른다) */
+  let festSay = null;
+  /** 축제 창에서 방금 한 일의 결과 { text, good } (창이 안내를 가리므로 창 안에도 적어 준다) */
+  let festFlash = null;
+  let festLastKey = '';
+  /** 방금 마친 무대의 연출 { t: 남은 시간, medal, score, season, left: 남은 폭죽, next: 다음 폭죽까지, petal: 다음 꽃가루까지 } */
+  let festShow = null;
+
+  const STAGE_X = FS.STAGE_SPOT[0] * TILE, STAGE_Y = FS.STAGE_SPOT[1] * TILE;
+  const STAGE_HW = FS.STAGE_HALF[0] * TILE, STAGE_HH = FS.STAGE_HALF[1] * TILE;
+  const PERFORM_X = FS.PERFORM_SPOT[0] * TILE, PERFORM_Y = FS.PERFORM_SPOT[1] * TILE;
+  // 계절마다 다른 무대 빛깔: 삼각 깃발 넷, 뒷막, 융단, 융단 테두리, 꽃가루 둘
+  const FEST_COLORS = [
+    { flags: ['#ffb2cc', '#fff6ea', '#9ae0b0', '#ffe080'], curtain: '#e8769c', carpet: '#f8b4cc', trim: '#d85c88', petals: ['#ffbace', '#fff0f6'] },
+    { flags: ['#ff6e7a', '#62cef4', '#ffd648', '#70de94'], curtain: '#3c86cc', carpet: '#7cc8f0', trim: '#2a6cac', petals: ['#ffdc52', '#66e0ff'] },
+    { flags: ['#ec7636', '#f6bc40', '#c64c38', '#f6e2b0'], curtain: '#b8542e', carpet: '#eca45c', trim: '#94401e', petals: ['#ee7236', '#f6ba38'] },
+    { flags: ['#8ac6f8', '#fcfeff', '#ffe074', '#ec6c7a'], curtain: '#4a70bc', carpet: '#a8c8f0', trim: '#34549a', petals: ['#f8fcff', '#cfe6ff'] },
+  ];
+  // 메달별 현수막 빛깔 (참가상, 동메달, 은메달, 금메달, 별빛 메달, 전설 메달)
+  const MEDAL_COLORS = [
+    { bg: '#f6f0e2', line: '#b8a888', fg: '#5a4a36' }, { bg: '#f2cca4', line: '#b0703c', fg: '#5a3414' },
+    { bg: '#e8eef4', line: '#8a9aac', fg: '#36465a' }, { bg: '#ffe27a', line: '#c8961e', fg: '#6a440a' },
+    { bg: '#dce6ff', line: '#6a84d8', fg: '#2c3e8a' }, { bg: '#f8d6ff', line: '#b05cd0', fg: '#6a2488' },
+  ];
+  const FIREWORK_PALETTE = ['#ff7298', '#ffdc52', '#66e0ff', '#c090ff', '#80f6a8'];
+
+  function festQ() { return growth.festival; }
+  function festRank() { return FS.rankFor(festQ().fame); }
+  /** 지금 계절의 도장판 */
+  function festCard() { return festQ().cards[seasonIdx]; }
+  function festStamps() { return FS.stampCount(seasonIdx, festCard()); }
+  /** 무대에 다시 오를 수 있을 때까지 남은 초 */
+  function festStageWait() { return cdLeft(festQ().stageReadyAt); }
+  /** 지금 본섬(축제 광장이 있는 나뭇잎 마을)에 서 있는가 (무대와 재료 건네기는 여기서만 할 수 있다) */
+  function festInPlaza() { return !isIndoors && regionAt(player.x, player.y).id === 'village'; }
+  /** 축제 열기: 모은 도장 · 농부 등급 · 축제 등급 */
+  function festSpirit() { return FS.spirit(festStamps(), farmRank(), festRank()); }
+  /** 지금 능력치로 셈한 이 계절 무대의 능력치 점수 */
+  function festBase() { return FS.stageBase(seasonIdx, growth); }
+  /** 이 계절에 건넬 작물이 가방에 몇 개 있는가 (품질은 가리지 않는다) */
+  function festOfferHave() {
+    const c = farmBagCounts()[FS.FESTIVALS[seasonIdx].offerCrop];
+    return c[0] + c[1] + c[2];
+  }
+  function festOfferDone() {
+    const i = FS.missionIndex(seasonIdx, FS.EV.OFFER);
+    return i < 0 || FS.missionDone(seasonIdx, i, festCard());
+  }
+  /** 지금 재료를 건넬 수 있는가 (아직 안 건넸고 가방에 다 모였다) */
+  function festOfferReady() { return !festOfferDone() && !!FQ.deliverPlan(FS.offerNeed(seasonIdx), 0, farmBagCounts()); }
+  function festStageReady() { return festStamps() >= FS.STAGE_MIN_STAMPS && festStageWait() <= 0; }
+  /** 축제지기 머리 위와 '축제' 버튼에 알림을 띄울 때: 아직 인사 전, 무대에 오를 수 있을 때, 건넬 재료가 다 모였을 때 */
+  function festAlert() { return !festQ().met || festStageReady() || festOfferReady(); }
+  /** 지금 진행 상황 한 줄 */
+  function festTracker() { return FS.trackerLine(seasonIdx, festCard(), festStageWait()); }
+  /** 무대 카드 아래에 적는 지금 상태 한 줄 */
+  function festStageStatus() { return schedActiveSlot >= 0 ? FS.MSG_BUSY : festTracker(); }
+
+  /** 축제 명성을 올린다. 등급이 올랐으면 새 등급 번호를, 아니면 -1 을 돌려준다. */
+  function festAddFame(amount) {
+    const q = festQ();
+    const before = FS.rankFor(q.fame);
+    q.fame += amount;
+    const after = FS.rankFor(q.fame);
+    if (after <= before) return -1;
+    pushDiary(FS.rankDiary(after));
+    if (after >= FS.RANK_NAMES.length - 1) addTrophy(FS.TOP_RANK_TROPHY);
+    return after;
+  }
+
+  /**
+   * 일 하나를 지금 계절의 도장판에 반영한다. 도장이 찍히면 그 자리에서 보상(벨·능력치·명성)을 준다.
+   * 돌려주는 값: { mission, stamped, note: 안내 끝에 붙일 말, rankUp: 새 축제 등급(-1 이면 그대로) }, 달라진 게 없으면 null
+   */
+  function festApply(kind, units) {
+    const q = festQ();
+    const s = seasonIdx;
+    const res = FS.applyEvent(s, q.cards[s], kind, units);
+    if (res.mission < 0) return null;
+    q.cards[s] = res.card;
+    const i = res.mission;
+    // 보상은 도장이 찍히는 순간의 등급으로 셈한다.
+    const rank = festRank();
+    let note = FS.progressNote(s, i, res.card[i], rank);
+    let rankUp = -1;
+    if (res.stamped) {
+      const m = FS.FESTIVALS[s].missions[i];
+      bells += FS.stampBells(rank);
+      applyGain(m.gain);
+      if (m.kind === FS.EV.OFFER) farmAddRep(FS.OFFER_FARM_REP);
+      rankUp = festAddFame(FS.STAMP_FAME);
+      const up = rankUp >= 0 ? FS.rankUpNote(rankUp) : '';
+      note += up;
+      addChat('축제', FS.stampChat(s, i, rank, festStamps()) + up, true);
+      audio.playSfx('coin');
+      host.emote = { kind: 'sparkle', t: 3.5 };
+      updateStatusHud(); refreshGrowthModalIfOpen();
+    }
+    return { mission: i, stamped: res.stamped, note, rankUp };
+  }
+  /** 섬·육성·농장에서 한 일을 도장판에 반영하고, 그 일의 안내 끝에 붙일 말을 돌려준다 (달라진 게 없으면 빈 글). */
+  function festRecord(kind, units) {
+    const r = festApply(kind, units);
+    return r ? r.note : '';
+  }
+
+  /** 축제 창에서 한 일의 결과를 화면 안내와 창 안 양쪽에 알린다. */
+  function festTell(text, good, ms) {
+    festFlash = { text, good: !!good };
+    showToast(text, ms);
+    if (!good) audio.playSfx('pop');
+    refreshFestivalModalIfOpen();
+  }
+
+  /** 축제 창의 폭죽 버튼: 폭죽을 쏘고, 이 계절 도장판에 폭죽 미션이 남아 있으면 센다 (8초에 한 번). */
+  function festFireworkButton() {
+    const q = festQ();
+    let note = '';
+    const i = FS.missionIndex(seasonIdx, FS.EV.FIREWORK);
+    if (i >= 0 && !FS.missionDone(seasonIdx, i, festCard())) {
+      const wait = cdLeft(q.fireworkAt);
+      if (wait > 0) note = FS.fireworkWaitNote(wait);
+      else { q.fireworkAt = cdAfter(FS.FIREWORK_COUNT_SECS); note = festRecord(FS.EV.FIREWORK, 1); }
+    }
+    closeModals();
+    launchFireworks(note);
+    saveProgress();
+  }
+
+  /** 축제지기에게 이 계절의 농장 작물을 건넨다. 본섬 축제 광장에서만 할 수 있다. */
+  function festOffer() {
+    const s = seasonIdx;
+    if (festOfferDone()) { festTell(FS.MSG_OFFER_DONE, false); return false; }
+    if (!festInPlaza()) { festTell(FS.MSG_NEED_PLAZA, false); return false; }
+    const need = FS.offerNeed(s);
+    const plan = FQ.deliverPlan(need, 0, farmBagCounts());
+    if (!plan) { festTell(FS.offerShortText(s, festOfferHave()), false); return false; }
+    farmTakeFromBag(plan);
+    const rank = festRank();
+    const r = festApply(FS.EV.OFFER, need[FS.FESTIVALS[s].offerCrop]);
+    festQ().met = true;
+    host.emote = { kind: 'heart', t: 4 };
+    host.fx = player.x < host.x ? -1 : 1;
+    festSay = FS.OFFER_THANKS;
+    host.bubble = { text: festSay, t: 6.5 };
+    player.emote = { kind: 'joy', t: 3 };
+    spawnParticles(host.x, host.y - 30, '#ffd65c', 14);
+    let msg = FS.offerToast(s, rank);
+    if (r && r.rankUp >= 0) msg += FS.rankUpNote(r.rankUp);
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen(); refreshQuestModalIfOpen();
+    festTell(msg, true);
+    return true;
+  }
+
+  /** 무대 위 하늘에 축하 폭죽 하나 (같은 섬의 친구들 화면에도 터진다) */
+  function festShowFirework() {
+    const fx = STAGE_X + (Math.random() - 0.5) * 250, fy = STAGE_Y - 104 - Math.random() * 96;
+    const color = FIREWORK_PALETTE[Math.floor(Math.random() * FIREWORK_PALETTE.length)];
+    spawnFirework(fx, fy, color);
+    mp.broadcast({ type: 'firework', x: fx, y: fy, color });
+    audio.playSfx('firework');
+  }
+
+  /**
+   * 축제 무대에 오른다: 지금 능력치·컨디션·축제 열기로 점수를 내고 메달과 보상을 받는다.
+   * 무대를 마치면 이 계절의 도장판은 처음부터 다시 채운다. 올랐으면 { score, medal, full, ticket, rankUp }, 못 올랐으면 null.
+   */
+  function festPerform() {
+    const q = festQ();
+    const s = seasonIdx;
+    const stamps = festStamps();
+    if (stamps < FS.STAGE_MIN_STAMPS) { festTell(FS.stageLockedText(stamps), false); return null; }
+    const wait = festStageWait();
+    if (wait > 0) { festTell(FS.stageWaitText(wait), false); return null; }
+    if (schedActiveSlot >= 0) { festTell(FS.MSG_BUSY, false); return null; }
+    if (!festInPlaza() || arena.spectating) { festTell(FS.MSG_NEED_PLAZA, false); return null; }
+    const full = stamps >= FS.MISSION_COUNT;
+    const score = FS.stageScore(festBase(), growth.stress, festSpirit(), Math.random());
+    const medal = FS.medalFor(score);
+    bells += FS.MEDAL_BELLS[medal];
+    applyGain(FS.stageGain(s, medal));
+    let fame = FS.MEDAL_FAME[medal];
+    let ticket = false;
+    if (full) {
+      // 도장판 완성 덤: 콘테스트 참가권(가득 찼으면 벨) · 농장 평판 · 축제 명성
+      if (growth.contestTickets < B.CONTEST_MAX_TICKETS) { growth.contestTickets++; ticket = true; }
+      else bells += FS.FULL_TICKET_BELLS;
+      farmAddRep(FS.FULL_FARM_REP);
+      fame += FS.FULL_FAME;
+    }
+    q.cards[s] = FS.emptyCard();
+    q.shows += 1;
+    q.best[s] = Math.max(q.best[s], medal);
+    q.stageReadyAt = cdAfter(FS.STAGE_COOLDOWN_SECS);
+    q.met = true;
+    recordIslandAction();
+    const rankUp = festAddFame(fame);
+    pushDiary(FS.stageDiary(s, score, medal));
+    if (medal >= FS.GOLD_MEDAL) {
+      addTrophy(FS.goldTrophy(s));
+      if (q.best.every(b => b >= FS.GOLD_MEDAL) && addTrophy(FS.ALL_GOLD_TROPHY)) pushDiary(FS.allGoldDiary());
+    }
+
+    // 무대 위에 올라 관객을 바라본다. 외침은 같은 섬의 친구들에게도 보인다.
+    player.x = PERFORM_X; player.y = PERFORM_Y;
+    player.fx = 0.2; player.fy = 1; player.walk = 0; player.walkTarget = null; fishing = null;
+    camX = player.x; camY = player.y;
+    player.bubble = null;
+    player.emote = { kind: medal >= FS.GOLD_MEDAL ? 'sparkle' : 'joy', t: FS.SHOW_SECS };
+    const shout = FS.stageShout(s, medal);
+    addChat(player.name, shout);
+    mp.broadcast(myAppearanceMsg('move'));
+    mp.broadcast({ type: 'chat', id: localId, name: player.name, text: shout });
+    festSay = FS.hostCheer(medal);
+    host.bubble = { text: festSay, t: FS.SHOW_SECS + 1.5 };
+    host.emote = { kind: 'heart', t: FS.SHOW_SECS };
+    host.fx = -1;
+    spawnParticles(player.x, player.y - 30, '#ffd65c', 16);
+    audio.playSfx('fanfare');
+    // 축하 폭죽은 메달이 높을수록 많이, 하나씩 이어서 터진다.
+    festShow = { t: FS.SHOW_SECS, medal, score, season: s, left: 2 + medal, next: 0, petal: 0 };
+    const msg = FS.stageToast(s, score, medal, full, ticket, rankUp);
+    addChat('축제', msg, true);
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen(); refreshQuestModalIfOpen();
+    festFlash = { text: msg, good: true };
+    closeModals(); // 무대 장면이 보이게 창을 닫는다
+    showToast(msg, FS.SHOW_TOAST_SECS * 1000);
+    return { score, medal, full, ticket, rankUp };
+  }
+
+  /** 플레이어 가까이에 축제지기가 있는가 */
+  function festNearHost() { return !isIndoors && Math.hypot(host.x - player.x, host.y - player.y) < FS.TALK_REACH; }
+
+  /** 축제지기에게 말을 건다: 한마디를 듣고 축제 창이 열린다. */
+  function festTalkHost() {
+    const q = festQ();
+    const line = FS.hostLine(seasonIdx, festStamps(), festStageWait(), q.met);
+    host.bubble = { text: line, t: 6.5 };
+    host.emote = { kind: q.met ? 'joy' : 'wave', t: 3.5 };
+    host.fx = player.x < host.x ? -1 : 1; // 말을 건 쪽을 바라본다
+    audio.playSfx('chat');
+    addChat(host.name, line);
+    if (!q.met) { q.met = true; saveProgress(); }
+    festSay = line;
+    festFlash = null;
+    openModal('modalFestival');
+  }
+
+  /** 축제 창의 '축제 광장으로 이동': 축제 무대 앞에 선다 (창은 그대로 열어 둔다). */
+  function festStandAtStage() {
+    player.x = FS.VISIT_SPOT[0] * TILE; player.y = FS.VISIT_SPOT[1] * TILE;
+    const dx = host.x - player.x, dy = host.y - player.y, d = Math.hypot(dx, dy) || 1;
+    player.fx = dx / d; player.fy = dy / d;
+    player.walkTarget = null; fishing = null; lastRegionId = 'village';
+    camX = player.x; camY = player.y;
+  }
+  function festGoVisit() {
+    if (arena.spectating) return;
+    if (isIndoors) toggleHouse();
+    festStandAtStage();
+    audio.playSfx('door');
+    updateStatusHud();
+    festFlash = { text: FS.MSG_VISIT, good: true };
+    showToast(FS.MSG_VISIT);
+    refreshFestivalModalIfOpen();
+  }
+
+  function festModalOpen() {
+    const el = arenaEl('modalFestival');
+    return !!el && !el.classList.contains('hidden') && !backdrop.classList.contains('hidden');
+  }
+  function refreshFestivalModalIfOpen() { if (festModalOpen()) renderFestivalModal(); }
+  /** 위쪽 '축제' 버튼, 퀘스트 창과 육성 창의 '축제 창 열기': 어디서든 축제 창을 연다. */
+  function festOpenModal() {
+    festSay = null;
+    festFlash = null;
+    audio.playSfx('pop');
+    openModal('modalFestival');
+  }
+  /** F 키: 축제 창을 열고 닫는다. */
+  function festToggleModal() {
+    if (festModalOpen()) { audio.playSfx('pop'); closeModals(); } else festOpenModal();
+  }
+
+  /** 축제지기의 말풍선·표정과 무대 연출의 시간을 흘려보내고, 알릴 일이 있을 때 플레이어가 다가오면 손을 흔든다. */
+  function festTick(dt) {
+    if (host.bubble) { host.bubble.t -= dt; if (host.bubble.t <= 0) host.bubble = null; }
+    if (host.emote) { host.emote.t -= dt; if (host.emote.t <= 0) host.emote = null; }
+    if (host.greetWait > 0) host.greetWait -= dt;
+    if (host.greetWait <= 0 && !host.emote && !host.bubble && festAlert() && !isIndoors
+      && Math.hypot(host.x - player.x, host.y - player.y) < 170) {
+      host.emote = { kind: 'wave', t: 2.6 };
+      host.fx = player.x < host.x ? -1 : 1;
+      host.greetWait = 18;
+    }
+    if (!festShow) return;
+    festShow.t -= dt;
+    festShow.next -= dt;
+    while (festShow.left > 0 && festShow.next <= 0) {
+      festShow.left -= 1;
+      festShow.next += 0.42;
+      festShowFirework();
+    }
+    // 무대 위로 계절 빛깔 꽃가루가 흩날린다.
+    festShow.petal -= dt;
+    if (festShow.petal <= 0) {
+      festShow.petal = 0.06;
+      const pal = FEST_COLORS[festShow.season].petals;
+      particles.push({
+        x: STAGE_X + (Math.random() - 0.5) * STAGE_HW * 2.2, y: STAGE_Y - 92 - Math.random() * 26,
+        vx: (Math.random() - 0.5) * 26, vy: 34 + Math.random() * 22, life: 2.1, maxLife: 2.1,
+        color: pal[Math.floor(Math.random() * pal.length)],
+      });
+    }
+    if (festShow.t <= 0) festShow = null;
+  }
+
+  /** 축제 창을 다시 그려야 하는지 알아보는 열쇠 (도장·명성·가방·서 있는 곳·계절·능력치가 바뀌면 달라진다) */
+  function festRenderKey() {
+    const q = festQ();
+    return JSON.stringify([
+      seasonIdx, q.cards, q.best, q.shows, q.fame, q.met, festStageWait() > 0, farmBagCounts(), festInPlaza(), farmRank(),
+      STAT_KEYS.map(k => growth[k]), growth.stress, schedActiveSlot >= 0, festSay, festFlash && festFlash.text,
+    ]);
+  }
+
+  function renderFestivalModal() {
+    const season = SEASONS[seasonIdx];
+    document.getElementById('festivalDesc').textContent = `${season.name} — ${season.desc}`;
+    const sp = document.getElementById('seasonPicker');
+    sp.innerHTML = '';
+    SEASONS.forEach((item, idx) => {
+      const b = document.createElement('button');
+      b.className = 'pill-btn small' + (seasonIdx === idx ? ' active' : '');
+      b.textContent = item.name;
+      b.onclick = () => { festSay = null; festFlash = null; setSeason(idx, true); renderFestivalModal(); };
+      sp.appendChild(b);
+    });
+    const U = FS.UI;
+    setText(arenaEl('festTitle'), U.title);
+    setText(arenaEl('festSeasonHead'), U.seasonHead);
+    setText(arenaEl('festSeasonInfo'), U.seasonInfo);
+    setText(arenaEl('btnLaunchFirework'), U.fireworkButton);
+    setText(arenaEl('festFireworkInfo'), U.fireworkInfo);
+
+    const body = arenaEl('festivalBody');
+    if (!body) return;
+    const q = festQ(), si = seasonIdx, f = FS.FESTIVALS[si];
+    const card = festCard(), stamps = festStamps(), rank = festRank();
+    const wait = festStageWait(), inPlaza = festInPlaza();
+    const bar = (ratio, color) =>
+      `<div class="bar-track"><div class="bar-fill" style="width:${(Math.max(0, Math.min(1, ratio)) * 100).toFixed(1)}%;background:${color};"></div></div>`;
+    const PINK = '#ee7ea4', GOLD = '#e8a52e';
+
+    // 축제지기의 한마디와 방금 한 일의 결과
+    let html = `<div class="quest-say fest-say"><b>${esc(FS.HOST_NAME)}</b><span>${esc(festSay || FS.hostLine(si, stamps, wait, q.met))}</span></div>`;
+    if (festFlash) html += `<div class="quest-flash${festFlash.good ? ' good' : ''}">${esc(festFlash.text)}</div>`;
+    if (!inPlaza) {
+      html += `<div class="quest-away"><span>${esc(U.away)}</span><button class="pill-btn small accent" data-fest="visit">${esc(U.visit)}</button></div>`;
+    }
+
+    // 축제 등급
+    html += '<div class="quest-rank fest-rank">'
+      + `<div class="quest-rank-head"><strong>${esc(FS.rankHead(rank))}</strong><span class="small-note">${esc(FS.rankLine(q.fame))}</span></div>`
+      + bar(FS.rankProgress(q.fame), PINK)
+      + `<div class="small-note">${esc(FS.perkText(rank))}</div>`
+      + '</div>';
+
+    // 축제 도장판: 미션 5개 (섬 활동 · 육성 · 농장)
+    html += `<div class="challenge-title section"><h3>${esc(f.name)} · ${esc(U.cardHead)}</h3><span class="gold-text">${esc(FS.cardCount(stamps))}</span></div>`
+      + `<p class="small-note">${esc(FS.cardInfo())}</p><div class="fest-grid">`;
+    const have = festOfferHave();
+    f.missions.forEach((m, i) => {
+      const done = FS.missionDone(si, i, card);
+      const isOffer = m.kind === FS.EV.OFFER;
+      const cur = done ? m.count : isOffer ? Math.min(m.count, have) : card[i];
+      const canOffer = isOffer && !done && have >= m.count;
+      const state = done ? U.stateStamped : canOffer ? U.stateCanOffer : U.stateNow;
+      html += `<div class="quest-card fest-card${done ? ' stamped' : canOffer ? ' ready' : ''}${isOffer ? ' offer' : ''}">`
+        + `<div class="quest-card-head"><span class="fest-name"><span class="fest-tag tag${m.tag}">${esc(FS.TAG_NAMES[m.tag])}</span><strong>${esc(m.title)}</strong></span>`
+        + `<span class="quest-state${done ? ' done' : canOffer ? ' ready' : ' now'}">${esc(state)}</span></div>`
+        + `<div class="quest-line"><b>${esc(U.goal)}</b>${esc(FS.missionGoal(si, i))}</div>`
+        + `<div class="quest-progress">${bar(cur / m.count, done ? GOLD : PINK)}<span>${cur}/${m.count}</span></div>`
+        + `<div class="quest-line gold-text"><b>${esc(U.reward)}</b>${esc(FS.stampReward(si, i, rank))}</div>`
+        + (isOffer && !done
+          ? `<div class="quest-actions"><button class="pill-btn small accent" data-fest="offer"${canOffer && inPlaza ? '' : ' disabled'}>${esc(U.offerButton)}</button></div>`
+          : '')
+        + '</div>';
+    });
+    html += '</div>';
+
+    // 축제 무대: 육성으로 키운 능력치가 점수가 된다
+    const base = festBase(), spirit = festSpirit();
+    const range = FS.stageRange(base, growth.stress, spirit);
+    const mLo = FS.medalFor(range[0]), mHi = FS.medalFor(range[1]);
+    const canStage = stamps >= FS.STAGE_MIN_STAMPS && wait <= 0;
+    const stageState = canStage ? U.stateStageReady : stamps < FS.STAGE_MIN_STAMPS ? U.stateStageLocked : U.stateStageWait;
+    html += `<div class="challenge-title section"><h3>${esc(U.stageHead)}</h3><span class="small-note">${esc(FS.bestLine(q.best[si], q.shows))}</span></div>`
+      + `<div class="quest-card fest-stage${canStage ? ' ready' : ''}">`
+      + `<div class="quest-card-head"><strong>${esc(FS.stageTitle(si))}</strong><span class="quest-state${canStage ? ' ready' : ' now'}">${esc(stageState)}</span></div>`
+      + `<p class="quest-story">${esc(f.story)}</p>`
+      + `<div class="quest-line"><b>${esc(U.formula)}</b>${esc(FS.formulaText(si))}</div>`
+      + `<div class="small-note">${esc(FS.scoreLine(base, growth.stress, spirit))}</div>`
+      + `<div class="small-note">${esc(FS.spiritLine(stamps, farmRank(), rank))}</div>`
+      + `<div class="fest-expect">${esc(FS.expectLine(base, growth.stress, spirit))}</div>`
+      + `<div class="fest-status" id="festStageStatus">${esc(festStageStatus())}</div>`
+      + `<div class="quest-actions"><button class="pill-btn accent" data-fest="stage"${canStage && inPlaza && schedActiveSlot < 0 ? '' : ' disabled'}>${esc(U.stageButton)}</button></div>`
+      + `<div class="small-note">${esc(U.stageInfo)}</div>`
+      + `<div class="small-note">${esc(FS.fullBonusInfo())}</div>`
+      + '</div>';
+
+    // 메달 기준: 지금 예상되는 메달은 강조하고, 이미 받아 본 메달에는 표시를 한다
+    html += `<div class="challenge-title section"><h3>${esc(U.medalHead)}</h3></div><div class="fest-medals">`;
+    FS.MEDAL_NAMES.forEach((_, m) => {
+      const expected = m >= mLo && m <= mHi;
+      html += `<div class="fest-medal medal${m}${expected ? ' expected' : ''}${q.best[si] >= m ? ' got' : ''}">${esc(FS.medalRow(si, m))}</div>`;
+    });
+    html += '</div>';
+
+    setHtml(body, html);
+    festLastKey = festRenderKey();
+  }
+
+  /** '축제' 버튼의 알림 점과 열려 있는 축제 창을 지금 상태에 맞춘다 (매 프레임). */
+  function updateFestHud() {
+    const btn = arenaEl('btnFestival');
+    if (btn) btn.classList.toggle('notify', festAlert());
+    if (!festModalOpen()) return;
+    if (festRenderKey() !== festLastKey) renderFestivalModal();
+    const body = arenaEl('festivalBody');
+    const statusEl = body ? body.querySelector('#festStageStatus') : null;
+    if (statusEl) setText(statusEl, festStageStatus());
+  }
+
+  /** 축제 무대의 바닥: 나무 단과 계절 빛깔 융단, 앞쪽 계단 (타일 위, 캐릭터 아래에 그린다) */
+  function drawFestStageFloor() {
+    const pal = FEST_COLORS[seasonIdx];
+    const x0 = STAGE_X - STAGE_HW, y0 = STAGE_Y - STAGE_HH, w = STAGE_HW * 2, h = STAGE_HH * 2;
+    ctx.fillStyle = 'rgba(24,52,32,0.20)'; roundRect(x0 - 5, y0 + 5, w + 10, h + 13, 9); ctx.fill();
+    // 단의 앞면과 윗면
+    ctx.fillStyle = '#96663e'; roundRect(x0, y0 + 8, w, h, 6); ctx.fill();
+    ctx.fillStyle = '#e4be8c'; roundRect(x0, y0, w, h, 6); ctx.fill();
+    ctx.strokeStyle = '#a87a4c'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.strokeStyle = 'rgba(150,104,62,0.42)'; ctx.lineWidth = 1;
+    for (let i = 1; i < 7; i++) {
+      const lx = x0 + (w * i) / 7;
+      ctx.beginPath(); ctx.moveTo(lx, y0 + 3); ctx.lineTo(lx, y0 + h - 3); ctx.stroke();
+    }
+    // 계절 빛깔 융단
+    ctx.fillStyle = pal.carpet; roundRect(x0 + 9, y0 + h * 0.30, w - 18, h * 0.50, 5); ctx.fill();
+    ctx.strokeStyle = pal.trim; ctx.lineWidth = 1.6; ctx.stroke();
+    // 길 쪽으로 난 계단
+    ctx.fillStyle = '#d2a674'; roundRect(STAGE_X - 17, y0 + h - 1, 34, 7, 2); ctx.fill();
+    ctx.fillStyle = '#b88a58'; roundRect(STAGE_X - 21, y0 + h + 5, 42, 7, 2); ctx.fill();
+  }
+
+  /** 축제 무대의 뒷배경: 기둥 둘, 계절 빛깔 막, 삼각 깃발 줄, 이름표 (무대 뒤쪽 가장자리에 서 있다) */
+  function drawFestStageBack() {
+    const pal = FEST_COLORS[seasonIdx];
+    const xl = STAGE_X - STAGE_HW + 5, xr = STAGE_X + STAGE_HW - 5, yb = STAGE_Y - STAGE_HH + 4, top = yb - 66;
+    // 뒷막과 주름
+    ctx.fillStyle = pal.curtain; roundRect(xl, top + 8, xr - xl, 47, 4); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 2;
+    for (let i = 1; i < 7; i++) {
+      const lx = xl + ((xr - xl) * i) / 7;
+      ctx.beginPath(); ctx.moveTo(lx, top + 13); ctx.lineTo(lx, top + 51); ctx.stroke();
+    }
+    // 막 한가운데의 둥근 문장과 계절 무늬
+    const ex = STAGE_X, ey = top + 33;
+    ctx.fillStyle = 'rgba(255,252,240,0.94)'; ctx.beginPath(); ctx.arc(ex, ey, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pal.trim; ctx.lineWidth = 1.6; ctx.stroke();
+    if (seasonIdx === 0) {
+      // 봄: 꽃잎 다섯 장
+      ctx.fillStyle = '#f48aae';
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+        ctx.beginPath(); ctx.arc(ex + Math.cos(a) * 5.2, ey + Math.sin(a) * 5.2, 3.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(ex, ey, 2.4, 0, Math.PI * 2); ctx.fill();
+    } else if (seasonIdx === 1) {
+      // 여름: 터지는 불꽃
+      ctx.strokeStyle = '#ff6e7a'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * 3, ey + Math.sin(a) * 3); ctx.lineTo(ex + Math.cos(a) * 8.4, ey + Math.sin(a) * 8.4); ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+      ctx.fillStyle = '#ffd648'; ctx.beginPath(); ctx.arc(ex, ey, 2.4, 0, Math.PI * 2); ctx.fill();
+    } else if (seasonIdx === 2) {
+      // 가을: 잘 익은 호박
+      ctx.fillStyle = '#ee8024'; ctx.beginPath(); ctx.ellipse(ex, ey + 1.5, 7.4, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#c05c12'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(ex, ey - 4); ctx.lineTo(ex, ey + 7); ctx.stroke();
+      ctx.strokeStyle = '#4c9a3e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ex, ey - 4.5); ctx.lineTo(ex + 2, ey - 8); ctx.stroke();
+    } else {
+      // 겨울: 눈 결정
+      ctx.strokeStyle = '#5a8ad8'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.beginPath(); ctx.moveTo(ex - Math.cos(a) * 8, ey - Math.sin(a) * 8); ctx.lineTo(ex + Math.cos(a) * 8, ey + Math.sin(a) * 8); ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+    }
+    // 기둥과 가로대
+    ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(xl, yb); ctx.lineTo(xl, top); ctx.moveTo(xr, yb); ctx.lineTo(xr, top); ctx.stroke();
+    ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(xl - 3, top + 5); ctx.lineTo(xr + 3, top + 5); ctx.stroke();
+    ctx.lineCap = 'butt';
+    // 삼각 깃발 줄
+    for (let i = 0; i < 8; i++) {
+      const fx = xl + 7 + ((xr - xl - 14) * i) / 7, sway = Math.sin(elapsed * 2.2 + i) * 1.3;
+      ctx.fillStyle = pal.flags[i % pal.flags.length];
+      ctx.beginPath(); ctx.moveTo(fx - 5.5, top + 7); ctx.lineTo(fx + 5.5, top + 7); ctx.lineTo(fx + sway, top + 18); ctx.closePath(); ctx.fill();
+    }
+    // 이름표
+    ctx.fillStyle = 'rgba(255,250,236,0.95)'; roundRect(STAGE_X - 31, top - 17, 62, 17, 8.5); ctx.fill();
+    ctx.strokeStyle = '#a8845c'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = '#563e2a'; ctx.font = 'bold 10.5px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(FS.UI.stageLabel, STAGE_X, top - 4.5);
+  }
+
+  /** 축제지기: 캐릭터 파츠로 그린 사람. 알릴 일이 있으면 머리 위에 느낌표가 뜬다. */
+  function drawHost() {
+    // 플레이어가 바로 옆(무대 위)에 서면 두 이름표가 겹치므로, 축제지기 이름표를 플레이어 이름표 바로 아래로 내린다.
+    const dx = player.x - host.x, dy = player.y - host.y;
+    drawHuman(host, false, Math.abs(dx) < 100 && Math.abs(dy) < 20 ? 21 + dy : 0);
+    if (!host.bubble && !host.emote && festAlert()) drawQuestMark(host.x, host.y - 76);
+  }
+
+  /** 무대 연출: 무대에 선 플레이어를 비추는 조명과 무대 위의 결과 현수막 */
+  function drawFestShow() {
+    if (!festShow) return;
+    const k = Math.max(0, Math.min(1, festShow.t / 0.6, (FS.SHOW_SECS - festShow.t) / 0.3));
+    ctx.save();
+    ctx.globalAlpha = 0.28 * k;
+    ctx.fillStyle = '#fff6c8';
+    ctx.beginPath(); ctx.moveTo(PERFORM_X - 9, PERFORM_Y - 152); ctx.lineTo(PERFORM_X + 9, PERFORM_Y - 152);
+    ctx.lineTo(PERFORM_X + 34, PERFORM_Y + 4); ctx.lineTo(PERFORM_X - 34, PERFORM_Y + 4); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(PERFORM_X, PERFORM_Y + 4, 34, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = k;
+    const col = MEDAL_COLORS[Math.max(0, Math.min(MEDAL_COLORS.length - 1, festShow.medal))];
+    const text = FS.showBanner(festShow.season, festShow.score, festShow.medal);
+    ctx.font = 'bold 14px "Noto Sans KR", sans-serif';
+    const w = Math.max(150, ctx.measureText(text).width + 34);
+    const bx = STAGE_X, by = STAGE_Y - STAGE_HH - 128 - Math.sin(elapsed * 3.2) * 2.5;
+    // 좁은 화면(휴대폰)에서는 위쪽의 결과 안내가 현수막 자리를 덮는다. 안내에 같은 결과가 적혀 있으니 그동안은 현수막을 그리지 않는다.
+    if (!toastCovers(bx - w / 2, by - 15, w, 30)) {
+      ctx.fillStyle = 'rgba(48,36,24,0.20)'; roundRect(bx - w / 2, by - 12, w, 30, 15); ctx.fill();
+      ctx.fillStyle = col.bg; roundRect(bx - w / 2, by - 15, w, 30, 15); ctx.fill();
+      ctx.strokeStyle = col.line; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.fillStyle = col.fg; ctx.textAlign = 'center'; ctx.fillText(text, bx, by + 5);
+    }
+    ctx.restore();
+  }
+
+  /** 화면 위쪽에 떠 있는 안내가 월드 좌표의 사각형(x, y, w, h)을 덮고 있는지 잰다. */
+  function toastCovers(x, y, w, h) {
+    const shown = toastEl && toastEl.classList && typeof toastEl.classList.contains === 'function'
+      && !toastEl.classList.contains('hidden') && typeof toastEl.getBoundingClientRect === 'function';
+    const r = shown ? toastEl.getBoundingClientRect() : null;
+    if (!r || !(r.height > 0)) return false;
+    const sx = (wx) => window.innerWidth / 2 + (wx - camX) * viewZoom;
+    const sy = (wy) => window.innerHeight / 2 + (wy - camY) * viewZoom;
+    return sx(x) < r.right + 4 && sx(x + w) > r.left - 4 && sy(y) < r.bottom + 4 && sy(y + h) > r.top - 4;
+  }
+
+  /**
+   * 화면 점검용: 주소 끝에 ?open=festival 을 적으면 축제 창을 연 채로, ?open=stage 를 적으면 축제 무대 앞에서 시작한다.
+   * &at=new|mid|offer|ready|full|wait|gold|show 와 &season=0~3 을 덧붙이면 그 장면에 맞게 꾸민 진행 상황을 보여 준다.
+   * 꾸민 장면에서는 저장하지 않으므로 실제 진행 상황은 그대로다.
+   */
+  function festOpenAtStart(openWindow, at, seasonParam) {
+    const preset = at || '';
+    const wanted = parseInt(seasonParam, 10);
+    if (wanted >= 0 && wanted < SEASONS.length && wanted !== seasonIdx) {
+      seasonIdx = wanted;
+      audio.setSeason(SEASONS[seasonIdx].id);
+    }
+    const s = seasonIdx;
+    if (preset) {
+      saveDisabled = true;
+      const q = defaultFestival();
+      q.met = preset !== 'new';
+      const ms = FS.FESTIVALS[s].missions;
+      // 앞에서부터 n 개는 도장을 찍고, half 면 그다음 미션을 절반쯤 채운다.
+      const fill = (n, half) => ms.map((m, i) => (i < n ? m.count : i === n && half ? Math.floor(m.count / 2) : 0));
+      const allStats = (v) => { STAT_KEYS.forEach(k => { growth[k] = v; }); };
+      if (preset === 'mid') { q.cards[s] = fill(2, true); q.fame = 20; }
+      else if (preset === 'offer') {
+        q.cards[s] = fill(2, true); q.fame = 30;
+        inventory = [];
+        farmGiveCrop(FS.FESTIVALS[s].offerCrop, 0, FS.offerNeed(s)[FS.FESTIVALS[s].offerCrop]);
+      } else if (preset === 'ready') { q.cards[s] = fill(3, false); q.fame = 45; }
+      else if (preset === 'full' || preset === 'show') { q.cards[s] = fill(5, false); q.fame = 130; allStats(60); growth.stress = 20; }
+      else if (preset === 'wait') { q.cards[s] = fill(3, false); q.fame = 70; q.best[s] = 1; q.shows = 2; q.stageReadyAt = cdAfter(75); }
+      else if (preset === 'gold') { q.cards[s] = fill(5, false); q.fame = 320; q.best = [3, 2, 4, 1]; q.shows = 9; allStats(120); growth.stress = 20; }
+      growth.festival = q;
+    }
+    // 축제 무대 앞에 선다
+    festStandAtStage();
+    player.bubble = null; player.emote = null;
+    updateStatusHud();
+    if (preset === 'show') festPerform();
+    else if (openWindow) { festSay = null; festFlash = null; openModal('modalFestival'); }
+    updateFestHud();
+  }
+
   /** 투기장 대련 시작: 대기 시간·컨디션을 확인하고 승패를 정한다. 보상은 경기가 끝날 때 준다. */
   function arenaDuelBegin() {
     const wait = cdLeft(growth.cd.arena);
@@ -1763,6 +2433,7 @@
       addGrowth(0, 0, 0, 0, 0, 0, tired);
       msg = `'${rank.name}'에게 아쉽게 패배... (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 격려금 +${consolation}벨 — 체력을 키워 다시 도전해요!`;
     }
+    msg += festRecord(FS.EV.ARENA, 1);
     return { won: ticket.won, promoted, msg };
   }
 
@@ -2787,7 +3458,7 @@
     audio.playSfx('emote_music');
     player.emote = { kind: 'heart', t: 3.5 };
     spawnParticles(player.x, player.y - 24, '#d8f0ff', 12);
-    showToast(`북쪽 설산의 맑은 눈바람 속에서 명상했어요! (스트레스 -${relief} · ${gainText(B.GAIN_MEDITATE)})`);
+    showToast(`북쪽 설산의 맑은 눈바람 속에서 명상했어요! (스트레스 -${relief} · ${gainText(B.GAIN_MEDITATE)})` + festRecord(FS.EV.MEDITATE, 1));
     saveProgress();
   }
 
@@ -2830,6 +3501,7 @@
       let msg = `[${B.RARITY_NAMES[Math.min(3, b.rarity)]}] '${b.name}'을(를) 잡았어요! (판매가 ${sell}벨 · 포획률 ${chancePct}%)`;
       if (gain) msg += ` · ${gainText(gain)}`;
       if (regionAt(b.hx, b.hy).id === 'east') msg += farmRecord({ type: FQ.EVENT.BUG, units: 1 }, null);
+      msg += festRecord(FS.EV.BUG, 1);
       showToast(msg);
       saveProgress();
     } else {
@@ -2844,12 +3516,12 @@
   function waterFlowers(rx, ry) {
     audio.playSfx('splash');
     spawnParticles(rx, ry, '#76cefc', 10);
-    let inReach = false, revived = false, revivedInFarm = 0;
+    let inReach = false, revived = false, revivedCount = 0, revivedInFarm = 0;
     for (const f of flowers) {
       if (Math.hypot((f.tx + 0.5) * TILE - rx, (f.ty + 0.5) * TILE - ry) < 54) {
         inReach = true;
         if (!f.watered) {
-          f.watered = true; f.dry = B.FLOWER_DRY_SECS; revived = true;
+          f.watered = true; f.dry = B.FLOWER_DRY_SECS; revived = true; revivedCount++;
           if (tileInFarm(f.tx, f.ty)) revivedInFarm++;
         }
       }
@@ -2867,6 +3539,7 @@
       }
       if (gain) msg += ` · ${gainText(gain)}`;
       if (revivedInFarm > 0) msg += farmRecord({ type: FQ.EVENT.WATER, units: revivedInFarm }, null);
+      msg += festRecord(FS.EV.WATER, revivedCount);
       showToast(msg);
       saveProgress();
     } else if (inReach) {
@@ -2876,9 +3549,15 @@
     }
   }
 
-  /** 맨손 도구: 주민 대화 -> 농장지기·의뢰 게시판 -> 집·상점·농장 헛간 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 도전, 설산 명상) 순으로 시도한다. */
+  /** 맨손 도구: 주민 대화(축제지기가 더 가까우면 축제지기) -> 농장지기·의뢰 게시판 -> 집·상점·농장 헛간 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 도전, 설산 명상) 순으로 시도한다. */
   function useHand(rx, ry) {
     const vIdx = villagers.findIndex(v => Math.hypot(v.x - player.x, v.y - player.y) < 70);
+    if (festNearHost()) {
+      // 지나가던 주민이 말을 가로채지 않게, 축제지기가 그 주민보다 가까우면 축제지기에게 말을 건다.
+      const dh = Math.hypot(host.x - player.x, host.y - player.y);
+      const dv = vIdx >= 0 ? Math.hypot(villagers[vIdx].x - player.x, villagers[vIdx].y - player.y) : Infinity;
+      if (dh <= dv) { festTalkHost(); return; }
+    }
     if (vIdx >= 0) { talkToVillager(vIdx); return; }
     if (farmNearWhat()) { farmTalkKeeper(); return; }
     for (const c of cottages) {
@@ -2897,7 +3576,7 @@
     if (under === TILES.FARMLAND || ahead === TILES.FARMLAND) harvestCrop([front, cur]);
     else if (under === TILES.ARENA || ahead === TILES.ARENA) arenaChallenge();
     else if (regionAt(player.x, player.y).id === 'north') meditate();
-    else showToast('나무, 주민, 내 집 문, 농장 밭과 농장지기, 사막 투기장 근처에서 사용해 보세요!');
+    else showToast('나무, 주민, 축제지기, 내 집 문, 농장 밭과 농장지기, 사막 투기장 근처에서 사용해 보세요!');
   }
 
   /** 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과를 한 줄로 알려 준다 (없으면 null). */
@@ -2907,6 +3586,7 @@
     if (activeTool === 0) {
       const nearFarm = farmNearWhat();
       if (nearFarm) return nearFarm === 'board' ? FQ.HINT_BOARD : FQ.HINT_KEEPER;
+      if (festNearHost()) return FS.HINT_HOST;
       const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
       const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
       const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
@@ -3011,6 +3691,8 @@
     }
     // Q: 동쪽 농장 퀘스트 창 여닫기 (어디서든)
     if (e.code === 'KeyQ' && !e.repeat) { farmToggleQuestModal(); return; }
+    // F: 계절 축제 창 여닫기 (어디서든)
+    if (e.code === 'KeyF' && !e.repeat) { festToggleModal(); return; }
     if (!isIndoors && e.code === 'KeyV' && !e.repeat && backdrop.classList.contains('hidden')) { arenaToggleSpectate(); return; }
     if (!isIndoors && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); performAction(); }
     if (!isIndoors && e.code.startsWith('Digit')) {
@@ -3066,6 +3748,11 @@
       farmTalkKeeper();
       return;
     }
+    // 가까이 있는 축제지기를 직접 눌러도 바로 말을 건다.
+    if (festNearHost() && Math.hypot(wx - host.x, wy - (host.y - 24)) < 34) {
+      festTalkHost();
+      return;
+    }
     if (Math.hypot(wx - player.x, wy - player.y) < 58) performAction();
     else player.walkTarget = { x: wx, y: wy };
   });
@@ -3094,6 +3781,7 @@
         if (Math.hypot(v.x - player.x, v.y - player.y) < 130) v.emote = { kind: em, t: 4.0 };
       }
       if (Math.hypot(keeper.x - player.x, keeper.y - player.y) < 130) keeper.emote = { kind: em, t: 4.0 };
+      if (Math.hypot(host.x - player.x, host.y - player.y) < 130) host.emote = { kind: em, t: 4.0 };
     }
     // 감정표현의 보람(매력·사교)은 25초에 한 번만 반영된다.
     if (tryTimedGain('emote', B.EMOTE_COOLDOWN_SECS, B.GAIN_EMOTE)) saveProgress();
@@ -3157,9 +3845,21 @@
     if (b.dataset.quest === 'claim') farmClaim();
     else if (b.dataset.quest === 'order') farmDeliverOrder();
     else if (b.dataset.quest === 'visit') farmGoVisit();
+    else if (b.dataset.quest === 'festival') festOpenModal();
   });
   document.getElementById('btnShop').addEventListener('click', () => openModal('modalShop'));
-  document.getElementById('btnFestival').addEventListener('click', () => openModal('modalFestival'));
+  // 위쪽 '축제' 버튼: 누른 뒤에는 초점을 풀어서, 창을 F 키로 닫고 이어서 누르는 Space 가 이 버튼을 다시 누르지 않게 한다.
+  document.getElementById('btnFestival').addEventListener('click', (e) => {
+    festOpenModal();
+    if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+  document.getElementById('festivalBody').addEventListener('click', (e) => {
+    const b = e.target.closest ? e.target.closest('[data-fest]') : null;
+    if (!b) return;
+    if (b.dataset.fest === 'offer') festOffer();
+    else if (b.dataset.fest === 'stage') festPerform();
+    else if (b.dataset.fest === 'visit') festGoVisit();
+  });
   document.getElementById('btnGrowth').addEventListener('click', () => openModal('modalGrowth'));
   document.getElementById('btnProfile').addEventListener('click', () => openModal('modalProfile'));
   document.getElementById('btnMulti').addEventListener('click', () => openModal('modalMulti'));
@@ -3408,7 +4108,7 @@
     const g = growth;
     const rank = arenaRankNow();
     const pay = (id) => activityPreview(activityById(id)).bells;
-    return [
+    const lines = [
       [
         `이동 속도 +${pct(B.moveSpeedMult(g.stamina, 0) - 1)}%`,
         `투기장 전투력 ${Math.round(arenaPowerNow())} · '${rank.name}' 상대 승률 ${pct(arenaWinChanceNow())}%`,
@@ -3446,6 +4146,8 @@
         '모든 콘테스트 점수와 투기장 전투력 보조',
       ],
     ];
+    // 능력치마다 어느 계절 축제 무대의 점수에 들어가는지 덧붙인다.
+    return lines.map((l, i) => [...l, FS.statStageLine(i)]);
   }
 
   function renderGrowthEffectsTab() {
@@ -3498,6 +4200,12 @@
       `<div class="challenge-title"><h3>수확제 콘테스트 (리그전)</h3><span class="gold-text">참가권 ${growth.contestTickets}/${B.CONTEST_MAX_TICKETS}장</span><span class="small-note" id="contestCdNote"></span></div>`
       + '<p class="small-note">3일 스케줄을 마칠 때마다 참가권 1장. 우승하면 상금과 트로피를 받고 다음 리그로 올라가요.</p>'
       + `<div class="challenge-grid">${cards}</div>`
+      + `<div class="challenge-title section"><h3>${esc(FS.UI.growthHead)}</h3><span class="gold-text">${esc(FS.cardCount(festStamps()))}</span></div>`
+      + '<div class="fest-link">'
+      + `<div><b>${esc(FS.growthLine(seasonIdx, festBase(), growth.stress, festSpirit()))}</b></div>`
+      + `<div class="small-note">${esc(FS.tagLine(seasonIdx, festCard(), FS.TAG.GROWTH))}</div>`
+      + `<div class="quest-actions"><button class="pill-btn small" data-fest-open>${esc(FS.UI.questButton)}</button></div>`
+      + '</div>'
       + `<div class="challenge-title section"><h3>서쪽 사막 투기장 (랭크 ${rankIdx + 1}/${B.ARENA_RANKS.length})</h3><span class="small-note" id="arenaCdNote"></span></div>`
       + `<div>현재 상대 '${rank.name}' (전투력 ${Math.round(rank.power)}) · 승리 +${rank.prize}벨 · 격려금 ${B.arenaConsolation(rank.prize)}벨</div>`
       + `<div class="arena-line"><b>내 전투력 ${Math.round(arenaPowerNow())} · 예상 승률 ${pct(arenaWinChanceNow())}%</b>${promo}</div>`
@@ -3512,7 +4220,7 @@
   function renderGrowthDiaryTab() {
     const trophies = growth.trophies.length
       ? `<div class="gold-text">${growth.trophies.map(esc).join(' · ')}</div>`
-      : '<p class="small-note">콘테스트 우승, 투기장 챔피언 격파, 주민과 단짝 되기, 동쪽 농장 퀘스트로 트로피를 모아 보세요!</p>';
+      : '<p class="small-note">콘테스트 우승, 투기장 챔피언 격파, 주민과 단짝 되기, 동쪽 농장 퀘스트, 계절 축제 무대로 트로피를 모아 보세요!</p>';
     const armed = Date.now() < resetArmedUntil;
     document.getElementById('growthPanelDiary').innerHTML =
       `<h3>획득 트로피 ${growth.trophies.length}개</h3>${trophies}`
@@ -3520,7 +4228,7 @@
       + `<div class="diary-box">${growth.diary.slice(-14).map(l => `<div>• ${esc(l)}</div>`).join('')}</div>`
       + '<div class="reset-row">'
       + `<button class="chip-btn${armed ? ' danger' : ''}" data-reset-growth>${armed ? '정말 처음부터 다시 할까요? (한 번 더 누르면 실행)' : '처음부터 다시 육성하기'}</button>`
-      + '<span class="small-note">능력치·리그·랭크·우정·농장 퀘스트·트로피·일기만 처음으로 돌아가요. 벨과 수집품, 가구는 그대로예요.</span>'
+      + '<span class="small-note">능력치·리그·랭크·우정·농장 퀘스트·축제 기록·트로피·일기만 처음으로 돌아가요. 벨과 수집품, 가구는 그대로예요.</span>'
       + '</div>';
     const box = document.querySelector('#growthPanelDiary .diary-box');
     if (box) box.scrollTop = box.scrollHeight;
@@ -3548,6 +4256,8 @@
     renderGrowthModal();
   }));
   document.getElementById('growthPanelChallenge').addEventListener('click', (e) => {
+    const f = e.target.closest ? e.target.closest('[data-fest-open]') : null;
+    if (f) { festOpenModal(); return; }
     const b = e.target.closest ? e.target.closest('[data-contest]') : null;
     if (b) enterContest(Number(b.dataset.contest));
   });
@@ -3568,8 +4278,9 @@
     schedSlotTimer = 0;
     resetArmedUntil = 0;
     growthTab = 0;
+    festSay = null; festFlash = null; festShow = null;
     audio.playSfx('fanfare');
-    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen(); refreshQuestModalIfOpen();
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen(); refreshQuestModalIfOpen(); refreshFestivalModalIfOpen();
     showToast('육성 기록을 처음부터 다시 시작했어요! (벨·수집품·가구는 그대로예요)');
   }
 
@@ -3620,7 +4331,7 @@
       addChat('콘테스트', msg, true);
       audio.playSfx('pop');
     }
-    showToast(msg);
+    showToast(msg + festRecord(FS.EV.CONTEST, 1));
     saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
   }
 
@@ -3716,7 +4427,7 @@
           audio.playSfx(hadEvent ? 'fanfare' : 'coin');
           player.emote = { kind: hadEvent ? 'sparkle' : 'joy', t: 4 };
           addChat('육성', log, true);
-          showToast(log);
+          showToast(log + festRecord(FS.EV.SCHEDULE, 1));
         }
         saveProgress(); updateStatusHud();
         refreshGrowthModalIfOpen();
@@ -3729,20 +4440,7 @@
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeModals));
   backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModals(); });
 
-  function renderFestivalModal() {
-    const s = SEASONS[seasonIdx];
-    document.getElementById('festivalDesc').textContent = `${s.name} — ${s.desc}`;
-    const sp = document.getElementById('seasonPicker');
-    sp.innerHTML = '';
-    SEASONS.forEach((item, idx) => {
-      const b = document.createElement('button');
-      b.className = 'pill-btn small' + (seasonIdx === idx ? ' active' : '');
-      b.textContent = item.name;
-      b.onclick = () => { setSeason(idx, true); renderFestivalModal(); };
-      sp.appendChild(b);
-    });
-  }
-  document.getElementById('btnLaunchFirework').addEventListener('click', () => { launchFireworks(); closeModals(); });
+  document.getElementById('btnLaunchFirework').addEventListener('click', festFireworkButton);
 
   function renderBagModal() {
     const list = document.getElementById('bagList');
@@ -3866,6 +4564,7 @@
     tickGrowthSchedule(dt);
     arenaTick(dt);
     farmTick(dt);
+    festTick(dt);
     if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
     if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
@@ -4215,6 +4914,8 @@
 
     // 투기장 바닥의 선과 싸움 자리의 은은한 빛 (타일 위, 캐릭터 아래)
     if (arenaVisible) AV.drawGround(ctx, scene);
+    // 광장 옆 축제 무대의 바닥
+    drawFestStageFloor();
 
     const drawList = [];
     cottages.forEach(c => drawList.push({ y: (c.ty + 1.6) * TILE, draw: () => drawCottage(c, tod.glow, sid) }));
@@ -4224,6 +4925,8 @@
     villagers.forEach(v => drawList.push({ y: v.y, draw: () => drawVillager(v) }));
     drawList.push({ y: keeper.y, draw: drawKeeper });
     drawList.push({ y: BOARD_Y, draw: drawQuestBoard });
+    drawList.push({ y: STAGE_Y - STAGE_HH, draw: drawFestStageBack });
+    drawList.push({ y: host.y, draw: drawHost });
     // 도전 경기에 선수로 나간 플레이어는 경기장의 선수로 대신 그린다.
     for (const r of remotes.values()) {
       if ((!r.simulated || showDemoVisitors) && r.id !== scene.hideRemote) drawList.push({ y: r.y, draw: () => drawHuman(r, !r.simulated) });
@@ -4265,8 +4968,10 @@
       ctx.globalAlpha = 1;
     }
 
+    drawFestShow();
     villagers.forEach(v => { if (v.bubble) drawBubble(v.x, v.y - 68, v.name, v.bubble.text, '#fffaec'); });
     if (keeper.bubble) drawBubble(keeper.x, keeper.y - 74, keeper.name, keeper.bubble.text, '#f4fbe6');
+    if (host.bubble) drawBubble(host.x, host.y - 74, host.name, host.bubble.text, '#fff3f8');
     for (const r of remotes.values()) if ((!r.simulated || showDemoVisitors) && r.bubble && r.id !== scene.hideRemote) drawBubble(r.x, r.y - 72, r.name, r.bubble.text, '#f0fcf8');
     if (player.bubble && !scene.hideLocal) drawBubble(player.x, player.y - 74, player.name, player.bubble.text, '#fffef6');
     ctx.restore();
@@ -4555,12 +5260,12 @@
     }
   }
 
-  function drawHuman(p, isOnline) {
+  function drawHuman(p, isOnline, tagDrop = 0) {
     const by = p.y - Math.abs(Math.sin(p.walk)) * 3.8;
     ctx.fillStyle = 'rgba(20,48,24,0.24)'; ctx.beginPath(); ctx.arc(p.x, p.y + 4, 14.5, 0, Math.PI * 2); ctx.fill();
     drawCharacterWithParts(ctx, p.x, by + 6, p, 1.0, p.fx < -0.25);
     if (p.emote) drawEmoteBadge(p.x + 20, by - 54, p.emote);
-    drawNameplate(p.x, p.y + 15, p.name, isOnline);
+    drawNameplate(p.x, p.y + 15 + tagDrop, p.name, isOnline);
   }
 
   function drawFishingLine() {
@@ -4602,6 +5307,10 @@
     for (const l of lines) widest = Math.max(widest, ctx.measureText(l).width);
     const w = Math.max(110, widest + 24);
     const extra = (lines.length - 1) * LINE;
+    // 좁은 화면(휴대폰)에서도 말풍선이 화면 가장자리에서 잘리지 않게, 보이는 범위 안으로 옮겨 그린다.
+    const halfView = window.innerWidth / (2 * viewZoom);
+    const lo = camX - halfView + w / 2 + 6, hi = camX + halfView - w / 2 - 6;
+    if (lo <= hi && Math.abs(x - camX) <= halfView) x = Math.min(hi, Math.max(lo, x));
     ctx.fillStyle = bg; roundRect(x - w / 2, y - 14 - extra, w, 26 + extra, 12); ctx.fill();
     ctx.strokeStyle = '#ba9a6e'; ctx.lineWidth = 1.6; ctx.stroke();
     ctx.fillStyle = '#483426'; ctx.textAlign = 'center';
@@ -4627,6 +5336,8 @@
     villagers.forEach(v => { mmCtx.fillStyle = '#f48470'; mmCtx.beginPath(); mmCtx.arc((v.x / (MAP_W * TILE)) * mmCanvas.width, (v.y / (MAP_H * TILE)) * mmCanvas.height, 2.5, 0, Math.PI * 2); mmCtx.fill(); });
     // 농장지기: 알릴 일이 있으면 금빛, 아니면 초록 점
     mmCtx.fillStyle = farmKeeperAlert() ? '#ffb41e' : '#3e9a4a'; mmCtx.beginPath(); mmCtx.arc((keeper.x / (MAP_W * TILE)) * mmCanvas.width, (keeper.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill();
+    // 축제지기: 알릴 일이 있으면 금빛, 아니면 분홍 점
+    mmCtx.fillStyle = festAlert() ? '#ffb41e' : '#e8709a'; mmCtx.beginPath(); mmCtx.arc((host.x / (MAP_W * TILE)) * mmCanvas.width, (host.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill();
     mmCtx.fillStyle = '#ffe03a'; mmCtx.beginPath(); mmCtx.arc((player.x / (MAP_W * TILE)) * mmCanvas.width, (player.y / (MAP_H * TILE)) * mmCanvas.height, 4, 0, Math.PI * 2); mmCtx.fill();
   }
 
@@ -4673,6 +5384,9 @@
     } else if (params.get('open') === 'quest' || params.get('open') === 'farm') {
       // ?open=quest (퀘스트 창), ?open=quest&at=ready|deliver|mid|orders|wait|done (꾸민 장면), ?open=farm (농장지기 앞)
       farmOpenAtStart(params.get('open') === 'quest', params.get('at'));
+    } else if (params.get('open') === 'festival' || params.get('open') === 'stage') {
+      // ?open=festival (축제 창), ?open=stage (축제 무대 앞), &at=new|mid|offer|ready|full|wait|gold|show, &season=0~3
+      festOpenAtStart(params.get('open') === 'festival', params.get('at'), params.get('season'));
     }
   }
 
@@ -4708,6 +5422,16 @@
         claim: farmClaim, deliverOrder: farmDeliverOrder, talk: farmTalkKeeper, visit: farmGoVisit,
         tracker: farmTracker, teaser: farmTeaser, updateHud: updateFarmHud, renderModal: renderQuestModal,
       },
+      // 계절 축제 한마당
+      FS, host,
+      festival: {
+        state: festQ, rank: festRank, card: festCard, stamps: festStamps, stageWait: festStageWait, inPlaza: festInPlaza,
+        spirit: festSpirit, base: festBase, alert: festAlert, offerReady: festOfferReady, stageReady: festStageReady,
+        record: festRecord, apply: festApply, offer: festOffer, perform: festPerform, fireworkButton: festFireworkButton,
+        nearHost: festNearHost, talk: festTalkHost, visit: festGoVisit, open: festOpenModal, toggle: festToggleModal,
+        tracker: festTracker, tick: festTick, show: () => festShow, updateHud: updateFestHud, renderModal: renderFestivalModal,
+        openAtStart: festOpenAtStart,
+      },
       // 투기장 관전 모드
       S,
       arena: {
@@ -4728,6 +5452,7 @@
     updateContextHint();
     updateArenaHud();
     updateFarmHud();
+    updateFestHud();
     const profEl = document.getElementById('modalProfile');
     if (profEl && !profEl.classList.contains('hidden')) {
       const pc = document.getElementById('portraitCanvas');

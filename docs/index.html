@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261210_4" />
+  <link rel="stylesheet" href="style.css?v=20261214_1" />
   <script>
     // 이 화면의 버전. 새 버전이 올라왔는데 브라우저가 예전 화면을 붙들고 있으면 한 번만 새로 불러오고,
     // 게임을 켜 둔 사이에 새 버전이 올라오면 왼쪽 위에 '새 버전 받기' 버튼을 보여 준다.
-    window.LEAF_BUILD = '20261210_4';
+    window.LEAF_BUILD = '20261214_1';
     (function () {
       var KEY = 'leaf_reload_for';
       function newer(a, b) { // a 가 b 보다 새 버전인가 ("날짜_번호")
@@ -96,7 +96,7 @@
     <button class="pill-btn" id="btnProfile">프로필</button>
     <button class="pill-btn" id="btnGrowth">육성</button>
     <button class="pill-btn quest-btn" id="btnQuest" title="동쪽 농장의 퀘스트와 납품 주문을 확인해요 (Q 키)">퀘스트</button>
-    <button class="pill-btn" id="btnFestival">축제</button>
+    <button class="pill-btn fest-btn" id="btnFestival" title="축제 도장판을 채우고 축제 무대에 올라요 (F 키)">축제</button>
     <button class="pill-btn arena-watch" id="btnArenaWatch" title="서쪽 사막 투기장의 경기를 어디서든 바로 관전해요 (V 키)">투기장 관전</button>
     <button class="pill-btn" id="btnBag">가방</button>
     <button class="pill-btn" id="btnShop">상점</button>
@@ -353,19 +353,21 @@
       <div class="modal-body" id="questBody"></div>
     </div>
 
-    <!-- Seasonal Festival Modal -->
-    <div id="modalFestival" class="modal-card hidden">
+    <!-- 계절 축제 한마당: 축제 도장판 · 축제 무대 · 축제 등급 (도장판과 무대는 game.js 가 그린다) -->
+    <div id="modalFestival" class="modal-card wide hidden">
       <div class="modal-header">
-        <h2>계절별 축제 이벤트</h2>
+        <h2 id="festTitle">계절 축제 한마당</h2>
         <button class="close-btn" data-close>&times;</button>
       </div>
       <div class="modal-body">
         <div class="mp-status" id="festivalDesc"></div>
-        <h3>계절과 축제 바꾸기 (배경음악도 함께 바뀝니다!)</h3>
+        <h3 id="festSeasonHead">계절과 축제 바꾸기 (배경음악도 함께 바뀌어요)</h3>
         <div class="picker-row" id="seasonPicker"></div>
+        <p class="small-note" id="festSeasonInfo">도장판은 계절마다 따로 채워져요. 계절을 바꿔도 모아 둔 도장은 그대로 남아요.</p>
+        <div id="festivalBody"></div>
         <div class="mp-section">
           <button class="pill-btn accent" id="btnLaunchFirework">광장 축하 폭죽 쏘기!</button>
-          <p class="mp-tip">멀티플레이 중인 친구들 화면에도 축제 계절과 폭죽이 실시간으로 동기화됩니다.</p>
+          <p class="mp-tip" id="festFireworkInfo">멀티플레이 중인 친구들 화면에도 폭죽이 함께 터져요!</p>
         </div>
       </div>
     </div>
@@ -419,15 +421,17 @@
 
   <!-- PeerJS for serverless WebRTC multiplayer on GitHub Pages (gracefully optional offline) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
-  <script src="audio.js?v=20261210_4" defer></script>
-  <script src="multiplayer.js?v=20261210_4" defer></script>
+  <script src="audio.js?v=20261214_1" defer></script>
+  <script src="multiplayer.js?v=20261214_1" defer></script>
   <!-- 육성 밸런스 공식과 표 (game.js 보다 먼저 불러야 한다) -->
-  <script src="balance.js?v=20261210_4" defer></script>
+  <script src="balance.js?v=20261214_1" defer></script>
   <!-- 서쪽 투기장: 경기 내용(대본)과 경기 장면 그리기 (game.js 보다 먼저 불러야 한다) -->
-  <script src="arena_show.js?v=20261210_4" defer></script>
-  <script src="arena_view.js?v=20261210_4" defer></script>
+  <script src="arena_show.js?v=20261214_1" defer></script>
+  <script src="arena_view.js?v=20261214_1" defer></script>
   <!-- 동쪽 농장 퀘스트의 규칙과 문구 (balance.js 다음, game.js 보다 먼저 불러야 한다) -->
-  <script src="farm_quest.js?v=20261210_4" defer></script>
-  <script src="game.js?v=20261210_4" defer></script>
+  <script src="farm_quest.js?v=20261214_1" defer></script>
+  <!-- 계절 축제 한마당의 규칙과 문구 (balance.js 다음, game.js 보다 먼저 불러야 한다) -->
+  <script src="festival.js?v=20261214_1" defer></script>
+  <script src="game.js?v=20261214_1" defer></script>
 </body>
 </html>
