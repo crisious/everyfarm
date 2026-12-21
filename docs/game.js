@@ -38,7 +38,7 @@
     {
       id: 'west', name: '서쪽 · 사막 투기장', bg: '#feeed2', fg: '#b06222',
       tx: 11.25, ty: 30.625, // 경기장 남쪽 가장자리의 관람 자리 (경기 한복판에 떨어지지 않게)
-      desc: '뜨거운 해변과 황금빛 사막 한가운데에 세워진 고대 석조 전투 투기장! 경기장 바닥에서 Space/E로 무술 대련에 도전할 수 있고, 어디서든 위쪽 "투기장 관전" 버튼이나 V 키를 누르면 시범 경기를 바로 관전할 수 있어요.',
+      desc: '뜨거운 해변과 황금빛 사막 한가운데에 세워진 고대 석조 전투 투기장! 경기장 바닥에서 Space/E로 무술 대련에 도전할 수 있고, 투기장에 와서 위쪽 "투기장 관전" 버튼이나 V 키를 누르면 시범 경기를 관전할 수 있어요.',
     },
     {
       id: 'south', name: '남쪽 · 다도해 바다', bg: '#d8f4fc', fg: '#247ca6',
@@ -330,7 +330,7 @@
       name: '밤토리', species: 'squirrel', x: (VOX + 15.2) * TILE, y: (VOY + 11.4) * TILE, tx: (VOX + 15.2) * TILE, ty: (VOY + 11.4) * TILE,
       fx: -1, fy: 0.2, walk: 0, wait: 4.5, fur: '#c67e4c', shirt: '#f2c648', accent: '#f8e2c6',
       bubble: null, emote: { kind: 'joy', t: 8 },
-      lines: ['동쪽 다리를 건너면 넓은 평원과 숲 농장이 있대, 도토리!', '서쪽 사막 투기장에서 무술 대련도 할 수 있대!', '위쪽 "투기장 관전" 버튼을 누르면 어디서든 투기장 경기를 구경할 수 있대!', '미니맵이나 위쪽의 지역 이름을 누르면 5개 지역으로 바로 이동할 수 있어!'],
+      lines: ['동쪽 다리를 건너면 넓은 평원과 숲 농장이 있대, 도토리!', '서쪽 사막 투기장에서 무술 대련도 할 수 있대!', '서쪽 사막 투기장에 가서 위쪽 "투기장 관전" 버튼을 누르면 경기를 구경할 수 있대!', '미니맵이나 위쪽의 지역 이름을 누르면 5개 지역으로 바로 이동할 수 있어!'],
     },
     {
       name: '복실이', species: 'puppy', x: (VOX + 9.2) * TILE, y: (VOY + 13.8) * TILE, tx: (VOX + 9.2) * TILE, ty: (VOY + 13.8) * TILE,
@@ -2450,11 +2450,12 @@
   const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   // 움직임을 줄여 달라고 설정한 기기에서는 화면 흔들림·번쩍임·집중선을 쓰지 않는다.
   const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // 투기장 밖에서 관전하려고 할 때의 안내 (데스크톱의 arena_app.rs 와 같은 문구)
+  const ARENA_AWAY_MSG = '투기장 관전은 서쪽 사막 투기장에 가야 할 수 있어요! 미니맵이나 위쪽의 지역 이름을 눌러 투기장으로 이동해 보세요.';
 
   const arena = {
     spectating: false,
     autoEntered: false, // 내 대련 때문에 자동으로 관전 화면에 들어왔는가 (끝나면 원래 화면으로 돌아간다)
-    returnTo: null,     // 다른 지역에서 '투기장 관전'으로 건너왔을 때 돌아갈 자리 { x, y, regionId }
     camMode: 0,         // 0 자동, 1 전체, 2 근접
     zoomAdjust: 1,      // 관전 중 마우스 휠로 조절하는 배율
     myDuel: null,
@@ -2566,24 +2567,17 @@
   }
 
   /**
-   * 위쪽 '투기장 관전' 버튼과 V 키: 어디에 있든 바로 관전을 시작한다.
-   * 다른 지역(또는 집 안)에 있었다면 투기장 관람 자리로 건너가고, 관전을 끝내면 원래 있던 곳으로 돌아온다.
+   * 위쪽 '투기장 관전' 버튼과 V 키: 서쪽 사막 투기장에 와 있을 때만 관전을 시작한다.
+   * 다른 곳(또는 집 안)에서는 관전하지 않고 투기장으로 가는 법을 알려 준다.
    */
   function arenaGoWatch() {
     if (arena.spectating) return;
-    closeModals();
-    if (isIndoors) toggleHouse();
     if (!arenaInRegion()) {
-      arena.returnTo = { x: player.x, y: player.y, regionId: regionAt(player.x, player.y).id };
-      arenaStandAtWatchSpot();
-      fishing = null;
-      lastRegionId = 'west';
-      // 먼 곳에서 건너왔으니 화면도 섬을 가로질러 훑지 않고 투기장으로 바로 옮긴다.
-      camX = ARENA_X; camY = ARENA_Y - 17;
-      updateStatusHud();
+      showToast(ARENA_AWAY_MSG);
+      return;
     }
+    closeModals();
     arenaEnterSpectate(false);
-    if (arena.returnTo) showToast('서쪽 투기장으로 건너와 관전을 시작했어요! C 카메라 · Space 응원 · A/D 승부 예측 · Esc 나가기');
   }
 
   function arenaEnterSpectate(auto) {
@@ -2609,17 +2603,6 @@
     arena.spectating = false;
     arena.autoEntered = false;
     document.body.classList.remove('spectating');
-    // 다른 지역에서 건너와 관전했다면 원래 있던 곳으로 돌아간다.
-    const back = arena.returnTo;
-    arena.returnTo = null;
-    if (back && !isIndoors) {
-      player.x = back.x; player.y = back.y;
-      player.walkTarget = null;
-      camX = player.x; camY = player.y;
-      lastRegionId = back.regionId;
-      updateStatusHud();
-      showToast('관전을 마치고 원래 있던 곳으로 돌아왔어요.');
-    }
     // 점검용으로 멈춰 둔 장면에서 나오면 실제 경기 일정으로 돌아간다.
     if (arena.debug) {
       arena.debug = null;
@@ -3299,6 +3282,16 @@
 
   /** 관전 안내 줄과 관전 화면(점수판·중계·버튼)을 지금 상태에 맞춘다. */
   function updateArenaHud() {
+    // 위쪽 '투기장 관전' 버튼은 서쪽 사막 투기장에 있을 때만 쓸 수 있다 (밖에서는 흐리게 보이고, 누르면 가는 법을 알려 준다).
+    const watchBtn = arenaEl('btnArenaWatch');
+    if (watchBtn) {
+      const locked = !arena.spectating && !arenaInRegion();
+      if (watchBtn._locked !== locked) {
+        watchBtn._locked = locked;
+        watchBtn.classList.toggle('locked', locked);
+        watchBtn.setAttribute('aria-disabled', locked ? 'true' : 'false');
+      }
+    }
     const hudEl = arenaEl('spectatorHud'), teaserEl = arenaEl('arenaTeaser');
     if (!hudEl || !teaserEl) return;
     const teaser = arenaTeaser();

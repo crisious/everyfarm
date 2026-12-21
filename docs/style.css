@@ -1178,7 +1178,8 @@ body.spectating #gameCanvas {
   }
 }
 
-/* 위쪽 '투기장 관전' 버튼: 어디서든 눈에 띄게 (투기장 점수판과 같은 색) */
+/* 위쪽 '투기장 관전' 버튼: 눈에 띄게 (투기장 점수판과 같은 색).
+   서쪽 사막 투기장 밖에서는 흐리게 보이고, 누르면 투기장으로 가는 법을 알려 준다. */
 .pill-btn.arena-watch {
   background: #3a2c44;
   color: #fceece;
@@ -1186,6 +1187,14 @@ body.spectating #gameCanvas {
 }
 .pill-btn.arena-watch:hover {
   background: #4c3a58;
+}
+.pill-btn.arena-watch.locked {
+  background: #d8cec2;
+  color: #7a6c60;
+  border-color: #b8a894;
+}
+.pill-btn.arena-watch.locked:hover {
+  background: #e0d6ca;
 }
 
 /* ---- 동쪽 농장 퀘스트: 위쪽 버튼, 농장 안내 줄, 퀘스트 창 ---- */
