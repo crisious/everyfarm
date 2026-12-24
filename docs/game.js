@@ -4,12 +4,14 @@
 // 서쪽 투기장의 경기 내용은 arena_show.js(LeafArenaShow), 경기 장면 그리기는 arena_view.js(LeafArenaView)에 있다.
 // 동쪽 농장 퀘스트(이야기 퀘스트·납품 주문·농부 등급)의 규칙과 문구는 farm_quest.js(LeafFarmQuest)에 있다.
 // 계절 축제 한마당(축제 도장판·축제 무대·축제 등급)의 규칙과 문구는 festival.js(LeafFestival)에 있다.
+// 남쪽 섬마을 음악당(악기 여섯 가지·자유 연주·곡 공연·숙련도)의 규칙과 문구는 music.js(LeafMusic)에 있다.
 (() => {
   const B = window.LeafBalance;
   const S = window.LeafArenaShow;
   const AV = window.LeafArenaView;
   const FQ = window.LeafFarmQuest;
   const FS = window.LeafFestival;
+  const MU = window.LeafMusic;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -43,7 +45,7 @@
     {
       id: 'south', name: '남쪽 · 다도해 바다', bg: '#d8f4fc', fg: '#247ca6',
       tx: 31.5, ty: 42.5,
-      desc: '에메랄드빛 바다 위에 6개의 작은 섬과 나무 다리가 이어진 다도해! 섬과 부두를 오가며 희귀 바다 물고기를 낚아 보세요.',
+      desc: '에메랄드빛 바다 위에 6개의 작은 섬과 나무 다리가 이어진 다도해! 섬과 부두를 오가며 희귀 바다 물고기를 낚고, 부두 끝 섬마을 음악당에서 악사 소라와 여섯 가지 악기를 연주해 보세요 (M 키).',
     },
     {
       id: 'north', name: '북쪽 · 겨울 설산 산맥', bg: '#e8f2fe', fg: '#4068a8',
@@ -226,7 +228,8 @@
   for (let y = 26; y <= 27; y++) for (let x = 18; x <= 24; x++) { if (map[y][x] === TILES.OCEAN || map[y][x] === TILES.RIVER) map[y][x] = TILES.BRIDGE; else if (y === 27) map[y][x] = TILES.PATH; }
 
   // 4. South: Southern Archipelago Sea (6 Mini-Islands + Boardwalk Piers)
-  [[31.5, 42.5, 2.8, 2.3], [22.0, 44.0, 3.4, 2.8], [41.5, 44.0, 3.4, 2.8], [31.5, 49.0, 3.0, 2.4], [14.5, 48.0, 2.6, 2.2], [49.0, 48.0, 2.6, 2.2]].forEach(([cx, cy, rx, ry]) => {
+  // 마을 부두가 닿는 첫 섬(섬마을)은 음악당이 들어설 만큼 넓다.
+  [[31.5, 42.5, 5.0, 3.2], [22.0, 44.0, 3.4, 2.8], [41.5, 44.0, 3.4, 2.8], [31.5, 49.0, 3.0, 2.4], [14.5, 48.0, 2.6, 2.2], [49.0, 48.0, 2.6, 2.2]].forEach(([cx, cy, rx, ry]) => {
     for (let y = 38; y <= 52; y++) for (let x = 10; x <= 54; x++) {
       const d = Math.hypot((x - cx) / rx, (y - cy) / ry);
       if (d < 0.62) map[y][x] = TILES.GRASS;
@@ -290,7 +293,7 @@
     [VOX + 8, VOY + 13, 'tulip_yellow'], [VOX + 9, VOY + 13, 'cosmos_pink'], [VOX + 22, VOY + 13, 'rose_white'],
     [VOX + 22, VOY + 14, 'hyacinth_blue'], [VOX + 11, VOY + 8, 'tulip_red'], [VOX + 14, VOY + 8, 'tulip_yellow'],
     [51, 26, 'tulip_yellow'], [51, 28, 'tulip_red'], [57, 22, 'cosmos_pink'], [57, 32, 'hyacinth_blue'],
-    [30, 42, 'cosmos_pink'], [33, 42, 'tulip_yellow'], [22, 44, 'hyacinth_blue'], [42, 44, 'rose_white'],
+    [33, 43, 'cosmos_pink'], [33, 42, 'tulip_yellow'], [22, 44, 'hyacinth_blue'], [42, 44, 'rose_white'],
   // 물을 준 꽃은 dry 초가 지나면 다시 마른다 (마른 꽃에 물을 줘야 보람이 있다).
   ].filter(([x, y]) => map[y][x] === TILES.GRASS || map[y][x] === TILES.FOREST).map(([tx, ty, kind]) => ({ tx, ty, kind, watered: (tx + ty) % 3 === 0, dry: B.FLOWER_DRY_SECS }));
 
@@ -348,7 +351,7 @@
       name: '두부', species: 'bunny', x: (VOX + 14.0) * TILE, y: (VOY + 15.6) * TILE, tx: (VOX + 14.0) * TILE, ty: (VOY + 15.6) * TILE,
       fx: 0, fy: -1, walk: 0, wait: 4.8, fur: '#fcecf0', shirt: '#98ce92', accent: '#f6aabe',
       bubble: null, emote: { kind: 'music', t: 8 },
-      lines: ['피크닉 돗자리에서 과일 나눠 먹을래, 깡총!', '동쪽 숲 농장에서 당근과 딸기를 수확할 수 있대!', '동쪽 농장의 농장지기 보리가 일손을 찾고 있대, 깡총!', '서쪽 사막 투기장은 모래와 오아시스가 진짜 멋져!'],
+      lines: ['피크닉 돗자리에서 과일 나눠 먹을래, 깡총!', '동쪽 숲 농장에서 당근과 딸기를 수확할 수 있대!', '동쪽 농장의 농장지기 보리가 일손을 찾고 있대, 깡총!', '서쪽 사막 투기장은 모래와 오아시스가 진짜 멋져!', '남쪽 섬마을 음악당에서 악사 소라가 악기 연주를 가르쳐 준대, 깡총!'],
     },
   ];
 
@@ -366,6 +369,14 @@
     name: FS.HOST_NAME, x: FS.HOST_SPOT[0] * TILE, y: FS.HOST_SPOT[1] * TILE, fx: -0.3, fy: 1, walk: 0,
     skin: '#ffe0c4', hair: '#6a4a8a', shirt: '#f2849e',
     ...FS.HOST_LOOK,
+    bubble: null, emote: null, greetWait: 0,
+  };
+
+  // 남쪽 섬마을 음악당의 악사. 무대 오른쪽에 늘 서서 우쿨렐레를 안고 악기 연주를 안내한다.
+  const musician = {
+    name: MU.NPC_NAME, x: MU.NPC_SPOT[0] * TILE, y: MU.NPC_SPOT[1] * TILE, fx: -1, fy: 0.6, walk: 0,
+    skin: '#ffe0c4', hair: '#3a5a7a', shirt: '#5fb0c8',
+    ...MU.NPC_LOOK,
     bubble: null, emote: null, greetWait: 0,
   };
 
@@ -539,11 +550,12 @@
       arenaWins: 0,                // 현재 랭크에서 쌓은 승수 (3승이면 승급)
       friendship: [0, 0, 0, 0],    // 주민별 우정 점수 (20점 = 하트 1개, 최대 100점)
       // 다시 할 수 있게 되는 시각(ms). 새로고침으로 대기 시간을 건너뛸 수 없게 저장한다.
-      cd: { arena: 0, meditate: 0, emote: 0, decor: 0, talk: [0, 0, 0, 0], practice: [0, 0, 0, 0, 0] },
+      cd: { arena: 0, meditate: 0, emote: 0, decor: 0, talk: [0, 0, 0, 0], practice: [0, 0, 0, 0, 0], music: 0 },
       // 승패는 정해졌지만 아직 경기 장면이 끝나지 않은 대련 (창을 닫았다 열면 이어서 결과를 반영한다)
       pendingDuel: null,
       farmQuest: defaultFarmQuest(),
       festival: defaultFestival(),
+      music: MU.emptyState(),
       balanceVer: BALANCE_VER,
     };
   }
@@ -582,6 +594,7 @@
       decor: ts(cd.decor, B.DECOR_COOLDOWN_SECS),
       talk: [0, 1, 2, 3].map(i => ts(arr(cd.talk)[i], B.TALK_COOLDOWN_SECS)),
       practice: [0, 1, 2, 3, 4].map(i => ts(arr(cd.practice)[i], B.PRACTICE_COOLDOWN_SECS)),
+      music: ts(cd.music, MU.AUDIENCE_REST_SECS),
     };
     const pd = g.pendingDuel;
     if (pd && typeof pd === 'object' && typeof pd.won === 'boolean'
@@ -594,6 +607,7 @@
     }
     out.farmQuest = normalizeFarmQuest(g.farmQuest, now);
     out.festival = normalizeFestival(g.festival, now);
+    out.music = MU.normalizeState(g.music);
     out.balanceVer = g.balanceVer;
     return out;
   }
@@ -1061,6 +1075,8 @@
         audio.playSfx('firework');
       } else if (msg.type === 'duel') {
         arenaOnRemoteDuel(msg);
+      } else if (msg.type === 'music' || msg.type === 'music_show' || msg.type === 'music_done') {
+        musicOnRemote(msg);
       } else if (msg.type === 'leave') {
         remotes.delete(msg.id);
         updateStatusHud();
@@ -2377,6 +2393,780 @@
     updateFestHud();
   }
 
+  // ---- 남쪽 섬마을 음악당: 악기 여섯 가지 · 자유 연주 · 곡 공연 · 숙련도 ----
+  // 규칙·표·문구는 music.js(LeafMusic)에 있고, 여기서는 게임 상태·화면·소리와 잇는다.
+  // 진행 상황은 육성 기록(growth.music)에 들어 있어서 함께 저장되고 함께 처음으로 돌아간다.
+  // 공연 뒤 관객이 쉬는 시간은 다른 대기 시간처럼 growth.cd.music 에 적어 둔다.
+
+  const MUSIC_STAGE_X = MU.STAGE_SPOT[0] * TILE, MUSIC_STAGE_Y = MU.STAGE_SPOT[1] * TILE;
+  const MUSIC_STAGE_HW = MU.STAGE_HALF[0] * TILE, MUSIC_STAGE_HH = MU.STAGE_HALF[1] * TILE;
+  const MUSIC_PLAY_X = MU.PLAY_SPOT[0] * TILE, MUSIC_PLAY_Y = MU.PLAY_SPOT[1] * TILE;
+  // 등급별 결과 현수막 빛깔 (D, C, B, A, S)
+  const MUSIC_GRADE_COLORS = [
+    { bg: '#eef0f4', line: '#9aa4b4', fg: '#46505e' }, { bg: '#e4f4ff', line: '#6aaee0', fg: '#24557c' },
+    { bg: '#e6f8e8', line: '#6cc07a', fg: '#2a6234' }, { bg: '#fff0c8', line: '#e0a640', fg: '#6a4410' },
+    { bg: '#ffe4f0', line: '#e0609a', fg: '#7a1e4c' },
+  ];
+  // 관객이 흔드는 작은 응원 깃발의 빛깔 (분홍, 하늘)
+  const MUSIC_FLAG_COLORS = [[255, 143, 163], [124, 195, 242]];
+  /** 음악당 창에서 고른 악기 */
+  let musicInst = 2;
+  /** 음악당 창 맨 위에 보여 줄 악사의 한마디 (없으면 지금 상황에 맞는 말을 고른다) */
+  let musicSay = null;
+  /** 음악당 창에서 방금 한 일의 결과 { text, good } */
+  let musicFlash = null;
+  let musicLastKey = '';
+  /**
+   * 지금 하는 연주 { sess, start: 시작 시각(ms), beat: 다음 박자 번호, ended, result, endedAt, until: 결과를 내리는 시각(ms) }
+   * 곡 연주(sess.song >= 0)는 무대 한가운데에 서서 하고, 자유 연주는 선 자리에서 한다.
+   */
+  let musicPlay = null;
+  /** 연주하는 사람 머리 위로 떠오르는 음표 { x, y, t, color, sx } */
+  const musicNotes = [];
+  /** 패드마다 누른 빛이 남은 시간 (초) */
+  const musicPadGlow = [0, 0, 0, 0, 0];
+  /** 다른 사람이 마지막으로 섬마을에서 연주한 시각 (ms). JAM_SECS 안이면 함께 연주한 것(합주)이다. */
+  let musicJamAt = -Infinity;
+  /** 관객의 들뜸 (0~1): 콤보가 이어지면 오르고 놓치면 가라앉는다 */
+  let musicHype = 0.05;
+  /** 방금 '완벽해요'를 냈을 때의 박수 (0~1) */
+  let musicCheer = 0;
+
+  function musicQ() { return growth.music; }
+  /** 관객이 다시 들으러 올 때까지 남은 초 (0 이면 기다리는 중) */
+  function musicRest() { return cdLeft(growth.cd.music); }
+  /** 지금 남쪽 섬마을(다도해)에 서 있는가 (연주는 여기서만 할 수 있다) */
+  function musicInSouth() { return !isIndoors && regionAt(player.x, player.y).id === 'south'; }
+  /** 그 악기를 너그럽게 해 주는 능력치의 지금 값 */
+  function musicStatOf(inst) { return growth[STAT_KEYS[MU.INSTRUMENTS[inst].stat]]; }
+  function musicLevel(inst) { return MU.instLevel(musicQ(), inst); }
+  function musicJamOn() { return performance.now() - musicJamAt < MU.JAM_SECS * 1000; }
+  function musicNearNpc() { return !isIndoors && Math.hypot(musician.x - player.x, musician.y - player.y) < MU.TALK_REACH; }
+  /** 악사 머리 위에 알림을 띄울 때: 아직 인사 전 */
+  function musicAlert() { return !musicQ().met; }
+  function musicPlaying() { return !!musicPlay && !musicPlay.ended; }
+  /** 곡을 연주하는 동안에는 무대에서 걷지 않는다 */
+  function musicLocksMove() { return musicPlaying() && musicPlay.sess.song >= 0; }
+  /** 연주를 시작한 때부터 흐른 초 */
+  function musicNow() { return musicPlay ? (performance.now() - musicPlay.start) / 1000 : 0; }
+  /** 고른 악기가 없어졌으면(육성을 처음부터 다시 했을 때) 가진 악기 가운데 첫 번째로 바꾼다 */
+  function musicFixInst() {
+    const q = musicQ();
+    if (!q.owned[musicInst]) musicInst = Math.max(0, q.owned.indexOf(true));
+    return musicInst;
+  }
+
+  /** 악기 한 음을 울린다 (vol: 크기 배율) */
+  function musicSound(inst, lane, vol = 1) {
+    const it = MU.INSTRUMENTS[inst];
+    if (it && typeof audio.playInstrument === 'function') audio.playInstrument(it.sound, it.hz[lane], vol);
+  }
+  /** 연주하는 사람 머리 위로 음표 하나가 떠오른다 */
+  function musicFloat(x, y, lane) {
+    musicNotes.push({ x: x + (Math.random() - 0.5) * 18, y: y - 64, t: 1.3, color: MU.LANE_COLORS[lane], sx: (Math.random() - 0.5) * 24 });
+    if (musicNotes.length > 40) musicNotes.shift();
+  }
+
+  /** 악사에게 말을 건다: 한마디를 듣고 음악당 창이 열린다. */
+  function musicTalkNpc() {
+    const q = musicQ();
+    const line = MU.npcLine(q, musicRest());
+    musician.bubble = { text: line, t: 6.5 };
+    musician.emote = { kind: q.met ? 'music' : 'wave', t: 3.5 };
+    musician.fx = player.x < musician.x ? -1 : 1; // 말을 건 쪽을 바라본다
+    audio.playSfx('chat');
+    addChat(musician.name, line);
+    if (!q.met) { q.met = true; saveProgress(); }
+    musicSay = line;
+    musicFlash = null;
+    openModal('modalMusic');
+  }
+
+  function musicModalOpen() {
+    const el = arenaEl('modalMusic');
+    return !!el && !el.classList.contains('hidden') && !backdrop.classList.contains('hidden');
+  }
+  function refreshMusicModalIfOpen() { if (musicModalOpen()) renderMusicModal(); }
+  /** 음악당 창을 연다 (남쪽 섬마을에서만). 열지 못하면 까닭을 알려 주고 false. */
+  function musicOpenModal() {
+    if (arena.spectating || musicPlaying()) return false;
+    if (!musicInSouth()) { showToast(MU.MSG_AWAY); return false; }
+    musicSay = null;
+    musicFlash = null;
+    audio.playSfx('pop');
+    openModal('modalMusic');
+    return true;
+  }
+  /** M 키: 음악당 창을 열고 닫는다. */
+  function musicToggleModal() {
+    if (musicModalOpen()) { audio.playSfx('pop'); closeModals(); } else musicOpenModal();
+  }
+
+  /** 음악당 창에서 악기를 고른다 (고른 악기 소리를 한 번 들려준다). */
+  function musicSelect(inst) {
+    if (!(inst >= 0 && inst < MU.INSTRUMENTS.length) || !musicQ().owned[inst]) return false;
+    musicInst = inst;
+    musicSound(inst, 2, 0.8);
+    musicFlash = null;
+    refreshMusicModalIfOpen();
+    return true;
+  }
+
+  /** 악기를 산다. */
+  function musicBuy(inst) {
+    if (!(inst >= 0 && inst < MU.INSTRUMENTS.length)) return null;
+    const r = MU.buy(musicQ(), inst, bells);
+    if (r.ok) {
+      bells = r.bells;
+      musicInst = inst;
+      audio.playSfx('coin');
+      musicSound(inst, 2, 0.9);
+      saveProgress();
+      updateStatusHud();
+    } else audio.playSfx('pop');
+    musicFlash = { text: r.msg, good: r.ok };
+    showToast(r.msg);
+    refreshMusicModalIfOpen();
+    return r;
+  }
+
+  /** 연주를 시작한다 (song 이 -1 이면 자유 연주). 시작하지 못하면 까닭을 알려 주고 false. */
+  function musicStart(song) {
+    if (arena.spectating || musicPlaying()) return false;
+    const fail = (msg) => {
+      musicFlash = { text: msg, good: false };
+      showToast(msg);
+      refreshMusicModalIfOpen();
+      return false;
+    };
+    if (!musicInSouth()) return fail(MU.MSG_AWAY);
+    if (schedActiveSlot >= 0) return fail(MU.MSG_BUSY);
+    const q = musicQ(), inst = musicFixInst();
+    const block = MU.playBlock(q, inst, song);
+    if (block) return fail(block);
+    const practice = song >= 0 && musicRest() > 0;
+    fishing = null;
+    player.walkTarget = null;
+    if (song >= 0) {
+      // 무대 한가운데에 서서 관객 쪽을 바라본다.
+      player.x = MUSIC_PLAY_X; player.y = MUSIC_PLAY_Y;
+      player.fx = 0; player.fy = 1;
+    }
+    const sess = MU.newSession(inst, song, practice, musicStatOf(inst), musicLevel(inst));
+    musicPlay = { sess, start: performance.now(), beat: 0, ended: false, result: null, endedAt: 0, until: 0 };
+    musicHype = 0.25;
+    musicCheer = 0;
+    musicPadGlow.fill(0);
+    closeModals();
+    document.body.classList.add('music-playing');
+    renderMusicPlayHud(true);
+    player.bubble = null;
+    player.emote = { kind: 'music', t: 2.5 };
+    musician.emote = { kind: 'music', t: 3 };
+    if (song >= 0) {
+      showToast(MU.startText(inst, song, practice), 4200);
+      if (!practice) {
+        addChat('음악당', MU.showChat(player.name, inst, song), true);
+        mp.broadcast({ type: 'music_show', id: localId, name: player.name, inst, song });
+      }
+    } else showToast(MU.freeStartText(inst), 4200);
+    return true;
+  }
+
+  /** 패드 하나를 누른다 (1~5 키, 패드 버튼). 곡 연주면 판정(2 완벽, 1 좋아요, -1 판정할 음표 없음)을 돌려준다. */
+  function musicPress(lane) {
+    if (!musicPlaying() || !(lane >= 0 && lane < MU.LANES)) return -1;
+    const s = musicPlay.sess;
+    musicSound(s.inst, lane, 1);
+    musicPadGlow[lane] = 0.18;
+    musicFloat(player.x, player.y, lane);
+    mp.broadcast({ type: 'music', id: localId, inst: s.inst, lane });
+    if (s.song < 0) return -1;
+    const j = MU.press(s, lane, musicNow());
+    if (j === 2) musicCheer = 1;
+    renderMusicPlayHud(false);
+    return j;
+  }
+
+  /** 곡이 끝났다: 등급과 보상을 정하고 결과를 보여 준다. */
+  function musicFinish() {
+    if (!musicPlaying() || musicPlay.sess.song < 0) return null;
+    const s = musicPlay.sess;
+    const r = MU.finish(musicQ(), s.inst, s.song, s.perfect, s.good, s.miss, growth, musicJamOn(), s.practice, player.name);
+    if (r.bells > 0) bells += r.bells;
+    applyGain(r.gain);
+    r.diary.forEach(pushDiary);
+    if (r.trophy) addTrophy(r.trophy);
+    if (!s.practice) growth.cd.music = cdAfter(MU.AUDIENCE_REST_SECS);
+    recordIslandAction();
+    musicPlay.ended = true;
+    musicPlay.result = r;
+    musicPlay.endedAt = performance.now();
+    musicPlay.until = musicPlay.endedAt + MU.RESULT_SECS * 1000;
+    if (r.chat) {
+      addChat('음악당', r.chat, true);
+      mp.broadcast({ type: 'music_done', id: localId, name: player.name, inst: s.inst, song: s.song, grade: r.grade, fullCombo: r.fullCombo });
+    }
+    audio.playSfx(r.grade >= 3 ? 'fanfare' : 'coin');
+    player.emote = { kind: r.grade >= 3 ? 'joy' : 'music', t: 3 };
+    musician.emote = { kind: r.grade >= 3 ? 'heart' : 'joy', t: 3 };
+    musicCheer = r.grade >= 2 ? 1 : 0.4;
+    if (r.grade >= 3) spawnParticles(player.x, player.y - 30, '#ffd65c', 16);
+    saveProgress();
+    updateStatusHud();
+    refreshGrowthModalIfOpen();
+    showToast(r.toast, 5200);
+    renderMusicPlayHud(true);
+    return r;
+  }
+
+  /** 연주 화면을 내리고 평소 도구 줄로 돌아간다. */
+  function musicEndPlay() {
+    musicPlay = null;
+    document.body.classList.remove('music-playing');
+    renderMusicPlayHud(true);
+  }
+  /** 연주를 그만둔다 (Esc, '그만하기'). 곡 연주를 도중에 그만두면 보상이 없다. */
+  function musicStop() {
+    if (!musicPlay) return;
+    const wasSong = musicPlay.sess.song >= 0, ended = musicPlay.ended;
+    musicEndPlay();
+    if (!ended) showToast(wasSong ? MU.MSG_STOPPED : MU.MSG_FREE_END);
+  }
+
+  /** 연주 중의 키: 1~5 패드, Esc 그만하기. 연주하는 동안에는 다른 창과 행동을 열지 않는다. 다룬 키면 true. */
+  function musicKey(e) {
+    const code = e.code;
+    const m = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+    if (m) {
+      const lane = Number(m[1]) - 1;
+      if (!e.repeat && lane < MU.LANES) musicPress(lane);
+      return true;
+    }
+    if (code === 'Escape') { musicStop(); return true; }
+    if (musicPlay.ended && (code === 'Space' || code === 'KeyE' || code === 'Enter')) { musicEndPlay(); return true; }
+    return code === 'KeyM' || code === 'Space' || code === 'KeyE' || code === 'KeyV' || code === 'KeyQ' || code === 'KeyF';
+  }
+
+  /** 다른 사람의 연주 소식: 같은 섬마을에 있으면 소리가 들리고 합주가 된다. 공연 소식은 채팅에 적는다. */
+  function musicOnRemote(msg) {
+    if (!msg || typeof msg.id !== 'string' || !msg.id || msg.id === localId) return;
+    const inst = Math.floor(Number(msg.inst));
+    if (!(inst >= 0 && inst < MU.INSTRUMENTS.length)) return;
+    const r = remotes.get(msg.id);
+    const rawName = typeof msg.name === 'string' && msg.name.trim() ? msg.name.trim() : (r && r.name) || '친구';
+    const name = Array.from(rawName).slice(0, 16).join('');
+    if (msg.type === 'music') {
+      const lane = Math.floor(Number(msg.lane));
+      if (!(lane >= 0 && lane < MU.LANES) || !r) return;
+      r.musicInst = inst;
+      r.musicAt = performance.now();
+      musicFloat(r.x, r.y, lane);
+      if (musicInSouth() && regionAt(r.x, r.y).id === 'south') {
+        musicSound(inst, lane, 0.55);
+        musicJamAt = performance.now();
+      }
+      return;
+    }
+    const song = Math.floor(Number(msg.song));
+    if (!(song >= 0 && song < MU.SONGS.length)) return;
+    if (msg.type === 'music_show') addChat('음악당', MU.showChat(name, inst, song), true);
+    else if (msg.type === 'music_done') {
+      const grade = Math.floor(Number(msg.grade));
+      if (!(grade >= 0 && grade < MU.GRADE_NAMES.length)) return;
+      addChat('음악당', MU.resultChat(name, inst, song, grade, msg.fullCombo === true), true);
+    }
+  }
+
+  /** 악사의 말풍선·표정, 떠오르는 음표, 관객의 들뜸, 연주의 박자와 판정을 흘려보낸다. */
+  function musicTick(dt) {
+    if (musician.bubble) { musician.bubble.t -= dt; if (musician.bubble.t <= 0) musician.bubble = null; }
+    if (musician.emote) { musician.emote.t -= dt; if (musician.emote.t <= 0) musician.emote = null; }
+    if (musician.greetWait > 0) musician.greetWait -= dt;
+    if (musician.greetWait <= 0 && !musician.emote && !musician.bubble && musicAlert() && !isIndoors
+      && Math.hypot(musician.x - player.x, musician.y - player.y) < 170) {
+      musician.emote = { kind: 'wave', t: 2.6 };
+      musician.fx = player.x < musician.x ? -1 : 1;
+      musician.greetWait = 18;
+    }
+    for (let i = musicNotes.length - 1; i >= 0; i--) {
+      const n = musicNotes[i];
+      n.t -= dt; n.y -= 34 * dt; n.x += n.sx * dt;
+      if (n.t <= 0) musicNotes.splice(i, 1);
+    }
+    for (let i = 0; i < musicPadGlow.length; i++) musicPadGlow[i] = Math.max(0, musicPadGlow[i] - dt);
+    musicCheer = Math.max(0, musicCheer - dt * 1.6);
+    const sess = musicPlay ? musicPlay.sess : null;
+    const goal = !sess ? (musicJamOn() ? 0.3 : 0.05) : sess.song < 0 ? 0.3 : 0.2 + Math.min(0.75, sess.combo * 0.05);
+    musicHype += (goal - musicHype) * Math.min(1, dt * 3);
+    if (!musicPlay) return;
+    if (musicPlay.ended) {
+      if (performance.now() >= musicPlay.until) musicEndPlay();
+      return;
+    }
+    // 섬마을을 떠나거나 집에 들어가거나 관전을 시작하면 연주를 멈춘다.
+    if (!musicInSouth() || arena.spectating) { musicStop(); return; }
+    if (sess.song < 0) return;
+    const t = musicNow();
+    // 박자 소리: 첫 음 네 박 앞부터 마지막 음까지, 곧 올 박자를 미리 걸어 둔다.
+    const beatSecs = MU.halfBeatSecs(MU.SONGS[sess.song].bpm) * 2;
+    const lastNote = sess.times[sess.times.length - 1];
+    while (musicPlay.beat < 999) {
+      const bt = MU.INTRO_SECS + (musicPlay.beat - 4) * beatSecs;
+      if (bt > lastNote + 0.01 || bt - t > 0.12) break;
+      if (bt >= t - 0.05 && typeof audio.playBeat === 'function') audio.playBeat(musicPlay.beat % 4 === 0, Math.max(0, bt - t));
+      musicPlay.beat += 1;
+    }
+    if (MU.tick(sess, t) > 0) renderMusicPlayHud(false);
+    if (MU.sessionDone(sess, t)) musicFinish();
+  }
+
+  /** 남쪽 섬마을에서 아래쪽에 보여 주는 음악당 소식 (없으면 null) */
+  function musicTeaser() { return (!musicInSouth() || arena.spectating || musicPlay) ? null : MU.teaserText(musicRest()); }
+
+  /** 음악당 창을 다시 그려야 하는지 알아보는 열쇠 */
+  function musicRenderKey() {
+    return JSON.stringify([
+      musicQ(), musicInst, musicRest() > 0, bells, STAT_KEYS.map(k => growth[k]), growth.stress, musicInSouth(),
+      schedActiveSlot >= 0, musicSay, musicFlash && musicFlash.text,
+    ]);
+  }
+
+  function renderMusicModal() {
+    const U = MU.UI;
+    setText(arenaEl('musicTitle'), U.title);
+    const body = arenaEl('musicBody');
+    if (!body) return;
+    const q = musicQ(), inst = musicFixInst(), it = MU.INSTRUMENTS[inst];
+    const rest = musicRest(), level = musicLevel(inst), inSouth = musicInSouth(), busy = schedActiveSlot >= 0;
+    const bar = (ratio, color) =>
+      `<div class="bar-track"><div class="bar-fill" style="width:${(Math.max(0, Math.min(1, ratio)) * 100).toFixed(1)}%;background:${color};"></div></div>`;
+
+    // 악사의 한마디와 방금 한 일의 결과, 관객 소식
+    let html = `<div class="quest-say music-say"><b>${esc(MU.NPC_NAME)}</b><span>${esc(musicSay || MU.npcLine(q, rest))}</span></div>`;
+    if (musicFlash) html += `<div class="quest-flash${musicFlash.good ? ' good' : ''}">${esc(musicFlash.text)}</div>`;
+    if (!inSouth) html += `<div class="quest-away"><span>${esc(MU.MSG_AWAY)}</span></div>`;
+    html += `<div class="music-audience${rest > 0 ? ' resting' : ''}" id="musicAudience">${esc(MU.audienceText(rest))}</div>`;
+
+    // 악기 고르기: 능력치 하나마다 악기 하나
+    html += `<div class="challenge-title section"><h3>${esc(U.instHead)}</h3><span class="small-note">${MU.ownedCount(q)}/${MU.INSTRUMENTS.length}</span></div><div class="music-grid">`;
+    MU.INSTRUMENTS.forEach((ins, i) => {
+      const owned = q.owned[i], sel = i === inst, xp = q.xp[i];
+      const lv = MU.levelFor(xp), next = MU.nextLevelAt(xp), from = MU.LEVEL_XP[lv];
+      const ratio = next < 0 ? 1 : (xp - from) / (next - from);
+      const state = sel ? U.selected : owned ? U.owned : `${ins.price}벨`;
+      html += `<div class="music-card${sel ? ' selected' : ''}${owned ? '' : ' locked'}" style="--inst:${ins.color}">`
+        + `<div class="music-card-head"><strong><span class="music-dot" style="background:${ins.color}"></span>${esc(ins.name)}</strong>`
+        + `<span class="quest-state${sel ? ' ready' : owned ? ' done' : ' now'}">${esc(state)}</span></div>`
+        + `<div class="small-note">${esc(ins.desc)}</div>`
+        + `<div class="quest-progress">${bar(ratio, ins.color)}<span>${esc(MU.levelLine(xp))}</span></div>`
+        + `<div class="small-note">${esc(MU.instLine(i, musicStatOf(i)))}</div>`
+        + '<div class="quest-actions">'
+        + (owned
+          ? `<button class="pill-btn small${sel ? ' active' : ''}" data-music="pick" data-inst="${i}"${sel ? ' disabled' : ''}>${esc(sel ? U.selected : U.choose)}</button>`
+          : `<button class="pill-btn small accent" data-music="buy" data-inst="${i}">${esc(`${U.buy} (${ins.price}벨)`)}</button>`)
+        + '</div></div>';
+    });
+    html += '</div>';
+
+    // 곡 고르기: 숙련도가 오르면 어려운 곡이 열린다. 관객이 쉬는 동안에는 연습이 된다.
+    const practice = rest > 0;
+    html += `<div class="challenge-title section"><h3>${esc(U.songHead)} · ${esc(it.name)}</h3><span class="small-note">${esc(MU.levelLine(q.xp[inst]))}</span></div>`
+      + `<p class="small-note">${esc(U.playHint)}</p><div class="music-songs">`;
+    MU.SONGS.forEach((_, si) => {
+      const block = MU.playBlock(q, inst, si);
+      const can = !block && inSouth && !busy;
+      html += `<div class="music-song${block ? ' locked' : ''}">`
+        + `<div class="music-song-main"><strong>${esc(MU.songTitle(si))}</strong><span class="small-note">${esc(MU.songInfo(si, q.best[inst][si]))}</span>`
+        + `<span class="small-note gold-text">${esc(block || MU.rewardPreview(inst, si, growth, level, practice))}</span></div>`
+        + `<button class="pill-btn small${practice ? '' : ' accent'}" data-music="song" data-song="${si}"${can ? '' : ' disabled'}>${esc(practice ? U.practice : U.perform)}</button>`
+        + '</div>';
+    });
+    html += '</div>';
+
+    // 자유 연주와 내 능력치가 주는 효과
+    html += `<div class="music-free"><button class="pill-btn accent" data-music="free"${inSouth && !busy ? '' : ' disabled'}>${esc(`${U.free} · ${it.name}`)}</button>`
+      + `<span class="small-note">${esc(U.freeHint)}</span></div>`;
+    html += `<div class="challenge-title section"><h3>${esc(U.effectHead)}</h3></div>`
+      + `<div class="small-note music-effect">${esc(MU.effectLine(inst, growth, level))}</div>`;
+    setHtml(body, html);
+    musicLastKey = musicRenderKey();
+  }
+
+  /** 연주 화면(제목·점수·판정·패드 빛)을 지금 상태에 맞춘다. full 이면 제목과 버튼 글자까지 다시 적는다. */
+  function renderMusicPlayHud(full) {
+    const box = arenaEl('musicPlay');
+    if (!box) return;
+    box.classList.toggle('hidden', !musicPlay);
+    if (!musicPlay) return;
+    const s = musicPlay.sess, it = MU.INSTRUMENTS[s.inst], isSong = s.song >= 0, U = MU.UI;
+    if (full) {
+      setText(arenaEl('musicPlayTitle'), isSong ? `${MU.songTitle(s.song)} · ${it.name}${s.practice ? ` (${U.practice})` : ''}` : `${U.free} · ${it.name}`);
+      setText(arenaEl('btnMusicStop'), isSong && !musicPlay.ended ? U.stop : U.freeStop);
+      setText(arenaEl('musicPlayHint'), isSong ? U.playHint : U.freeHint);
+      box.classList.toggle('free', !isSong);
+    }
+    let judge = '', judgeKind = -1;
+    if (musicPlay.ended && musicPlay.result) {
+      judge = `${U.resultHead} · ${MU.resultBanner(musicPlay.result.grade, musicPlay.result.acc)}`;
+      judgeKind = 2;
+    } else if (isSong) {
+      const t = musicNow();
+      if (s.last >= 0 && t - s.lastAt < 0.7) { judge = MU.judgeLine(s.last, s.combo); judgeKind = s.last; }
+      else if (t < s.times[0] - 0.3) judge = U.ready;
+    }
+    const je = arenaEl('musicJudge');
+    setText(je, judge);
+    if (je) for (let k = 0; k < 3; k++) je.classList.toggle(`j${k}`, judgeKind === k);
+    setText(arenaEl('musicPlayScore'), isSong ? MU.scoreLine(s.perfect, s.good, s.miss, s.times.length) : '');
+    const pads = arenaEl('musicPads');
+    if (pads) pads.querySelectorAll('[data-pad]').forEach(b => b.classList.toggle('lit', musicPadGlow[Number(b.dataset.pad)] > 0));
+  }
+
+  /** '#rrggbb' 빛깔을 투명도가 있는 rgba 로 */
+  function hexAlpha(hex, a) {
+    const n = parseInt(String(hex).replace('#', ''), 16) || 0;
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+  }
+
+  /** 곡 연주의 음표 줄: 음표가 위에서 내려와 아래쪽 선에 닿을 때 누른다. */
+  function drawMusicLanes() {
+    const cv = arenaEl('musicLanes');
+    if (!cv || !musicPlay || musicPlay.sess.song < 0) return;
+    const W = cv.clientWidth === undefined ? 340 : cv.clientWidth, H = cv.clientHeight === undefined ? 150 : cv.clientHeight;
+    if (!(W > 0 && H > 0)) return;
+    const c = cv.getContext('2d');
+    if (!c) return;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const s = musicPlay.sess, t = musicNow(), lw = W / MU.LANES, lineY = H - 20, top = 8;
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = '#16284a'; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < MU.LANES; i++) {
+      c.fillStyle = i % 2 ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.08)';
+      c.fillRect(i * lw, 0, lw, H);
+      if (musicPadGlow[i] > 0) { c.fillStyle = hexAlpha(MU.LANE_COLORS[i], musicPadGlow[i] * 1.6); c.fillRect(i * lw, 0, lw, H); }
+    }
+    // 곡이 얼마나 지났는지 (맨 위의 가는 줄)
+    const end = MU.songEnd(s.song);
+    c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(0, 0, W, 3);
+    c.fillStyle = '#ffd36a'; c.fillRect(0, 0, W * Math.max(0, Math.min(1, t / end)), 3);
+    // 판정선과 패드 자리
+    c.fillStyle = 'rgba(255,246,216,0.9)'; c.fillRect(0, lineY - 1.5, W, 3);
+    for (let i = 0; i < MU.LANES; i++) {
+      c.strokeStyle = hexAlpha(MU.LANE_COLORS[i], 0.9); c.lineWidth = 2;
+      c.beginPath(); c.arc((i + 0.5) * lw, lineY, 11, 0, Math.PI * 2); c.stroke();
+    }
+    // 내려오는 음표 (맞힌 음표는 사라지고, 놓친 음표는 흐려진 채 지나간다)
+    for (let i = 0; i < s.times.length; i++) {
+      const ahead = s.times[i] - t;
+      if (ahead > MU.LEAD_SECS + 0.1) break;
+      const j = s.judged[i];
+      if (j > 0) continue;
+      const y = lineY - (ahead / MU.LEAD_SECS) * (lineY - top);
+      if (y > H + 12) continue;
+      const x = (s.lanes[i] + 0.5) * lw;
+      c.globalAlpha = j === 0 ? 0.35 : 1;
+      c.fillStyle = j === 0 ? '#8a94a8' : MU.LANE_COLORS[s.lanes[i]];
+      c.beginPath(); c.arc(x, y, 10, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 2; c.stroke();
+      c.globalAlpha = 1;
+    }
+    // 방금 맞힌 자리에 퍼지는 고리
+    const ringAge = t - s.lastAt;
+    if (s.last > 0 && ringAge >= 0 && ringAge < 0.25 && s.lastLane >= 0) {
+      const k = 1 - ringAge / 0.25;
+      c.globalAlpha = k;
+      c.strokeStyle = s.last === 2 ? '#ffe46a' : '#9fe0ff'; c.lineWidth = 3;
+      c.beginPath(); c.arc((s.lastLane + 0.5) * lw, lineY, 12 + (1 - k) * 10, 0, Math.PI * 2); c.stroke();
+      c.globalAlpha = 1;
+    }
+  }
+
+  /** 음악당 소식 줄, 연주 화면, 열려 있는 음악당 창을 지금 상태에 맞춘다 (매 프레임). */
+  function updateMusicHud() {
+    const teaserEl = arenaEl('musicTeaser');
+    if (teaserEl) {
+      const teaser = musicTeaser();
+      teaserEl.classList.toggle('hidden', !teaser);
+      if (teaser) setText(arenaEl('musicTeaserText'), teaser);
+    }
+    if (musicPlay) { renderMusicPlayHud(false); drawMusicLanes(); }
+    if (!musicModalOpen()) return;
+    if (musicRenderKey() !== musicLastKey) renderMusicModal();
+    const el = arenaEl('musicBody').querySelector('#musicAudience');
+    if (el) setText(el, MU.audienceText(musicRest()));
+  }
+
+  /** 악기 그림 하나 (c: 그릴 곳, x·y: 가운데, s: 크기 배율, tilt: 기울기) */
+  function drawInstrumentIcon(c, inst, x, y, s, tilt = 0) {
+    const col = MU.INSTRUMENTS[inst].color;
+    c.save();
+    c.translate(x, y);
+    c.rotate(tilt);
+    c.scale(s, s);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    if (inst === 0) {
+      // 젬베: 위가 넓은 잔 모양 나무 북, 가죽 면과 엮은 줄
+      c.fillStyle = col; c.strokeStyle = '#7a4420'; c.lineWidth = 1.2;
+      c.beginPath(); c.moveTo(-8, -9); c.lineTo(8, -9); c.lineTo(3.2, 1); c.lineTo(5.6, 9); c.lineTo(-5.6, 9); c.lineTo(-3.2, 1); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = '#f6e2c0'; c.lineWidth = 0.9;
+      c.beginPath();
+      for (let i = 0; i < 4; i++) { c.moveTo(-6.4 + i * 3.6, -8.4); c.lineTo(-4.6 + i * 3.6, -1.5); }
+      c.stroke();
+      c.fillStyle = '#f6ead2'; c.strokeStyle = '#a87a4c'; c.lineWidth = 1;
+      c.beginPath(); c.ellipse(0, -9, 8.6, 2.8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    } else if (inst === 1) {
+      // 실로폰: 나무 틀 위에 길이가 다른 다섯 빛깔 건반과 채 둘
+      c.fillStyle = '#8a5c36'; c.beginPath(); c.roundRect(-11, -6, 22, 12, 2); c.fill();
+      MU.LANE_COLORS.forEach((lc, i) => {
+        const bh = 10.5 - i * 1.3;
+        c.fillStyle = lc; c.beginPath(); c.roundRect(-9.6 + i * 4.3, -bh / 2, 3.3, bh, 1); c.fill();
+      });
+      c.strokeStyle = '#f2e4c8'; c.lineWidth = 1.1;
+      c.beginPath(); c.moveTo(3, -12); c.lineTo(9, -5); c.moveTo(-3, -12.5); c.lineTo(2.5, -6.5); c.stroke();
+      c.fillStyle = '#e83e58';
+      c.beginPath(); c.arc(3, -12, 1.7, 0, Math.PI * 2); c.arc(-3, -12.5, 1.7, 0, Math.PI * 2); c.fill();
+    } else if (inst === 2) {
+      // 우쿨렐레: 8자 몸통, 울림 구멍, 긴 목과 머리
+      c.fillStyle = '#8a5030'; c.beginPath(); c.roundRect(-1.6, -16, 3.2, 11, 1); c.fill();
+      c.fillStyle = '#5a3420'; c.beginPath(); c.roundRect(-2.5, -19.5, 5, 4.5, 1.2); c.fill();
+      c.fillStyle = '#8a4430';
+      c.beginPath(); c.ellipse(0, 2, 8.4, 7.3, 0, 0, Math.PI * 2); c.ellipse(0, -5, 6.3, 5.4, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = col;
+      c.beginPath(); c.ellipse(0, 2, 7.3, 6.3, 0, 0, Math.PI * 2); c.ellipse(0, -5, 5.3, 4.5, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#3a2418'; c.beginPath(); c.arc(0, -1.4, 2.3, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#5a3420'; c.fillRect(-3, 5, 6, 1.6);
+      c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 0.5;
+      c.beginPath(); c.moveTo(-0.8, -17); c.lineTo(-0.8, 5.5); c.moveTo(0.8, -17); c.lineTo(0.8, 5.5); c.stroke();
+    } else if (inst === 3) {
+      // 오카리나: 둥근 흙 피리, 부는 곳과 구멍
+      c.fillStyle = col; c.strokeStyle = '#2e5e8a'; c.lineWidth = 1.1;
+      c.beginPath(); c.roundRect(6, -8, 5.5, 4.2, 1.5); c.fill(); c.stroke();
+      c.beginPath(); c.ellipse(0, 0, 9.5, 6.4, -0.25, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#21486e';
+      for (const [hx, hy] of [[-4.5, -0.6], [-1.4, -2.2], [1.8, -2.6], [-2.6, 2.6], [1, 2.2]]) { c.beginPath(); c.arc(hx, hy, 1.1, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(-3.5, -3.4, 3, 1.3, -0.3, 0, Math.PI * 2); c.fill();
+    } else if (inst === 4) {
+      // 핸드벨: 금빛 종, 나무 손잡이, 추
+      c.fillStyle = '#7a4a2a'; c.beginPath(); c.roundRect(-1.8, -16, 3.6, 8, 1.4); c.fill();
+      c.fillStyle = col; c.strokeStyle = '#9a7414'; c.lineWidth = 1.1;
+      c.beginPath(); c.moveTo(-3.6, -8.5); c.quadraticCurveTo(-5.2, -2.5, -8.6, 5); c.lineTo(8.6, 5); c.quadraticCurveTo(5.2, -2.5, 3.6, -8.5); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#b08a1a'; c.beginPath(); c.ellipse(0, 5, 8.6, 2, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#6a4a10'; c.beginPath(); c.arc(0, 7.6, 1.8, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.45)'; c.beginPath(); c.ellipse(-3, -1.5, 1.2, 3.6, 0.3, 0, Math.PI * 2); c.fill();
+    } else {
+      // 하프: 휜 나무 틀과 다섯 줄
+      c.strokeStyle = 'rgba(255,250,235,0.95)'; c.lineWidth = 0.7;
+      c.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const sx = -4.6 + i * 2.6;
+        c.moveTo(sx, -11 + (sx + 7) * 0.32); c.lineTo(sx, -6 + (sx - 8) * (-17 / 13) - 0.6);
+      }
+      c.stroke();
+      c.strokeStyle = col; c.lineWidth = 2.6;
+      c.beginPath(); c.moveTo(-7, 11); c.lineTo(-7, -12); c.quadraticCurveTo(1.5, -15, 8, -6); c.lineTo(-5, 11); c.closePath(); c.stroke();
+      c.fillStyle = '#ffe9a8'; c.beginPath(); c.arc(-7, -12.5, 1.9, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+  }
+
+  /** 손에 든 악기 (연주하면 박자에 맞춰 살짝 흔들린다) */
+  function drawHeldInstrument(p, inst, playing = true) {
+    if (!(inst >= 0 && inst < MU.INSTRUMENTS.length)) return;
+    const left = p.fx < -0.25;
+    const bob = Math.abs(Math.sin(p.walk || 0)) * 3.8;
+    const sway = playing ? Math.sin(elapsed * 7 + (p.x || 0) * 0.01) * 0.12 : 0;
+    drawInstrumentIcon(ctx, inst, p.x + (left ? -9 : 9), p.y - 16 - bob, 0.85, (left ? 0.35 : -0.35) + sway);
+  }
+  /** 친구가 방금 연주했으면 그 악기를 든 모습으로 그린다 */
+  function musicDrawRemoteHeld(r) {
+    if (r.musicAt && performance.now() - r.musicAt < 2500) drawHeldInstrument(r, r.musicInst, true);
+  }
+
+  /** 섬마을 음악당의 무대: 바닷바람에 바랜 나무 마루와 관객 쪽 계단 (타일 위, 캐릭터 아래에 그린다) */
+  function drawMusicStageFloor() {
+    const x0 = MUSIC_STAGE_X - MUSIC_STAGE_HW, y0 = MUSIC_STAGE_Y - MUSIC_STAGE_HH, w = MUSIC_STAGE_HW * 2, h = MUSIC_STAGE_HH * 2;
+    ctx.fillStyle = 'rgba(20,46,60,0.20)'; roundRect(x0 - 5, y0 + 5, w + 10, h + 13, 10); ctx.fill();
+    ctx.fillStyle = '#8c6a48'; roundRect(x0, y0 + 8, w, h, 8); ctx.fill();
+    ctx.fillStyle = '#e2cca4'; roundRect(x0, y0, w, h, 8); ctx.fill();
+    ctx.strokeStyle = '#a8865e'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.strokeStyle = 'rgba(140,104,70,0.4)'; ctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      const ly = y0 + (h * i) / 4;
+      ctx.beginPath(); ctx.moveTo(x0 + 5, ly); ctx.lineTo(x0 + w - 5, ly); ctx.stroke();
+    }
+    // 앞쪽 가장자리의 바다색 밧줄
+    ctx.strokeStyle = '#4c9cc8'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(x0 + 9, y0 + h - 3.5); ctx.lineTo(x0 + w - 9, y0 + h - 3.5); ctx.stroke();
+    ctx.setLineDash([]);
+    // 관객 쪽으로 난 계단
+    ctx.fillStyle = '#d4b88e'; roundRect(MUSIC_STAGE_X - 17, y0 + h - 1, 34, 7, 2); ctx.fill();
+    ctx.fillStyle = '#b8966a'; roundRect(MUSIC_STAGE_X - 21, y0 + h + 5, 42, 7, 2); ctx.fill();
+    // 곡을 연주하는 동안에는 무대 한가운데에 은은한 조명
+    if (musicPlaying() && musicPlay.sess.song >= 0) {
+      ctx.fillStyle = `rgba(255,246,200,${(0.2 + 0.15 * musicHype).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(MUSIC_PLAY_X, MUSIC_PLAY_Y + 3, 34, 10, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  /** 음악당의 뒷배경: 다섯 빛깔 띠의 조개껍데기 지붕, 전구 줄, 이름표, 무대 소품 (무대 뒤쪽 가장자리에 서 있다) */
+  function drawMusicStageBack() {
+    const cxm = MUSIC_STAGE_X, yb = MUSIC_STAGE_Y - MUSIC_STAGE_HH + 6;
+    const rad = MUSIC_STAGE_HW - 4, ry = 0.78;
+    ctx.fillStyle = 'rgba(20,46,60,0.16)';
+    ctx.beginPath(); ctx.ellipse(cxm + 3, yb + 2, rad, rad * ry, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      const r = rad - i * 6.5;
+      ctx.fillStyle = MU.LANE_COLORS[i];
+      ctx.beginPath(); ctx.ellipse(cxm, yb, r, r * ry, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill();
+    }
+    const inner = rad - 5 * 6.5;
+    ctx.fillStyle = '#fff8ec';
+    ctx.beginPath(); ctx.ellipse(cxm, yb, inner, inner * ry, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill();
+    // 조개껍데기의 골
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let k = 1; k < 8; k++) {
+      const a = Math.PI + (k * Math.PI) / 8;
+      ctx.moveTo(cxm + Math.cos(a) * inner, yb + Math.sin(a) * inner * ry);
+      ctx.lineTo(cxm + Math.cos(a) * rad, yb + Math.sin(a) * rad * ry);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#3e7ea8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cxm, yb, rad, rad * ry, 0, Math.PI, Math.PI * 2); ctx.stroke();
+    // 지붕 가장자리의 작은 전구 (저녁과 밤에는 환하게 빛난다)
+    const glow = TIMES[timeIdx].glow;
+    for (let k = 0; k < 9; k++) {
+      const a = Math.PI + ((k + 0.5) * Math.PI) / 9;
+      const lx = cxm + Math.cos(a) * (rad + 3), ly = yb + Math.sin(a) * (rad + 3) * ry;
+      if (glow) { ctx.fillStyle = 'rgba(255,230,140,0.35)'; ctx.beginPath(); ctx.arc(lx, ly, 5.5, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = glow ? '#fff3a0' : MU.LANE_COLORS[k % MU.LANES];
+      ctx.beginPath(); ctx.arc(lx, ly, 2.3, 0, Math.PI * 2); ctx.fill();
+    }
+    // 이름표
+    const top = yb - rad * ry;
+    ctx.fillStyle = 'rgba(255,250,236,0.96)'; roundRect(cxm - 38, top - 17, 76, 17, 8.5); ctx.fill();
+    ctx.strokeStyle = '#4c8cb8'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = '#244e6e'; ctx.font = 'bold 10.5px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(MU.PLACE_NAME, cxm, top - 4.5);
+    // 무대 소품: 왼쪽 젬베, 오른쪽 하프
+    drawInstrumentIcon(ctx, 0, cxm - rad + 12, yb + 5, 1.15);
+    drawInstrumentIcon(ctx, 5, cxm + rad - 12, yb + 1, 1.25);
+  }
+
+  /** 음악당 관객 한 명 (i: 자리 번호). 관객이 쉬는 동안에는 양옆 두 명만 남아 있다. */
+  function drawMusicListener(i, x, y) {
+    // 앞줄 관객 셋은 관객이 쉬는 동안 자리를 비운다 (방금 끝난 공연의 결과를 보여 주는 동안에는 남아서 박수를 친다).
+    const applauding = musicPlay && musicPlay.ended && musicPlay.result && !musicPlay.result.practice;
+    if (i < 3 && musicRest() > 0 && !applauding) return;
+    AV.drawSpectator(ctx, x, y, 40 + i, i >= 3, { clock: elapsed, hype: musicHype, cheer: musicCheer, flagColors: MUSIC_FLAG_COLORS });
+  }
+
+  /** 악사 소라: 캐릭터 파츠로 그린 사람이 우쿨렐레를 안고 있다. 아직 인사 전이면 머리 위에 느낌표가 뜬다. */
+  function drawMusician() {
+    const dx = player.x - musician.x, dy = player.y - musician.y;
+    drawHuman(musician, false, Math.abs(dx) < 100 && Math.abs(dy) < 20 ? 21 + dy : 0);
+    drawHeldInstrument(musician, 2, musicPlaying() || musicJamOn());
+    if (!musician.bubble && !musician.emote && musicAlert()) drawQuestMark(musician.x, musician.y - 76);
+  }
+
+  /** 떠오르는 음표 */
+  function drawMusicNotes() {
+    for (const n of musicNotes) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, n.t / 0.5));
+      ctx.fillStyle = n.color; ctx.strokeStyle = n.color; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(n.x, n.y, 4.6, 3.4, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(n.x + 4, n.y - 1); ctx.lineTo(n.x + 4, n.y - 15); ctx.quadraticCurveTo(n.x + 9, n.y - 12, n.x + 10, n.y - 7); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** 곡을 마친 뒤 무대 위에 뜨는 결과 현수막 */
+  function drawMusicResult() {
+    if (!musicPlay || !musicPlay.ended || !musicPlay.result) return;
+    const r = musicPlay.result;
+    const since = (performance.now() - musicPlay.endedAt) / 1000, left = (musicPlay.until - performance.now()) / 1000;
+    const k = Math.max(0, Math.min(1, since / 0.3, left / 0.5));
+    if (!(k > 0)) return;
+    const col = MUSIC_GRADE_COLORS[Math.max(0, Math.min(MUSIC_GRADE_COLORS.length - 1, r.grade))];
+    const text = MU.resultBanner(r.grade, r.acc) + (r.fullCombo ? ' · 풀콤보!' : '');
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.font = 'bold 14px "Noto Sans KR", sans-serif';
+    const w = Math.max(150, ctx.measureText(text).width + 34);
+    const bx = MUSIC_STAGE_X, by = MUSIC_STAGE_Y - MUSIC_STAGE_HH - 118 - Math.sin(elapsed * 3.2) * 2.5;
+    if (!toastCovers(bx - w / 2, by - 15, w, 30)) {
+      ctx.fillStyle = 'rgba(24,40,60,0.20)'; roundRect(bx - w / 2, by - 12, w, 30, 15); ctx.fill();
+      ctx.fillStyle = col.bg; roundRect(bx - w / 2, by - 15, w, 30, 15); ctx.fill();
+      ctx.strokeStyle = col.line; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.fillStyle = col.fg; ctx.textAlign = 'center'; ctx.fillText(text, bx, by + 5);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 화면 점검용: 주소 끝에 ?open=music 을 적으면 음악당 창을 연 채로, ?open=musichall 을 적으면 음악당 앞에서 시작한다.
+   * &at=new|mid|rest|master|play|free|result 를 덧붙이면 그 장면에 맞게 꾸민 진행 상황을 보여 준다.
+   * 꾸민 장면에서는 저장하지 않으므로 실제 진행 상황은 그대로다.
+   */
+  function musicOpenAtStart(openWindow, at) {
+    const preset = at || '';
+    if (preset) {
+      saveDisabled = true;
+      const q = MU.emptyState();
+      q.met = preset !== 'new';
+      if (preset === 'master') {
+        q.owned = q.owned.map(() => true);
+        q.xp = [820, 430, 905, 260, 190, 95];
+        q.best = q.best.map((row, i) => row.map((_, s) => Math.max(-1, 4 - ((i + s) % 4))));
+        q.shows = 42;
+        STAT_KEYS.forEach(k => { growth[k] = 180; });
+        growth.stress = 12;
+        bells = Math.max(bells, 6000);
+      } else if (preset !== 'new') {
+        q.owned[1] = true;
+        q.xp = [40, 75, 130, 0, 0, 0];
+        q.best[2][0] = 3; q.best[2][1] = 2; q.best[1][0] = 2;
+        q.shows = 4;
+        STAT_KEYS.forEach(k => { growth[k] = Math.max(growth[k], 45); });
+      }
+      growth.music = q;
+      growth.cd.music = preset === 'rest' ? cdAfter(64) : 0;
+      musicInst = 2;
+    }
+    // 음악당 앞, 악사 곁에 선다
+    player.x = (MU.NPC_SPOT[0] - 0.9) * TILE; player.y = (MU.NPC_SPOT[1] + 0.9) * TILE;
+    const dx = musician.x - player.x, dy = musician.y - player.y, d = Math.hypot(dx, dy) || 1;
+    player.fx = dx / d; player.fy = dy / d;
+    player.walkTarget = null; fishing = null; lastRegionId = 'south';
+    camX = player.x; camY = player.y;
+    player.bubble = null; player.emote = null;
+    updateStatusHud();
+    if (preset === 'play' || preset === 'result') {
+      if (musicStart(2) && preset === 'play') {
+        // 곡 중간쯤의 장면: 6초 전에 시작한 것으로 치고, 그 사이의 음표는 거의 다 맞힌 것으로 한다.
+        const s = musicPlay.sess, back = 6;
+        musicPlay.start -= back * 1000;
+        s.times.forEach((tm, i) => { if (tm < back - 0.05 && i !== 3) MU.press(s, s.lanes[i], tm + (i === 5 ? 0.08 : 0)); });
+        MU.tick(s, back);
+      } else if (musicPlay) {
+        // 곡을 다 친 뒤의 장면: 곡 길이만큼 전에 시작한 것으로 친다.
+        const s = musicPlay.sess;
+        musicPlay.start -= (s.times[s.times.length - 1] + MU.OUTRO_SECS) * 1000;
+        s.times.forEach((tm, i) => MU.press(s, s.lanes[i], tm + (i % 7 === 3 ? 0.07 : 0)));
+        musicFinish();
+        if (musicPlay) musicPlay.until = performance.now() + 60000; // 점검용: 결과를 오래 보여 준다
+      }
+    } else if (preset === 'free') {
+      if (musicStart(-1)) [0, 2, 4].forEach(l => musicPress(l));
+    } else if (openWindow) { musicSay = null; musicFlash = null; openModal('modalMusic'); }
+    updateMusicHud();
+  }
+
   /** 투기장 대련 시작: 대기 시간·컨디션을 확인하고 승패를 정한다. 보상은 경기가 끝날 때 준다. */
   function arenaDuelBegin() {
     const wait = cdLeft(growth.cd.arena);
@@ -3076,7 +3866,22 @@
     if (viewShiftAt >= 0 && elapsed - viewShiftAt < 0.2) return viewShiftCache;
     viewShiftAt = elapsed;
     viewShiftCache = 0;
-    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 920px)').matches) return 0;
+    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 920px)').matches) {
+      // 넓은 화면: 곡을 연주하는 동안에만, 무대와 관객이 연주판 위쪽 빈 곳에 오도록 카메라를 내려 잡는다.
+      if (!musicPlay || musicPlay.sess.song < 0) return 0;
+      const panel = document.getElementById('musicPlay');
+      const pr = panel ? panel.getBoundingClientRect() : null;
+      if (!pr || !(pr.height > 0)) return 0;
+      let freeTop = 0;
+      for (const sel of ['.top-left', '.top-right']) {
+        const el = document.querySelector(sel);
+        const r = el ? el.getBoundingClientRect() : null;
+        if (r && r.height > 0) freeTop = Math.max(freeTop, r.bottom);
+      }
+      const H = window.innerHeight;
+      viewShiftCache = clampNum(H / 2 - (freeTop + Math.max(freeTop, pr.top)) / 2, 0, H * 0.3);
+      return viewShiftCache;
+    }
     const topEl = document.querySelector('.top-hud'), bottomEl = document.querySelector('.bottom-hud');
     if (!topEl || !bottomEl) return 0;
     const top = topEl.getBoundingClientRect(), bottom = bottomEl.getBoundingClientRect();
@@ -3551,6 +4356,12 @@
       const dv = vIdx >= 0 ? Math.hypot(villagers[vIdx].x - player.x, villagers[vIdx].y - player.y) : Infinity;
       if (dh <= dv) { festTalkHost(); return; }
     }
+    if (musicNearNpc()) {
+      // 섬마을 악사도 지나가던 주민보다 가까우면 악사에게 말을 건다.
+      const dm = Math.hypot(musician.x - player.x, musician.y - player.y);
+      const dv = vIdx >= 0 ? Math.hypot(villagers[vIdx].x - player.x, villagers[vIdx].y - player.y) : Infinity;
+      if (dm <= dv) { musicTalkNpc(); return; }
+    }
     if (vIdx >= 0) { talkToVillager(vIdx); return; }
     if (farmNearWhat()) { farmTalkKeeper(); return; }
     for (const c of cottages) {
@@ -3575,11 +4386,12 @@
   /** 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과를 한 줄로 알려 준다 (없으면 null). */
   function contextHint() {
     if (fishing) return fishing.biting ? '물고기가 물었어요! 지금 Space를 눌러 당기세요!' : '찌가 움직이길 기다리는 중...';
-    if (isIndoors || arena.spectating || !backdrop.classList.contains('hidden')) return null;
+    if (isIndoors || arena.spectating || musicPlay || !backdrop.classList.contains('hidden')) return null;
     if (activeTool === 0) {
       const nearFarm = farmNearWhat();
       if (nearFarm) return nearFarm === 'board' ? FQ.HINT_BOARD : FQ.HINT_KEEPER;
       if (festNearHost()) return FS.HINT_HOST;
+      if (musicNearNpc()) return MU.HINT_NPC;
       const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
       const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
       const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
@@ -3682,6 +4494,10 @@
       if (arenaKey(e.code, !!e.repeat)) e.preventDefault();
       return;
     }
+    // 악기 연주 중: 1~5 키는 패드, Esc 는 그만하기. 연주하는 동안에는 다른 창과 행동을 열지 않는다.
+    if (musicPlay && musicKey(e)) { e.preventDefault(); return; }
+    // M: 남쪽 섬마을 음악당 창 여닫기 (섬마을에서)
+    if (e.code === 'KeyM' && !e.repeat && !isIndoors) { musicToggleModal(); return; }
     // Q: 동쪽 농장 퀘스트 창 여닫기 (어디서든)
     if (e.code === 'KeyQ' && !e.repeat) { farmToggleQuestModal(); return; }
     // F: 계절 축제 창 여닫기 (어디서든)
@@ -3733,6 +4549,7 @@
       return;
     }
     if (arena.spectating) return; // 관전 중에는 걷지 않는다
+    if (musicLocksMove()) return; // 곡을 연주하는 동안에도 걷지 않는다
     const rect = canvas.getBoundingClientRect();
     const wx = camX + (e.clientX - rect.width / 2) / viewZoom;
     const wy = camY + (e.clientY - rect.height / 2) / viewZoom;
@@ -3744,6 +4561,11 @@
     // 가까이 있는 축제지기를 직접 눌러도 바로 말을 건다.
     if (festNearHost() && Math.hypot(wx - host.x, wy - (host.y - 24)) < 34) {
       festTalkHost();
+      return;
+    }
+    // 가까이 있는 섬마을 악사를 직접 눌러도 바로 말을 건다.
+    if (musicNearNpc() && Math.hypot(wx - musician.x, wy - (musician.y - 24)) < 34) {
+      musicTalkNpc();
       return;
     }
     if (Math.hypot(wx - player.x, wy - player.y) < 58) performAction();
@@ -3822,6 +4644,7 @@
     if (id === 'modalProfile') renderProfileModal();
     if (id === 'modalWorldMap') renderWorldMapModal();
     if (id === 'modalQuest') renderQuestModal();
+    if (id === 'modalMusic') renderMusicModal();
   }
   document.getElementById('btnBag').addEventListener('click', () => openModal('modalBag'));
   // 위쪽 '퀘스트' 버튼과 농장 안내 줄의 '퀘스트 보기': 누른 뒤에는 초점을 풀어서,
@@ -3852,6 +4675,31 @@
     if (b.dataset.fest === 'offer') festOffer();
     else if (b.dataset.fest === 'stage') festPerform();
     else if (b.dataset.fest === 'visit') festGoVisit();
+  });
+  // 남쪽 섬마을 음악당: 안내 줄의 '악기 연주하기', 음악당 창의 버튼, 연주 화면의 패드와 '그만하기'
+  // (누른 뒤에는 초점을 풀어서, 이어서 누르는 Space 가 이 버튼을 다시 누르지 않게 한다.)
+  document.getElementById('btnMusicOpen').addEventListener('click', (e) => {
+    musicOpenModal();
+    if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+  document.getElementById('musicBody').addEventListener('click', (e) => {
+    const b = e.target.closest ? e.target.closest('[data-music]') : null;
+    if (!b) return;
+    if (b.dataset.music === 'pick') musicSelect(Number(b.dataset.inst));
+    else if (b.dataset.music === 'buy') musicBuy(Number(b.dataset.inst));
+    else if (b.dataset.music === 'song') musicStart(Number(b.dataset.song));
+    else if (b.dataset.music === 'free') musicStart(-1);
+  });
+  document.getElementById('btnMusicStop').addEventListener('click', (e) => {
+    musicStop();
+    if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+  // 패드는 누르는 순간(손가락이 닿거나 마우스 단추를 누를 때) 바로 울려야 박자가 맞는다.
+  document.getElementById('musicPads').addEventListener('pointerdown', (e) => {
+    const b = e.target.closest ? e.target.closest('[data-pad]') : null;
+    if (!b) return;
+    if (e.preventDefault) e.preventDefault();
+    musicPress(Number(b.dataset.pad));
   });
   document.getElementById('btnGrowth').addEventListener('click', () => openModal('modalGrowth'));
   document.getElementById('btnProfile').addEventListener('click', () => openModal('modalProfile'));
@@ -4140,7 +4988,8 @@
       ],
     ];
     // 능력치마다 어느 계절 축제 무대의 점수에 들어가는지 덧붙인다.
-    return lines.map((l, i) => [...l, FS.statStageLine(i)]);
+    // 능력치마다 섬마을 음악당의 어느 악기를 너그럽게 해 주는지도 덧붙인다.
+    return lines.map((l, i) => [...l, FS.statStageLine(i), MU.statMusicLine(i, g[STAT_KEYS[i]])]);
   }
 
   function renderGrowthEffectsTab() {
@@ -4221,7 +5070,7 @@
       + `<div class="diary-box">${growth.diary.slice(-14).map(l => `<div>• ${esc(l)}</div>`).join('')}</div>`
       + '<div class="reset-row">'
       + `<button class="chip-btn${armed ? ' danger' : ''}" data-reset-growth>${armed ? '정말 처음부터 다시 할까요? (한 번 더 누르면 실행)' : '처음부터 다시 육성하기'}</button>`
-      + '<span class="small-note">능력치·리그·랭크·우정·농장 퀘스트·축제 기록·트로피·일기만 처음으로 돌아가요. 벨과 수집품, 가구는 그대로예요.</span>'
+      + '<span class="small-note">능력치·리그·랭크·우정·농장 퀘스트·축제 기록·악기 숙련도·트로피·일기만 처음으로 돌아가요. 벨과 수집품, 가구, 산 악기는 그대로예요.</span>'
       + '</div>';
     const box = document.querySelector('#growthPanelDiary .diary-box');
     if (box) box.scrollTop = box.scrollHeight;
@@ -4266,7 +5115,10 @@
 
   /** 육성 기록만 처음으로 되돌린다 (벨·수집품·가구는 그대로). */
   function resetGrowth() {
+    // 벨로 산 악기는 가구처럼 그대로 둔다 (숙련도·최고 기록은 육성 기록이라 처음으로).
+    const keepInstruments = growth.music.owned.slice();
     growth = defaultGrowth();
+    growth.music.owned = growth.music.owned.map((o, i) => o || keepInstruments[i] === true);
     schedActiveSlot = -1;
     schedSlotTimer = 0;
     resetArmedUntil = 0;
@@ -4274,7 +5126,8 @@
     festSay = null; festFlash = null; festShow = null;
     audio.playSfx('fanfare');
     saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen(); refreshQuestModalIfOpen(); refreshFestivalModalIfOpen();
-    showToast('육성 기록을 처음부터 다시 시작했어요! (벨·수집품·가구는 그대로예요)');
+    refreshMusicModalIfOpen();
+    showToast('육성 기록을 처음부터 다시 시작했어요! (벨·수집품·가구·악기는 그대로예요)');
   }
 
   /** 콘테스트 참가 (종목 번호 0~3). 참가권 1장을 쓰고, 종목별 현재 리그의 라이벌과 점수를 겨룬다. */
@@ -4558,13 +5411,14 @@
     arenaTick(dt);
     farmTick(dt);
     festTick(dt);
+    musicTick(dt);
     if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
     if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
 
     let mx = 0, my = 0;
-    if (arena.spectating) {
-      // 관전 중에는 제자리에서 구경한다.
+    if (arena.spectating || musicLocksMove()) {
+      // 관전 중이나 곡을 연주하는 동안에는 제자리에 서 있는다.
       player.walkTarget = null;
     } else {
       if (keys.KeyW || keys.ArrowUp) my -= 1;
@@ -4909,6 +5763,9 @@
     if (arenaVisible) AV.drawGround(ctx, scene);
     // 광장 옆 축제 무대의 바닥
     drawFestStageFloor();
+    // 남쪽 섬마을 음악당의 무대 바닥 (화면 가까이에 있을 때만)
+    const musicVisible = Math.abs(cx - MUSIC_STAGE_X) < W / (2 * zoomNow) + 260 && Math.abs(cy - MUSIC_STAGE_Y) < H / (2 * zoomNow) + 260;
+    if (musicVisible) drawMusicStageFloor();
 
     const drawList = [];
     cottages.forEach(c => drawList.push({ y: (c.ty + 1.6) * TILE, draw: () => drawCottage(c, tod.glow, sid) }));
@@ -4920,11 +5777,18 @@
     drawList.push({ y: BOARD_Y, draw: drawQuestBoard });
     drawList.push({ y: STAGE_Y - STAGE_HH, draw: drawFestStageBack });
     drawList.push({ y: host.y, draw: drawHost });
+    if (musicVisible) {
+      drawList.push({ y: MUSIC_STAGE_Y - MUSIC_STAGE_HH, draw: drawMusicStageBack });
+      drawList.push({ y: musician.y, draw: drawMusician });
+      MU.AUDIENCE_SPOTS.forEach(([ax, ay], i) => drawList.push({ y: ay * TILE, draw: () => drawMusicListener(i, ax * TILE, ay * TILE) }));
+    }
     // 도전 경기에 선수로 나간 플레이어는 경기장의 선수로 대신 그린다.
     for (const r of remotes.values()) {
-      if ((!r.simulated || showDemoVisitors) && r.id !== scene.hideRemote) drawList.push({ y: r.y, draw: () => drawHuman(r, !r.simulated) });
+      if ((!r.simulated || showDemoVisitors) && r.id !== scene.hideRemote) drawList.push({ y: r.y, draw: () => { drawHuman(r, !r.simulated); musicDrawRemoteHeld(r); } });
     }
-    if (!scene.hideLocal) drawList.push({ y: player.y, draw: () => { drawHuman(player, false); drawFishingLine(); } });
+    if (!scene.hideLocal) {
+      drawList.push({ y: player.y, draw: () => { drawHuman(player, false); drawFishingLine(); if (musicPlay) drawHeldInstrument(player, musicPlay.sess.inst); } });
+    }
     if (arenaVisible) {
       const env = { elapsed, zoom: zoomNow, drawBody: (c, parts, flipX) => drawCharacterWithParts(c, 0, 6, parts, 1.0, flipX) };
       scene.fighters.forEach(f => drawList.push({ y: f.y, draw: () => AV.drawFighter(ctx, f, env) }));
@@ -4962,9 +5826,12 @@
     }
 
     drawFestShow();
+    drawMusicNotes();
+    drawMusicResult();
     villagers.forEach(v => { if (v.bubble) drawBubble(v.x, v.y - 68, v.name, v.bubble.text, '#fffaec'); });
     if (keeper.bubble) drawBubble(keeper.x, keeper.y - 74, keeper.name, keeper.bubble.text, '#f4fbe6');
     if (host.bubble) drawBubble(host.x, host.y - 74, host.name, host.bubble.text, '#fff3f8');
+    if (musician.bubble) drawBubble(musician.x, musician.y - 74, musician.name, musician.bubble.text, '#eef8ff');
     for (const r of remotes.values()) if ((!r.simulated || showDemoVisitors) && r.bubble && r.id !== scene.hideRemote) drawBubble(r.x, r.y - 72, r.name, r.bubble.text, '#f0fcf8');
     if (player.bubble && !scene.hideLocal) drawBubble(player.x, player.y - 74, player.name, player.bubble.text, '#fffef6');
     ctx.restore();
@@ -5380,6 +6247,9 @@
     } else if (params.get('open') === 'festival' || params.get('open') === 'stage') {
       // ?open=festival (축제 창), ?open=stage (축제 무대 앞), &at=new|mid|offer|ready|full|wait|gold|show, &season=0~3
       festOpenAtStart(params.get('open') === 'festival', params.get('at'), params.get('season'));
+    } else if (params.get('open') === 'music' || params.get('open') === 'musichall') {
+      // ?open=music (음악당 창), ?open=musichall (음악당 앞), &at=new|mid|rest|master|play|free|result
+      musicOpenAtStart(params.get('open') === 'music', params.get('at'));
     }
   }
 
@@ -5425,6 +6295,15 @@
         tracker: festTracker, tick: festTick, show: () => festShow, updateHud: updateFestHud, renderModal: renderFestivalModal,
         openAtStart: festOpenAtStart,
       },
+      // 남쪽 섬마을 음악당
+      MU, musician,
+      music: {
+        state: musicQ, rest: musicRest, inSouth: musicInSouth, near: musicNearNpc, alert: musicAlert, jam: musicJamOn,
+        talk: musicTalkNpc, open: musicOpenModal, toggle: musicToggleModal, select: musicSelect, buy: musicBuy,
+        start: musicStart, press: musicPress, stop: musicStop, finish: musicFinish, tick: musicTick, now: musicNow,
+        play: () => musicPlay, inst: () => musicInst, notes: () => musicNotes, teaser: musicTeaser, hype: () => musicHype,
+        updateHud: updateMusicHud, renderModal: renderMusicModal, onRemote: musicOnRemote, openAtStart: musicOpenAtStart,
+      },
       // 투기장 관전 모드
       S,
       arena: {
@@ -5446,6 +6325,7 @@
     updateArenaHud();
     updateFarmHud();
     updateFestHud();
+    updateMusicHud();
     const profEl = document.getElementById('modalProfile');
     if (profEl && !profEl.classList.contains('hidden')) {
       const pc = document.getElementById('portraitCanvas');

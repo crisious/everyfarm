@@ -1802,3 +1802,269 @@ body.spectating .build-tag {
     display: none;
   }
 }
+
+/* ---- 남쪽 섬마을 음악당: 안내 줄, 연주 화면(음표 줄 · 패드), 음악당 창 ---- */
+
+.music-teaser {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(20, 62, 96, 0.93);
+  border: 2px solid #8fd0f0;
+  border-radius: 14px;
+  padding: 5px 8px 5px 12px;
+  color: #eaf8ff;
+  font-size: 12.2px;
+  font-weight: 700;
+  max-width: 92vw;
+}
+body.spectating .music-teaser {
+  display: none;
+}
+
+/* 연주하는 동안에는 도구 줄 · 감정표현 · 안내 줄 대신 연주 화면을 보여 준다. */
+body.music-playing #toolButtons,
+body.music-playing .emote-row,
+body.music-playing .context-hint,
+body.music-playing .arena-teaser,
+body.music-playing .farm-teaser,
+body.music-playing .music-teaser {
+  display: none !important;
+}
+
+.music-play {
+  width: min(360px, 92vw);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  background: rgba(18, 34, 60, 0.95);
+  border: 2px solid #9fd6f4;
+  border-radius: 16px;
+  padding: 7px 9px 8px;
+  color: #eef8ff;
+}
+.music-play-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.music-play-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.music-play-title {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.music-play-score {
+  font-size: 11px;
+  color: #cfe6f6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.music-lanes {
+  display: block;
+  width: 100%;
+  height: 150px;
+  border-radius: 10px;
+}
+.music-play.free .music-lanes {
+  display: none;
+}
+.music-judge {
+  min-height: 19px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffe27a;
+}
+.music-judge.j1 {
+  color: #9fe0ff;
+}
+.music-judge.j0 {
+  color: #c6ccd8;
+}
+.music-pads {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.music-pad {
+  height: 46px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  background: var(--pad);
+  color: #2a2440;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+}
+.music-pad.lit,
+.music-pad:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28);
+  filter: brightness(1.18);
+}
+.music-play-hint {
+  text-align: center;
+  font-size: 11px;
+  color: #cfe6f6;
+}
+
+/* 음악당 창 */
+.music-audience {
+  background: #e8f6ff;
+  border: 1.5px solid #9fcfec;
+  border-radius: 10px;
+  padding: 5px 10px;
+  margin: 6px 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #245c80;
+}
+.music-audience.resting {
+  background: #f4f0ff;
+  border-color: #c2b4ea;
+  color: #5a4a8a;
+}
+.music-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.music-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border: 2px solid #d8e6ee;
+  border-radius: 12px;
+  padding: 7px 9px;
+  background: #fbfdff;
+}
+.music-card.selected {
+  border-color: var(--inst, #8fd0f0);
+  background: #fffaf0;
+}
+.music-card.locked {
+  background: #f6f4f0;
+}
+.music-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.music-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: -1px;
+  border: 1.5px solid rgba(0, 0, 0, 0.18);
+}
+.music-songs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.music-song {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1.5px solid #e2e8ee;
+  border-radius: 10px;
+  padding: 6px 9px;
+  background: #fdfdfb;
+}
+.music-song.locked {
+  opacity: 0.72;
+}
+.music-song-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.music-song > .pill-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.music-free {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0 2px;
+}
+.music-effect {
+  background: #f4fbff;
+  border-radius: 8px;
+  padding: 5px 9px;
+}
+
+@media (max-width: 920px) {
+  .music-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .music-grid {
+    grid-template-columns: 1fr;
+  }
+  .music-teaser {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    text-align: left;
+    gap: 6px;
+    padding: 4px 6px 4px 10px;
+  }
+  .music-teaser > span {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .music-teaser > .pill-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .music-play {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .music-lanes {
+    height: 124px;
+  }
+  .music-pad {
+    height: 52px;
+  }
+}
+@media (max-width: 920px) and (max-height: 520px) {
+  .music-lanes {
+    height: 92px;
+  }
+  .music-pad {
+    height: 36px;
+  }
+}
+
+/* 악기 카드: 숙련 막대가 넉넉하도록 단계 글자는 작게 */
+.music-card .quest-progress span {
+  font-size: 12px;
+  white-space: nowrap;
+}

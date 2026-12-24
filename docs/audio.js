@@ -162,6 +162,105 @@ class LeafAudio {
     }
   }
 
+  /**
+   * 남쪽 섬마을 음악당의 악기 한 음. sound: drum·mallet·pluck·wind·bell·harp (music.js 의 악기 표),
+   * freq: 음높이(Hz), vol: 0 ~ 1 크기 배율, delay: 몇 초 뒤에 울릴지
+   */
+  playInstrument(sound, freq, vol = 1, delay = 0) {
+    if (this.muted || !(vol > 0.01) || !(freq > 0)) return;
+    const ac = this.ensureCtx();
+    if (!ac) return;
+    this.sfxVol = Math.min(1, vol);
+    try {
+      if (sound === 'drum') {
+        // 손바닥 북: 낮게 떨어지는 울림과 짧은 손바닥 소리
+        this.playSweep(freq * 1.9, freq, 0.34, 0.22, 'sine', delay);
+        this.playNoise(0.07, 0.07, 'bandpass', 1900, 800, delay);
+      } else if (sound === 'mallet') {
+        // 나무 건반: 맑은 기본음에 높은 배음이 빨리 사라진다
+        this.playTone(freq, 0.45, 0.13, 'sine', delay);
+        this.playTone(freq * 4, 0.1, 0.035, 'sine', delay);
+        this.playNoise(0.025, 0.035, 'highpass', 3200, 3200, delay);
+      } else if (sound === 'pluck') {
+        // 줄 튕기기: 밝게 시작해 금세 부드러워진다
+        this.playFiltered(freq, 0.8, 0.12, 'sawtooth', freq * 7, freq * 1.3, delay);
+        this.playTone(freq * 2, 0.22, 0.025, 'triangle', delay);
+      } else if (sound === 'wind') {
+        // 피리: 천천히 부풀고 살짝 떨린다
+        this.playWind(freq, 0.6, 0.11, delay);
+      } else if (sound === 'bell') {
+        // 작은 종: 맑게 오래 울리는 배음
+        this.playTone(freq, 1.4, 0.075, 'sine', delay);
+        this.playTone(freq * 2.76, 0.6, 0.028, 'sine', delay);
+        this.playTone(freq * 5.4, 0.25, 0.014, 'sine', delay);
+      } else {
+        // 하프: 부드럽게 퍼지는 줄 소리
+        this.playFiltered(freq, 1.2, 0.11, 'triangle', freq * 5, freq * 1.6, delay);
+        this.playTone(freq * 2, 0.55, 0.028, 'sine', delay);
+      }
+    } finally {
+      this.sfxVol = 1;
+    }
+  }
+
+  /** 걸러 낸 음 하나: 소리를 걸러 내는 문(lowpass)이 f0 에서 f1 으로 닫힌다 */
+  playFiltered(freq, dur, vol, type, f0, f1, delay = 0) {
+    const ac = this.ensureCtx();
+    if (!ac || this.muted) return;
+    const now = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const filter = ac.createBiquadFilter();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(16000, Math.max(60, f0)), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.min(16000, Math.max(60, f1)), now + dur * 0.6);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(vol * this.sfxVol, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  /** 피리 소리: 부드럽게 부풀고 떨림이 있으며, 숨소리가 조금 섞인다 */
+  playWind(freq, dur, vol, delay = 0) {
+    const ac = this.ensureCtx();
+    if (!ac || this.muted) return;
+    const now = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const lfo = ac.createOscillator();
+    const depth = ac.createGain();
+    const gain = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    lfo.frequency.setValueAtTime(5.5, now);
+    depth.gain.setValueAtTime(freq * 0.012, now);
+    lfo.connect(depth);
+    depth.connect(osc.frequency);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(vol * this.sfxVol, now + 0.06);
+    gain.gain.setValueAtTime(vol * this.sfxVol, now + dur * 0.55);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + dur + 0.02);
+    lfo.stop(now + dur + 0.02);
+    this.playNoise(dur * 0.8, 0.012, 'bandpass', freq * 2, freq * 2, delay, 0.05);
+  }
+
+  /** 곡 연주의 박자 소리 (accent 면 마디의 첫 박). delay: 몇 초 뒤에 */
+  playBeat(accent = false, delay = 0) {
+    if (this.muted) return;
+    this.playNoise(0.035, accent ? 0.05 : 0.03, 'highpass', 5200, 5200, delay);
+    this.playTone(accent ? 1567.98 : 1174.66, 0.05, accent ? 0.03 : 0.017, 'sine', delay);
+  }
+
   /** vol: 0 ~ 1 크기 배율 (기본 1) */
   playSfx(kind, vol = 1) {
     if (this.muted || !(vol > 0.01)) return;
