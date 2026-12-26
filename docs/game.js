@@ -432,7 +432,60 @@
   let inventory = (Array.isArray(saved?.inventory) ? saved.inventory : [{ name: '사과', count: 3 }, { name: '복숭아', count: 2 }])
     .filter(i => i && typeof i.name === 'string' && i.count > 0)
     .map(i => ({ name: i.name, count: Math.floor(i.count), price: ITEM_BASE_PRICE.get(i.name) ?? Math.max(0, Math.floor(Number(i.price)) || 0) }));
-  let ownedFurn = saved?.ownedFurn || { bench: 2, lamp: 1, campfire: 1, picnic: 1, arch: 0, sign: 0 };
+  const VALID_FLOWER_IDS = new Set(FLOWERS.map(f => f.id));
+  const VALID_FURN_IDS = new Set(FURNITURE_TYPES.map(f => f.id));
+  const DEFAULT_OWNED_FURN = { bench: 2, lamp: 1, campfire: 1, picnic: 1, arch: 0, sign: 0 };
+  function canPlaceOutdoorFurnTile(t) {
+    return t === TILES.GRASS || t === TILES.PLAZA || t === TILES.SAND || t === TILES.FOREST || t === TILES.DESERT || t === TILES.SNOW;
+  }
+  function normalizeOwnedFurn(raw) {
+    const out = {};
+    const hasSaved = raw && typeof raw === 'object' && !Array.isArray(raw);
+    for (const f of FURNITURE_TYPES) {
+      const def = DEFAULT_OWNED_FURN[f.id] || 0;
+      if (!hasSaved || raw[f.id] === undefined) {
+        out[f.id] = def;
+      } else {
+        const v = Number(raw[f.id]);
+        out[f.id] = Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+      }
+    }
+    return out;
+  }
+  function loadProgress(data = saved) {
+    // 사용자 배치 야외 가구·심은 꽃을 저장 데이터에서 복원한다 (이전 저장 데이터와 완전 호환).
+    for (let i = furniture.length - 1; i >= 0; i--) if (furniture[i].custom) furniture.splice(i, 1);
+    for (let i = flowers.length - 1; i >= 0; i--) if (flowers[i].custom) flowers.splice(i, 1);
+    if (!data || typeof data !== 'object') return;
+    if (Array.isArray(data.placedFurniture)) {
+      for (const item of data.placedFurniture) {
+        if (!item || typeof item !== 'object') continue;
+        const tx = Math.floor(Number(item.tx)), ty = Math.floor(Number(item.ty));
+        const kind = item.kind;
+        if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
+        if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
+        if (!VALID_FURN_IDS.has(kind)) continue;
+        if (!canPlaceOutdoorFurnTile(tileAt(tx, ty))) continue;
+        if (furniture.some(f => f.tx === tx && f.ty === ty)) continue;
+        furniture.push({ tx, ty, kind, custom: true });
+      }
+    }
+    if (Array.isArray(data.plantedFlowers)) {
+      for (const item of data.plantedFlowers) {
+        if (!item || typeof item !== 'object') continue;
+        const tx = Math.floor(Number(item.tx)), ty = Math.floor(Number(item.ty));
+        const kind = item.kind;
+        if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
+        if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
+        if (!VALID_FLOWER_IDS.has(kind)) continue;
+        if (tileAt(tx, ty) !== TILES.GRASS) continue;
+        if (flowers.some(f => f.tx === tx && f.ty === ty)) continue;
+        flowers.push({ tx, ty, kind, watered: true, dry: B.FLOWER_DRY_SECS, custom: true });
+      }
+    }
+  }
+
+  let ownedFurn = normalizeOwnedFurn(saved?.ownedFurn);
   let ownedIndoor = saved?.ownedIndoor || { bed: 1, table: 1, plant: 2, musicbox: 1, bookshelf: 1, fireplace: 1, rug: 1, sofa: 1 };
   let house = saved?.house || {
     wallpaper: 'cream',
@@ -444,6 +497,7 @@
       { tx: 7, ty: 4, kind: 'sofa' }, { tx: 2, ty: 5, kind: 'musicbox' },
     ],
   };
+  loadProgress(saved);
 
   // 육성 & 스케줄 상태 — 능력치가 섬 콘텐츠에 주는 효과의 공식과 표는 balance.js(LeafBalance)에 모여 있다.
   const STAT_KEYS = ['stamina', 'intellect', 'artistry', 'charm', 'social', 'grace'];
@@ -808,10 +862,17 @@
       }
       const treeTimers = {};
       for (const tr of trees) if (tr.kind !== 'pine' && tr.fruits === 0 && tr.readyAt > now) treeTimers[tr.id] = tr.readyAt;
+      const placedFurniture = furniture
+        .filter(f => f.custom)
+        .map(f => ({ tx: f.tx, ty: f.ty, kind: f.kind }));
+      const plantedFlowers = flowers
+        .filter(f => f.custom)
+        .map(f => ({ tx: f.tx, ty: f.ty, kind: f.kind }));
       localStorage.setItem('leaf_island_save_v2', JSON.stringify({
         name: player.name, shirt: player.shirt, hat: player.hat,
         bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
         profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
+        placedFurniture, plantedFlowers,
       }));
     } catch (_) {}
   }
@@ -1065,9 +1126,15 @@
         if (r) r.emote = { kind: msg.emote, t: 4.5 };
         audio.playSfx(`emote_${msg.emote}`);
       } else if (msg.type === 'flower') {
-        if (!flowers.some(f => f.tx === msg.tx && f.ty === msg.ty)) flowers.push({ tx: msg.tx, ty: msg.ty, kind: msg.kind, watered: true, dry: B.FLOWER_DRY_SECS });
+        const tx = Math.floor(Number(msg.tx)), ty = Math.floor(Number(msg.ty));
+        if (Number.isFinite(tx) && Number.isFinite(ty) && tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && VALID_FLOWER_IDS.has(msg.kind) && tileAt(tx, ty) === TILES.GRASS && !flowers.some(f => f.tx === tx && f.ty === ty)) {
+          flowers.push({ tx, ty, kind: msg.kind, watered: true, dry: B.FLOWER_DRY_SECS });
+        }
       } else if (msg.type === 'furniture') {
-        furniture.push({ tx: msg.tx, ty: msg.ty, kind: msg.kind });
+        const tx = Math.floor(Number(msg.tx)), ty = Math.floor(Number(msg.ty));
+        if (Number.isFinite(tx) && Number.isFinite(ty) && tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && VALID_FURN_IDS.has(msg.kind) && canPlaceOutdoorFurnTile(tileAt(tx, ty)) && !furniture.some(f => f.tx === tx && f.ty === ty)) {
+          furniture.push({ tx, ty, kind: msg.kind });
+        }
       } else if (msg.type === 'season') {
         setSeason(msg.seasonIdx, false);
       } else if (msg.type === 'firework') {
@@ -4457,24 +4524,46 @@
       waterFlowers(rx, ry);
     } else if (activeTool === 4) {
       const tx = Math.floor(rx / TILE), ty = Math.floor(ry / TILE);
-      if (tileAt(tx, ty) === TILES.GRASS && !flowers.some(f => f.tx === tx && f.ty === ty)) {
-        flowers.push({ tx, ty, kind: selectedFlower, watered: true, dry: B.FLOWER_DRY_SECS });
+      const existingFlIdx = flowers.findIndex(f => f.custom && f.tx === tx && f.ty === ty);
+      if (existingFlIdx >= 0) {
+        flowers.splice(existingFlIdx, 1);
+        audio.playSfx('pop');
+        saveProgress();
+        showToast('심었던 꽃을 뽑아 정리했어요!');
+      } else if (tileAt(tx, ty) === TILES.GRASS && !flowers.some(f => f.tx === tx && f.ty === ty)) {
+        flowers.push({ tx, ty, kind: selectedFlower, watered: true, dry: B.FLOWER_DRY_SECS, custom: true });
         audio.playSfx('place');
         mp.broadcast({ type: 'flower', tx, ty, kind: selectedFlower });
+        saveProgress();
         spawnParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, '#ffd282', 8);
         showToast('예쁜 꽃을 심었어요!');
       } else showToast('빈 잔디 위에서 꽃을 심을 수 있어요!');
     } else if (activeTool === 5) {
       const tx = Math.floor(rx / TILE), ty = Math.floor(ry / TILE);
-      const t = tileAt(tx, ty);
-      if ((t === TILES.GRASS || t === TILES.PLAZA || t === TILES.SAND || t === TILES.FOREST || t === TILES.DESERT || t === TILES.SNOW) && (ownedFurn[selectedFurn] || 0) > 0) {
-        ownedFurn[selectedFurn]--;
-        furniture.push({ tx, ty, kind: selectedFurn });
-        audio.playSfx('place');
-        mp.broadcast({ type: 'furniture', tx, ty, kind: selectedFurn });
+      const existingFurnIdx = furniture.findIndex(f => f.custom && f.tx === tx && f.ty === ty);
+      if (existingFurnIdx >= 0) {
+        const [removed] = furniture.splice(existingFurnIdx, 1);
+        ownedFurn[removed.kind] = (ownedFurn[removed.kind] || 0) + 1;
+        audio.playSfx('pop');
         saveProgress();
-        showToast('가구를 섬에 배치했어요!');
-      } else showToast('가구가 부족하거나 놓을 수 없는 자리예요!');
+        const meta = FURNITURE_TYPES.find(k => k.id === removed.kind);
+        showToast(`${meta ? meta.name : '가구'}을(를) 가방으로 정리했어요!`);
+      } else {
+        const t = tileAt(tx, ty);
+        const occupied = furniture.some(f => f.tx === tx && f.ty === ty);
+        if (canPlaceOutdoorFurnTile(t) && !occupied && (ownedFurn[selectedFurn] || 0) > 0) {
+          ownedFurn[selectedFurn]--;
+          furniture.push({ tx, ty, kind: selectedFurn, custom: true });
+          audio.playSfx('place');
+          mp.broadcast({ type: 'furniture', tx, ty, kind: selectedFurn });
+          saveProgress();
+          showToast('가구를 섬에 배치했어요!');
+        } else if (occupied) {
+          showToast('이미 다른 가구가 놓여 있는 자리예요!');
+        } else {
+          showToast('가구가 부족하거나 놓을 수 없는 자리예요!');
+        }
+      }
     }
   }
 
@@ -4486,23 +4575,58 @@
 
   // Input Handling
   const keys = {};
+  function clearHeldKeys() {
+    for (const k of Object.keys(keys)) keys[k] = false;
+  }
+  function isModalOpen() {
+    return !!backdrop && !backdrop.classList.contains('hidden');
+  }
+  function isTextInputFocused() {
+    const el = document.activeElement;
+    if (!el) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return true;
+    if (tag === 'INPUT') {
+      const t = (el.type || 'text').toLowerCase();
+      return t !== 'checkbox' && t !== 'radio' && t !== 'button' && t !== 'submit' && t !== 'reset';
+    }
+    return false;
+  }
   window.addEventListener('keydown', (e) => {
-    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-    keys[e.code] = true;
+    if (isTextInputFocused()) return;
     // 투기장 관전 중: 이동·행동 대신 관전용 키(카메라·응원·예측·나가기)만 받는다.
     if (arena.spectating) {
       if (arenaKey(e.code, !!e.repeat)) e.preventDefault();
       return;
     }
     // 악기 연주 중: 1~5 키는 패드, Esc 는 그만하기. 연주하는 동안에는 다른 창과 행동을 열지 않는다.
-    if (musicPlay && musicKey(e)) { e.preventDefault(); return; }
+    if (musicPlay) {
+      if (musicKey(e)) { e.preventDefault(); return; }
+      if (!isModalOpen()) keys[e.code] = true;
+      return;
+    }
+    // 모달 창이 열려 있을 때: 배경 이동·행동·도구 단축키(WASD, 방향키, Space, E, 1~6)를 차단하고
+    // Esc 닫기와 현재 열린 전용 모달 토글(Q/F/M)만 허용한다.
+    if (isModalOpen()) {
+      if (e.code === 'Escape' && !e.repeat) {
+        e.preventDefault();
+        audio.playSfx('pop');
+        closeModals();
+        return;
+      }
+      if (e.code === 'KeyQ' && !e.repeat && questModalOpen()) { farmToggleQuestModal(); return; }
+      if (e.code === 'KeyF' && !e.repeat && festModalOpen()) { festToggleModal(); return; }
+      if (e.code === 'KeyM' && !e.repeat && !isIndoors && musicModalOpen()) { musicToggleModal(); return; }
+      return;
+    }
+    keys[e.code] = true;
     // M: 남쪽 섬마을 음악당 창 여닫기 (섬마을에서)
     if (e.code === 'KeyM' && !e.repeat && !isIndoors) { musicToggleModal(); return; }
     // Q: 동쪽 농장 퀘스트 창 여닫기 (어디서든)
     if (e.code === 'KeyQ' && !e.repeat) { farmToggleQuestModal(); return; }
     // F: 계절 축제 창 여닫기 (어디서든)
     if (e.code === 'KeyF' && !e.repeat) { festToggleModal(); return; }
-    if (!isIndoors && e.code === 'KeyV' && !e.repeat && backdrop.classList.contains('hidden')) { arenaToggleSpectate(); return; }
+    if (!isIndoors && e.code === 'KeyV' && !e.repeat) { arenaToggleSpectate(); return; }
     if (!isIndoors && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); performAction(); }
     if (!isIndoors && e.code.startsWith('Digit')) {
       const idx = parseInt(e.code.slice(5), 10) - 1;
@@ -4510,6 +4634,7 @@
     }
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  window.addEventListener('blur', clearHeldKeys);
 
   canvas.addEventListener('mousemove', (e) => {
     if (!isIndoors) { hoverRoomTile = null; return; }
@@ -4630,11 +4755,20 @@
   // Modals
   const backdrop = document.getElementById('modalBackdrop');
   function closeModals() {
+    clearHeldKeys();
+    const active = document.activeElement;
+    if (active && backdrop && typeof backdrop.contains === 'function' && backdrop.contains(active) && typeof active.blur === 'function') {
+      active.blur();
+    }
     backdrop.classList.add('hidden');
     document.querySelectorAll('.modal-card').forEach(m => m.classList.add('hidden'));
   }
   function openModal(id) {
     closeModals();
+    clearHeldKeys();
+    player.walkTarget = null;
+    const active = document.activeElement;
+    if (active && typeof active.blur === 'function') active.blur();
     backdrop.classList.remove('hidden');
     document.getElementById(id).classList.remove('hidden');
     if (id === 'modalBag') renderBagModal();
@@ -5417,8 +5551,8 @@
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
 
     let mx = 0, my = 0;
-    if (arena.spectating || musicLocksMove()) {
-      // 관전 중이나 곡을 연주하는 동안에는 제자리에 서 있는다.
+    if (arena.spectating || musicLocksMove() || isModalOpen()) {
+      // 관전 중·곡 연주 중·모달 열림 중에는 제자리에 서 있는다.
       player.walkTarget = null;
     } else {
       if (keys.KeyW || keys.ArrowUp) my -= 1;
@@ -6268,14 +6402,14 @@
   // 자동 점검(tools/web_smoke.mjs)이 게임 규칙을 직접 불러 볼 수 있게 하는 훅. 평소에는 아무 일도 하지 않는다.
   if (typeof window.__LEAF_TEST__ === 'function') {
     window.__LEAF_TEST__({
-      B, player, trees, flowers, butterflies, villagers, drops: () => drops, ACTIVITIES, CONTESTS, TILE,
-      state: () => ({ growth, bells, inventory, fishing, activeTool, schedActiveSlot, isIndoors, seasonIdx, growthTab, farmReadyAt }),
+      B, player, trees, flowers, furniture, butterflies, villagers, drops: () => drops, ACTIVITIES, CONTESTS, TILE,
+      state: () => ({ growth, bells, inventory, ownedFurn, fishing, activeTool, schedActiveSlot, isIndoors, seasonIdx, growthTab, farmReadyAt }),
       setBells: (v) => { bells = v; },
       patchGrowth: (patch) => { Object.assign(growth, patch); },
       setSeasonIdx: (i) => { seasonIdx = i; },
       setGrowthTab: (i) => { growthTab = i; },
       performAction, selectTool, update, render, openModal, closeModals, toggleHouse,
-      enterContest, startSchedule, resetGrowth, contextHint, updateContextHint, saveProgress,
+      enterContest, startSchedule, resetGrowth, contextHint, updateContextHint, saveProgress, loadProgress,
       activityPreview, activityLabel, growthRank, tileAt, fishSpotAt, farmReady,
       // 동쪽 농장 퀘스트
       FQ, keeper,
