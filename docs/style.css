@@ -2068,3 +2068,492 @@ body.music-playing .music-teaser {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* ---- 나뭇잎 수첩: '수첩' 버튼, 박물관 안내 줄, 수첩 창(오늘의 할 일 · 도감 · 스탬프 교환) ---- */
+
+.pill-btn.journal-btn {
+  position: relative;
+  background: #e6f4e2;
+  border-color: #5a9a6a;
+  color: #24583a;
+}
+.pill-btn.journal-btn:hover {
+  background: #d6ecd0;
+}
+.pill-btn.journal-btn.notify::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffc21e;
+  border: 2px solid #fffaec;
+  box-shadow: 0 0 0 1px #a8701a;
+  animation: quest-dot 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill-btn.journal-btn.notify::after {
+    animation: none;
+  }
+}
+
+.museum-teaser {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(34, 70, 56, 0.93);
+  border: 2px solid #a8dcc0;
+  border-radius: 14px;
+  padding: 5px 8px 5px 12px;
+  color: #eefbf2;
+  font-size: 12.2px;
+  font-weight: 700;
+  max-width: 92vw;
+}
+body.spectating .museum-teaser,
+body.music-playing .museum-teaser {
+  display: none !important;
+}
+
+.keep-new-row {
+  margin: 6px 0 2px;
+  font-size: 12.5px;
+}
+
+/* 아직 풀지 않은 한정 꾸미기 파츠 */
+.pill-btn.locked {
+  background: #ece6da;
+  border-style: dashed;
+  border-color: #b8ac98;
+  color: #8a7e6e;
+  font-weight: 400;
+}
+
+#modalJournal {
+  width: min(720px, 94vw);
+}
+#modalJournal .modal-header h2 {
+  flex: 1 1 auto;
+}
+.journal-stamps {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 10px;
+  padding: 3px 11px 3px 7px;
+  border-radius: 14px;
+  background: #e6f4e2;
+  border: 1.5px solid #8cc49a;
+  color: #24583a;
+  font-size: 14px;
+}
+.stamp-ico {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+.journal-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.journal-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+.journal-tab .short {
+  display: none;
+}
+.journal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.journal-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.journal-task {
+  display: grid;
+  grid-template-columns: 20px 44px minmax(96px, 1fr) minmax(0, 1.9fr) 64px 84px;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #fffaf0;
+  border: 1.5px solid #e6d4b8;
+  font-size: 13px;
+}
+.journal-task.done {
+  background: #eef8e8;
+  border-color: #a8d49a;
+}
+.jt-mark {
+  font-weight: 700;
+  color: #b8894a;
+}
+.journal-task.done .jt-mark {
+  color: #2f8a4a;
+}
+.jt-cat {
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  border-radius: 8px;
+  padding: 2px 0;
+  background: #e4f2cc;
+  color: #2f5a1c;
+}
+.jt-cat.cat1 { background: #ffe9f1; color: #8a2e56; }
+.jt-cat.cat2 { background: #e6eefc; color: #2e4a8a; }
+.jt-cat.cat3 { background: #fdf0cc; color: #7a4e0c; }
+.jt-name {
+  font-weight: 700;
+}
+.jt-goal {
+  color: #6a5a48;
+  font-size: 12.2px;
+}
+.jt-count {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.jt-state {
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2f8a4a;
+  white-space: nowrap;
+}
+.jt-note {
+  grid-column: 3 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: #3a5c8a;
+}
+.journal-bar {
+  display: inline-block;
+  width: 72px;
+  height: 9px;
+  border-radius: 5px;
+  background: #e8dcc6;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.journal-bar > span {
+  display: block;
+  height: 100%;
+  background: #58b074;
+  border-radius: 5px;
+}
+.journal-bonus {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 10px 0 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fff3c8;
+  border: 1.5px solid #e2bc58;
+  color: #7a4e0c;
+  font-size: 13px;
+  font-weight: 700;
+}
+.journal-bonus.got {
+  background: #eef8e8;
+  border-color: #a8d49a;
+  color: #24583a;
+}
+.journal-bonus-bar {
+  white-space: nowrap;
+}
+
+.journal-body .quest-say {
+  background: #f1f8ea;
+  border-color: #b4d4a4;
+}
+.journal-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 8px 0 4px;
+  padding: 6px 0;
+  background: var(--cream-solid);
+  z-index: 2;
+}
+.journal-count {
+  font-weight: 700;
+  font-size: 13.5px;
+  margin-right: auto;
+}
+.journal-away {
+  flex: 1 1 200px;
+}
+.journal-cat {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border: 1.5px solid #dcc8a4;
+  border-radius: 12px;
+  background: #f8eed8;
+  color: var(--brown);
+  font-family: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.jcat-mark {
+  font-size: 11px;
+  color: #8a6a3a;
+}
+.jcat-prog {
+  font-size: 12.2px;
+  color: #5a4a36;
+}
+.jcat-note {
+  font-size: 11.8px;
+  color: #3a5c8a;
+}
+.journal-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 6px 0;
+}
+.journal-set {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: #fffaf0;
+  border: 1px solid #ead9bc;
+  font-size: 12.2px;
+}
+.journal-set .js-title {
+  font-weight: 700;
+}
+.journal-set .js-reward {
+  color: #7a4e0c;
+}
+.journal-set.got {
+  background: #eef8e8;
+  border-color: #a8d49a;
+}
+.journal-set.got .js-reward {
+  color: #2f8a4a;
+  font-weight: 700;
+}
+.journal-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.journal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 118px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  background: #fffaf0;
+  border: 1.5px solid #e6d4b8;
+  text-align: center;
+  font-size: 12px;
+}
+.journal-cell.s0 {
+  background: #f1ede4;
+  border-style: dashed;
+  color: #7a7062;
+}
+.journal-cell.s2 {
+  background: #fff8dc;
+  border: 2px solid #e2b23a;
+}
+.jc-icon {
+  width: 30px;
+  height: 30px;
+}
+.jc-name {
+  font-weight: 700;
+  font-size: 12.8px;
+  line-height: 1.25;
+  word-break: keep-all;
+}
+.jc-grade {
+  font-size: 11.2px;
+  font-weight: 700;
+}
+.jc-state {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #a8780a;
+}
+.jc-info {
+  font-size: 11.2px;
+  color: #6a5a48;
+  line-height: 1.25;
+  word-break: keep-all;
+}
+.journal-cell .pill-btn {
+  margin: 2px 0;
+}
+
+.journal-shop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+.journal-shop-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) 58px 118px 70px;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #fffaf0;
+  border: 1.5px solid #e6d4b8;
+  font-size: 13px;
+}
+.journal-shop-row.owned {
+  background: #eef8e8;
+  border-color: #a8d49a;
+}
+.jshop-name {
+  font-weight: 700;
+}
+.jshop-kind {
+  font-size: 12px;
+  color: #6a5a48;
+}
+.jshop-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.jshop-act {
+  text-align: center;
+}
+.jshop-owned {
+  color: #2f8a4a;
+  font-weight: 700;
+  font-size: 12.2px;
+}
+.jshop-short {
+  color: #a03a26;
+  font-size: 12px;
+}
+.jshop-have {
+  text-align: right;
+  font-size: 11.8px;
+  color: #6a5a48;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .museum-teaser {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    text-align: left;
+    gap: 6px;
+    padding: 4px 6px 4px 10px;
+  }
+  .museum-teaser > span {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .museum-teaser > .pill-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  #modalJournal {
+    padding: 12px 12px 14px;
+  }
+  .journal-tab {
+    min-height: 44px;
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 14px;
+  }
+  .journal-tab .long {
+    display: none;
+  }
+  .journal-tab .short {
+    display: inline;
+  }
+  /* 할 일: 이름과 개수를 윗줄, 목표와 막대를 아랫줄에 */
+  .journal-task {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    padding: 8px 9px;
+  }
+  .jt-cat {
+    display: none;
+  }
+  .jt-name { grid-column: 2; grid-row: 1; }
+  .jt-count { grid-column: 3; grid-row: 1; }
+  .jt-goal { grid-column: 2; grid-row: 2; }
+  .jt-state { grid-column: 3; grid-row: 2; }
+  .jt-note { grid-column: 2 / -1; grid-row: 3; }
+  .journal-bar {
+    width: 56px;
+  }
+  /* 도감: 한 줄에 두 칸, 기증 버튼은 칸 폭 전체, '모두 기증'과 '박물관으로 이동'은 맨 위에 붙여 둔다 */
+  .journal-top {
+    position: sticky;
+    top: -12px;
+    padding: 8px 0 6px;
+    border-bottom: 1.5px solid #e6d4b8;
+  }
+  .journal-top > .pill-btn {
+    flex: 1 1 100%;
+    min-height: 40px;
+  }
+  .journal-count {
+    flex: 1 1 100%;
+  }
+  .journal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .journal-cell .pill-btn {
+    width: 100%;
+    min-height: 36px;
+  }
+  /* 교환: 한 줄에 물건 하나 (이름·종류 위, 값과 버튼 아래) */
+  .journal-shop-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .jshop-name { grid-column: 1 / 3; grid-row: 1; }
+  .jshop-kind { grid-column: 3; grid-row: 1; text-align: right; }
+  .jshop-cost { grid-column: 1; grid-row: 2; }
+  .jshop-have { grid-column: 2; grid-row: 2; text-align: left; }
+  .jshop-act { grid-column: 3; grid-row: 2; text-align: right; }
+  .jshop-act .pill-btn {
+    min-height: 36px;
+    min-width: 72px;
+  }
+}

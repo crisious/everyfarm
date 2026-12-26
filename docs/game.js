@@ -5,6 +5,7 @@
 // 동쪽 농장 퀘스트(이야기 퀘스트·납품 주문·농부 등급)의 규칙과 문구는 farm_quest.js(LeafFarmQuest)에 있다.
 // 계절 축제 한마당(축제 도장판·축제 무대·축제 등급)의 규칙과 문구는 festival.js(LeafFestival)에 있다.
 // 남쪽 섬마을 음악당(악기 여섯 가지·자유 연주·곡 공연·숙련도)의 규칙과 문구는 music.js(LeafMusic)에 있다.
+// 나뭇잎 수첩(섬 도감·박물관 기증·오늘의 할 일·스탬프 교환)의 규칙과 문구는 collection.js(LeafCollection)와 daily.js(LeafDaily)에 있다.
 (() => {
   const B = window.LeafBalance;
   const S = window.LeafArenaShow;
@@ -12,6 +13,8 @@
   const FQ = window.LeafFarmQuest;
   const FS = window.LeafFestival;
   const MU = window.LeafMusic;
+  const LC = window.LeafCollection;
+  const LD = window.LeafDaily;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -50,7 +53,7 @@
     {
       id: 'north', name: '북쪽 · 겨울 설산 산맥', bg: '#e8f2fe', fg: '#4068a8',
       tx: 31.5, ty: 10.2,
-      desc: '일 년 내내 하얀 눈이 쌓인 높은 설산과 침엽수림 지대! 설산 산장 근처에서 Space/E로 명상하면 스트레스가 확 풀려요.',
+      desc: '일 년 내내 하얀 눈이 쌓인 높은 설산과 침엽수림 지대! 산장을 고쳐 만든 나뭇잎 박물관에서 박물관지기 솔에게 수집품을 기증하고(B 키), 설산에서 Space/E로 명상하면 스트레스가 확 풀려요.',
     },
   ];
 
@@ -78,6 +81,8 @@
     { id: 'arch', name: '꽃 아치', cost: 450 },
     { id: 'picnic', name: '피크닉 돗자리', cost: 200 },
     { id: 'sign', name: '나무 표지판', cost: 150 },
+    // 나뭇잎 수첩의 한정 가구: 벨 상점에는 나오지 않고, 스탬프 교환으로만 얻는다.
+    ...LD.LIMITED_FURN.filter(f => !f[2]).map(([id, name]) => ({ id, name, cost: 0, limited: true })),
   ];
 
   const INDOOR_TYPES = [
@@ -89,6 +94,8 @@
     { id: 'fireplace', name: '따스한 벽난로', cost: 420 },
     { id: 'rug', name: '폭신한 러그', cost: 190 },
     { id: 'sofa', name: '티타임 소파', cost: 340 },
+    // 나뭇잎 수첩의 한정 가구: 스탬프 교환과 박물관 세트 보상으로만 얻는다.
+    ...LD.LIMITED_FURN.filter(f => f[2]).map(([id, name]) => ({ id, name, cost: 0, limited: true })),
   ];
 
   const WALLPAPERS = [
@@ -259,7 +266,7 @@
     { tx: 55, ty: 18, roof: '#cc5242', wall: '#fcf2de', label: '동쪽 숲속 농장', isShop: false, isHome: false },
     { tx: 8, ty: 17, roof: '#d8a440', wall: '#faeace', label: '투기장 대기소', isShop: false, isHome: false },
     { tx: 30, ty: 48, roof: '#4898cc', wall: '#fcfcf8', label: '남쪽 군도 등대', isShop: false, isHome: false },
-    { tx: 35, ty: 6, roof: '#4e76b2', wall: '#f2f6fc', label: '북쪽 설산 산장', isShop: false, isHome: false },
+    { tx: LC.MUSEUM_TILE[0], ty: LC.MUSEUM_TILE[1], roof: '#4e76b2', wall: '#f2f6fc', label: LC.MUSEUM_LABEL, isShop: false, isHome: false, isMuseum: true },
   ];
 
   const trees = [
@@ -372,11 +379,22 @@
     bubble: null, emote: null, greetWait: 0,
   };
 
+  // 북쪽 설산 나뭇잎 박물관의 박물관지기. 박물관 문 옆에 늘 서서 섬 도감과 기증을 맡는다.
+  const sol = {
+    name: LC.KEEPER_NAME, x: LC.KEEPER_SPOT[0] * TILE, y: LC.KEEPER_SPOT[1] * TILE, fx: -0.4, fy: 1, walk: 0,
+    skin: '#ffe0c4', hair: '#5a6a3a', shirt: '#6aa07a',
+    ...LC.KEEPER_LOOK,
+    bubble: null, emote: null, greetWait: 0,
+  };
+
   const PART_BODY = ['나뭇잎 모험가', '밀짚모자 여행자', '화가 베레모'];
   const PART_HAT = ['기본', '꽃 왕관', '황금 왕관', '토끼 귀', '리본 핀', '별빛 헤일로'];
   const PART_FACE = ['없음', '동그란 안경', '하트 선글라스', '반짝 볼터치', '네잎클로버'];
   const PART_BACK = ['없음', '요정 날개', '천사 날개', '탐험 배낭', '벚꽃 오라'];
   const PART_SCARF = ['없음', '민트', '코랄핑크', '스카이블루', '레몬골드', '라벤더'];
+  // 나뭇잎 수첩의 한정 파츠 (스탬프 교환·박물관 보상으로 풀린다). 번호는 기본 파츠 뒤에 이어진다.
+  const PART_LISTS = [PART_HAT, PART_FACE, PART_BACK, PART_SCARF];
+  LD.UNLOCKS.forEach(u => { PART_LISTS[u.slot][u.part] = u.label; });
   const PROF_THEMES = ['벚꽃 크림', '민트 포레스트', '해변 하늘', '별빛 로열'];
   const PROF_BADGES = ['나뭇잎', '하트', '별빛', '왕관', '음표', '꽃송이'];
   const PROF_HOBBIES = ['섬 탐험 & 낚시', '꽃 정원 가꾸기', '인테리어 장인', '축제 매니아', '육성 마스터'];
@@ -400,15 +418,39 @@
     } catch (_) { return null; }
   })();
 
+  // 나뭇잎 수첩 (섬 도감·박물관·오늘의 할 일·스탬프). 규칙은 collection.js / daily.js 에 있고 여기서는 상태만 든다.
+  let journalTzOverride = null; // 시험용: 현지 시각 − UTC (분)
+  function journalTzMin() {
+    if (journalTzOverride !== null) return journalTzOverride;
+    try { return -new Date().getTimezoneOffset(); } catch (_) { return 0; }
+  }
+  function journalTodayNo() { return LD.clampDay(LD.dayNo(Date.now(), journalTzMin())); }
+  function normalizeJournal(raw) {
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    return {
+      ver: 1,
+      stamps: LD.normalizeStamps(src.stamps),
+      unlocks: LD.normalizeUnlocks(src.unlocks),
+      collection: LC.normalize(src.collection),
+      daily: LD.normalize(src.daily, journalTodayNo()),
+    };
+  }
+  let journal = normalizeJournal(saved?.journal);
+  /** 저장된 파츠 번호: 범위를 벗어났거나 아직 풀지 않은 한정 파츠면 기본(0)으로 돌린다. slot: 0 머리, 1 얼굴, 2 등, 3 목도리 */
+  function journalPartIdx(v, slot) {
+    const idx = clampPartIdx(v, PART_LISTS[slot].length);
+    return LD.partAllowed(slot, idx, journal.unlocks) ? idx : 0;
+  }
+
   const player = {
     name: sanitizeName(saved?.name, '나뭇잎 주민', 12),
     x: (VOX + 13.0) * TILE, y: (VOY + 12.6) * TILE, fx: 0.3, fy: 1.0, walk: 0, walkTarget: null,
     skin: '#ffe0c4', hair: '#603e2a', shirt: typeof saved?.shirt === 'string' && saved.shirt.trim() ? saved.shirt : '#4caf84',
-    hat: clampPartIdx(saved?.hat, PART_HAT.length),
+    hat: journalPartIdx(saved?.hat, 0),
     bodyStyle: clampPartIdx(saved?.bodyStyle, PART_BODY.length),
-    facePart: clampPartIdx(saved?.facePart, PART_FACE.length),
-    backPart: clampPartIdx(saved?.backPart, PART_BACK.length),
-    scarfStyle: clampPartIdx(saved?.scarfStyle, PART_SCARF.length),
+    facePart: journalPartIdx(saved?.facePart, 1),
+    backPart: journalPartIdx(saved?.backPart, 2),
+    scarfStyle: journalPartIdx(saved?.scarfStyle, 3),
     bubble: { text: '벚꽃 축제 중인 나뭇잎 섬에 어서 와!', t: 10 }, emote: { kind: 'heart', t: 7 }, toolSwing: 0,
   };
 
@@ -472,6 +514,7 @@
     }
     if (Math.hypot(px - keeper.x, py - keeper.y) < 24 || Math.hypot(px - BOARD_X, py - BOARD_Y) < 24) return true;
     if (Math.hypot(px - host.x, py - host.y) < 24 || Math.hypot(px - musician.x, py - musician.y) < 24) return true;
+    if (Math.hypot(px - sol.x, py - sol.y) < 24) return true;
     return false;
   }
   function normalizeOwnedFurn(raw) {
@@ -534,7 +577,7 @@
     }
     return { wallpaper, floor, items };
   }
-  function loadProgress(data = saved) {
+  function loadProgress(data = saved, refund = null) {
     // 사용자 배치 야외 가구·심은 꽃을 저장 데이터에서 복원한다 (이전 저장 데이터와 완전 호환).
     for (let i = furniture.length - 1; i >= 0; i--) if (furniture[i].custom) furniture.splice(i, 1);
     for (let i = flowers.length - 1; i >= 0; i--) if (flowers[i].custom) flowers.splice(i, 1);
@@ -548,7 +591,12 @@
         if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) continue;
         if (!VALID_FURN_IDS.has(kind)) continue;
         if (!canPlaceOutdoorFurnTile(tileAt(tx, ty))) continue;
-        if (isOutdoorTileOccupied(tx, ty)) continue;
+        if (furniture.some(f => f.custom && f.tx === tx && f.ty === ty)) continue; // 같은 칸에 두 번 적힌 저장
+        if (isOutdoorTileOccupied(tx, ty)) {
+          // 자리가 막혔으면(새로 생긴 건물·주민 자리) 버리지 않고 가진 가구 수로 돌려준다.
+          if (refund) refund[kind] = (refund[kind] || 0) + 1;
+          continue;
+        }
         furniture.push({ tx, ty, kind, custom: true });
       }
     }
@@ -570,7 +618,30 @@
   let ownedFurn = normalizeOwnedFurn(saved?.ownedFurn);
   let ownedIndoor = normalizeOwnedIndoor(saved?.ownedIndoor);
   let house = normalizeHouse(saved?.house);
-  loadProgress(saved);
+  loadProgress(saved, ownedFurn);
+
+  /** 도감 번호별 가방 개수 (36칸) */
+  function journalBag() {
+    const bag = new Array(LC.ENTRY_COUNT).fill(0);
+    for (const it of inventory) {
+      const i = LC.entryIndex(it.name);
+      if (i >= 0) bag[i] += it.count;
+    }
+    return bag;
+  }
+  /** 수첩이 처음 생길 때 한 번, 가방에 든 수집품을 도감에 옮겨 적는다 (보상 없음). 적은 가짓수를 돌려준다 (이미 했으면 -1). */
+  function journalSeedFromBag() {
+    const c = journal.collection;
+    if (c.seeded) return -1;
+    const bag = journalBag();
+    let n = 0;
+    for (let i = 0; i < LC.ENTRY_COUNT; i++) {
+      if (bag[i] > 0 && c.state[i] === 0) { c.state[i] = 1; c.count[i] = Math.max(c.count[i], bag[i]); n++; }
+    }
+    c.seeded = true;
+    return n;
+  }
+  const journalSeeded = journalSeedFromBag();
 
   // 육성 & 스케줄 상태 — 능력치가 섬 콘텐츠에 주는 효과의 공식과 표는 balance.js(LeafBalance)에 모여 있다.
   const STAT_KEYS = ['stamina', 'intellect', 'artistry', 'charm', 'social', 'grace'];
@@ -945,7 +1016,7 @@
         name: player.name, shirt: player.shirt, hat: player.hat,
         bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
         profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
-        placedFurniture, plantedFlowers,
+        placedFurniture, plantedFlowers, journal,
       }));
     } catch (_) {}
   }
@@ -1045,6 +1116,8 @@
     clearBtn.onclick = () => { indoorBrush = null; audio.playSfx('pop'); renderIndoorDock(); };
     ip.appendChild(clearBtn);
     INDOOR_TYPES.forEach(t => {
+      // 한정 가구는 가진 것만 보여 준다.
+      if (t.limited && !(ownedIndoor[t.id] > 0) && indoorBrush !== t.id) return;
       const b = document.createElement('button');
       b.className = 'pill-btn small' + (indoorBrush === t.id ? ' active' : '');
       b.textContent = `${t.name}(${ownedIndoor[t.id] || 0})`;
@@ -1276,6 +1349,8 @@
     if (Math.hypot(px - host.x, py - host.y) < 14) return true;
     // 남쪽 섬마을 음악당의 악사 소라
     if (Math.hypot(px - musician.x, py - musician.y) < 14) return true;
+    // 북쪽 설산 나뭇잎 박물관의 박물관지기 솔
+    if (Math.hypot(px - sol.x, py - sol.y) < 14) return true;
     return false;
   }
   function isPathClear(x0, y0, x1, y1) {
@@ -1287,10 +1362,13 @@
     }
     return true;
   }
+  /** 수집품을 가방에 넣는다. 도감에 처음 적힌 물건이면 그 행동의 안내 끝에 붙일 말을 돌려준다 (아니면 빈 글). */
   function addItem(name, price) {
     const ex = inventory.find(i => i.name === name);
     if (ex) ex.count++; else inventory.push({ name, count: 1, price });
+    const note = journalDiscover(name);
     saveProgress();
+    return note;
   }
   function spawnParticles(x, y, color, count = 8) {
     for (let i = 0; i < count; i++) particles.push({ x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 60, vy: -15 - Math.random() * 35, life: 0.9, maxLife: 0.9, color });
@@ -1309,8 +1387,9 @@
   /** 입질이 온 물고기를 낚아 올린다. 어종은 낚시터별 표에서 감성(행운)에 따라 뽑힌다. */
   function landFish(f) {
     const weights = B.fishWeights(f.spot, growth.artistry, growth.stress);
-    const fish = B.FISH[f.spot][B.pickWeighted(weights, Math.random())];
-    addItem(fish.name, fish.price);
+    // 한 낚시터에서 오래 헛걸음하면 아직 없는 어종이 나온다 (도감의 불운 구제).
+    const fish = B.FISH[f.spot][journalMercyPick(LC.fishGroup(f.spot), weights, Math.random())];
+    const found = addItem(fish.name, fish.price);
     const gain = practice(0);
     const rare = fish.rarity >= 2;
     audio.playSfx(rare ? 'fanfare' : 'pickup');
@@ -1320,6 +1399,8 @@
     let msg = `[${B.RARITY_NAMES[fish.rarity]}] '${fish.name}'을(를) 낚았어요! (판매가 ${sell}벨)`;
     if (gain) msg += ` · ${gainText(gain)}`;
     msg += festRecord(FS.EV.FISH, 1);
+    msg += found + journalEvent(LD.TASK.FISH, 1);
+    if (f.spot === 2) msg += journalEvent(LD.TASK.SOUTH_FISH, 1);
     showToast(msg);
     if (rare) addChat('낚시', `${player.name} 님이 [${B.RARITY_NAMES[fish.rarity]}] ${fish.name}을(를) 낚았습니다!`, true);
     saveProgress();
@@ -1370,6 +1451,7 @@
     if (gift > 0) { msg += ` · 선물로 ${gift}벨을 받았어요!`; audio.playSfx('coin'); }
     if (bestFriend) audio.playSfx('fanfare');
     msg += festRecord(FS.EV.TALK, 1);
+    msg += journalEvent(LD.TASK.TALK, 1);
     showToast(msg);
     saveProgress(); updateStatusHud();
   }
@@ -1401,6 +1483,7 @@
     if (gain) msg += ` · ${gainText(gain)}`;
     if (tileInFarm(tr.tx, tr.ty)) msg += farmRecord({ type: FQ.EVENT.FRUIT, units: total }, null);
     msg += festRecord(FS.EV.FRUIT, total);
+    msg += journalEvent(LD.TASK.FRUIT, total);
     showToast(msg);
     saveProgress();
   }
@@ -1434,12 +1517,14 @@
     }
     const [fx, fy] = ready;
     const crop = B.cropIndexForTile(fx, fy);
-    const quality = B.pickWeighted(B.cropQualityWeights(growth.intellect, growth.stress), Math.random());
+    // 한 작물에서 오래 헛걸음하면 아직 없는 품질이 나온다 (도감의 불운 구제).
+    const quality = journalMercyPick(LC.cropGroup(crop), B.cropQualityWeights(growth.intellect, growth.stress), Math.random());
     const isDouble = Math.random() < FQ.doubleHarvestChance(growth.stamina, growth.stress, farmRank());
     const count = isDouble ? 2 : 1;
     const name = B.cropItemName(crop, quality), price = B.cropPrice(crop, quality);
     const bagBefore = farmBagCounts();
-    for (let i = 0; i < count; i++) addItem(name, price);
+    let found = '';
+    for (let i = 0; i < count; i++) found = addItem(name, price) || found;
     farmReadyAt[fy * MAP_W + fx] = cdAfter(B.FARM_REGROW_SECS);
     const gain = practice(2);
     audio.playSfx('pickup');
@@ -1451,6 +1536,7 @@
     if (gain) msg += ` · ${gainText(gain)}`;
     msg += farmRecord({ type: FQ.EVENT.HARVEST, crop, quality, units: count }, bagBefore);
     msg += festRecord(FS.EV.HARVEST, count);
+    msg += found + journalEvent(LD.TASK.HARVEST, count);
     showToast(msg);
     saveProgress();
   }
@@ -1595,7 +1681,7 @@
     const msg = FQ.claimToast(def, rankUp);
     addChat('농장', msg, true);
     if (q.chapter >= FQ.CHAPTERS.length) addChat('농장', FQ.MSG_STORY_DONE, true);
-    const festNote = festRecord(FS.EV.FARM_QUEST, 1);
+    const festNote = festRecord(FS.EV.FARM_QUEST, 1) + journalEvent(LD.TASK.FARM, 1);
     saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
     farmTell(msg + festNote, true);
     return true;
@@ -1634,7 +1720,7 @@
     questSay = FQ.ORDER_THANKS;
     keeper.bubble = { text: questSay, t: 6.5 };
     spawnParticles(BOARD_X, BOARD_Y - 30, '#ffd65c', 12);
-    const festNote = festRecord(FS.EV.FARM_QUEST, 1);
+    const festNote = festRecord(FS.EV.FARM_QUEST, 1) + journalEvent(LD.TASK.FARM, 1);
     saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
     farmTell(msg + festNote, true);
     return true;
@@ -2558,6 +2644,640 @@
     updateFestHud();
   }
 
+  // ---- 나뭇잎 수첩: 섬 도감 · 나뭇잎 박물관 · 오늘의 할 일 · 스탬프 교환 ----
+  // 규칙·표·문구는 collection.js(LeafCollection)와 daily.js(LeafDaily)에 있고, 여기서는 게임 상태·화면·소리와 잇는다.
+  // 수첩은 벨·가구처럼 플레이어의 재산이라 육성 기록과 따로 저장되고, '처음부터 다시 육성하기'에도 그대로 남는다.
+
+  const JOURNAL_MSG_EMOTE = '감정표현으로 인사했어요!';
+  const JOURNAL_MSG_TALK = '박물관지기 솔과 이야기했어요!';
+  /** 희귀도(작물은 품질)별 빛깔: 일반 · 고급 · 희귀 · 전설 */
+  const JOURNAL_RARITY_COLORS = ['#7f93a3', '#3f8fd6', '#a45fd8', '#e09a16'];
+  const JOURNAL_STAMP_SVG = '<svg class="stamp-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.2" fill="#3f9a5c"/>'
+    + '<path d="M8 3c2.7 1.4 3.7 3.8 2.7 6.6-.5 1.3-1.4 2.3-2.7 3-1.3-.7-2.2-1.7-2.7-3C4.3 6.8 5.3 4.4 8 3z" fill="#f2ffe2"/>'
+    + '<path d="M8 5.2v6.6" stroke="#3f9a5c" stroke-width=".9" fill="none"/></svg>';
+  /** 도감 칸의 그림: 물고기 · 나비 · 작물 · 열매 실루엣 (희귀도 색으로 칠한다) */
+  const JOURNAL_CAT_SVG = [
+    '<path d="M1 8c2-3.3 6.2-4.3 9.2-2.2L14.6 3v10l-4.4-2.8C7.2 12.3 3 11.3 1 8z"/><circle cx="4.6" cy="7.3" r=".9" fill="#fff"/>',
+    '<path d="M8 8C6.2 3.2 1 2.4 1.4 6.4 1.7 9 5 9 8 8zM8 8c1.8-4.8 7-5.6 6.6-1.6C14.3 9 11 9 8 8zM8 8c-2.2.6-5 2.6-3.6 5 1 1.6 3.2-1 3.6-5zM8 8c2.2.6 5 2.6 3.6 5-1 1.6-3.2-1-3.6-5z"/>',
+    '<path d="M8 15.2c-2.6-3-3.6-6-2.5-8.6h5c1.1 2.6.1 5.6-2.5 8.6z"/><path d="M7.4 6.2C6.6 4.2 5.2 3 3.2 2.8c.6 1.8 1.8 3 3.6 3.6zM8.6 6.2c.8-2 2.2-3.2 4.2-3.4-.6 1.8-1.8 3-3.6 3.6zM7.5 1h1v5h-1z"/>',
+    '<circle cx="8" cy="9.6" r="5.3"/><path d="M8.2 4.6c.3-2 1.7-3.3 3.8-3.4-.2 2-1.6 3.3-3.8 3.4z"/>',
+  ];
+
+  /** 지금 보는 탭: 0 오늘의 할 일, 1 도감, 2 스탬프 교환 ('수첩' 버튼은 마지막에 본 탭으로 연다) */
+  let journalTab = 0;
+  /** 도감 탭 맨 위에 보여 줄 솔의 한마디 (없으면 지금 상황에 맞는 말을 고른다) */
+  let journalSay = null;
+  /** 수첩 창에서 방금 한 일의 결과 { text, good } */
+  let journalFlash = null;
+  /** 잠시 뒤에 따로 띄울 안내 { t: 남은 초, msg } (다섯 개를 모두 마쳤을 때) */
+  let journalQueue = null;
+  let journalClock = 0;
+  let journalLastKey = '';
+  /** 도감 탭에서 펼쳐 둔 갈래 (물고기 · 나비 · 작물 · 열매·꽃) */
+  const journalCatOpen = [true, true, true, true];
+
+  function journalWinter() { return SEASONS[seasonIdx].id === 'winter'; }
+  function journalInNorth() { return !isIndoors && regionAt(player.x, player.y).id === 'north'; }
+  /** 지금 가방에서 기증할 수 있는 도감 번호들 */
+  function journalDonatable() { return LC.donatable(journal.collection.state, journalBag()); }
+  /** '수첩' 버튼의 금빛 점: 기증할 것이 있음 · 오늘의 판을 아직 안 봄 · 솔과 인사 전 */
+  function journalAlert() {
+    return journalKeeperAlert() || journal.daily.seenDayNo !== journal.daily.dayNo;
+  }
+  /** 솔 머리 위와 미니맵의 금빛 표시: 기증할 것이 있거나 아직 인사 전 */
+  function journalKeeperAlert() { return !journal.collection.met || journalDonatable().length > 0; }
+
+  /** 가방에 들어온 물건을 도감에 적는다. 처음 적힌 물건이면 안내 끝에 붙일 말을 돌려준다. */
+  function journalDiscover(name) {
+    const i = LC.entryIndex(name);
+    if (i < 0) return '';
+    const c = journal.collection;
+    c.count[i] = Math.min(LC.COUNT_MAX, c.count[i] + 1);
+    if (c.state[i] !== 0) return '';
+    c.state[i] = 1;
+    return LC.discoveryNote(LC.foundCount(c.state));
+  }
+  /**
+   * 불운 구제: 묶음(낚시터 3곳·작물 4종)에서 오래 헛걸음했으면 아직 없는 칸만 나오게 뽑는다.
+   * 난수는 평소처럼 한 번만 쓴다. 돌려주는 값은 가중치 표의 칸 번호.
+   */
+  function journalMercyPick(group, weights, r) {
+    const c = journal.collection;
+    const needed = LC.neededMask(group, c.state, journalBag());
+    const limit = LC.MERCY_LIMIT[group];
+    const idx = LC.pickWithMercy(weights, needed, c.dry[group], limit, r);
+    c.dry[group] = LC.afterCatch(c.dry[group], !!needed[idx], needed.some(Boolean), limit);
+    return idx;
+  }
+
+  /** 오늘의 판에 반영된 결과를 상태·소리·안내로 옮기고, 그 행동의 안내 끝에 붙일 말을 돌려준다. */
+  function journalSettle(r) {
+    journal.daily = r.daily;
+    if (r.slot < 0) return '';
+    const taskId = r.daily.tasks[r.slot];
+    if (!r.completed) return LD.progressNote(taskId, r.daily.prog[r.slot]);
+    journal.stamps = LD.addStamps(journal.stamps, r.stamps);
+    audio.playSfx('stamp');
+    if (r.bonus) {
+      // 그 행동의 안내를 읽을 틈을 준 뒤에 따로 알린다.
+      journalQueue = { t: 3.3, msg: LD.MSG_ALL_DONE };
+      addChat(LD.UI.title, LD.MSG_ALL_DONE, true);
+    }
+    return LD.doneNote(LD.doneCount(r.daily));
+  }
+  /** 섬에서 한 일을 오늘의 할 일에 반영한다. taskId = 할 일 번호(LD.TASK), units = 양. 안내 끝에 붙일 말을 돌려준다. */
+  function journalEvent(taskId, units) { return journalSettle(LD.applyEvent(journal.daily, taskId, units)); }
+
+  /** 날짜가 바뀌었는지 보고(1초마다), 지금 서 있는 지역을 '섬 한 바퀴'에 적고, 솔의 말풍선 시간을 흘려보낸다. */
+  function journalTick(dt) {
+    if (sol.bubble) { sol.bubble.t -= dt; if (sol.bubble.t <= 0) sol.bubble = null; }
+    if (sol.emote) { sol.emote.t -= dt; if (sol.emote.t <= 0) sol.emote = null; }
+    if (sol.greetWait > 0) sol.greetWait -= dt;
+    if (sol.greetWait <= 0 && !sol.emote && !sol.bubble && journalKeeperAlert() && !isIndoors
+      && Math.hypot(sol.x - player.x, sol.y - player.y) < 170) {
+      sol.emote = { kind: 'wave', t: 2.6 };
+      sol.fx = player.x < sol.x ? -1 : 1;
+      sol.greetWait = 18;
+    }
+    if (journalQueue) {
+      journalQueue.t -= dt;
+      if (journalQueue.t <= 0) {
+        const msg = journalQueue.msg;
+        journalQueue = null;
+        audio.playSfx('fanfare');
+        showToast(msg, 4200);
+      }
+    }
+    journalClock -= dt;
+    if (journalClock <= 0) {
+      journalClock = 1;
+      const today = journalTodayNo();
+      if (LD.roll(journal.daily.dayNo, today)) {
+        journal.daily = LD.freshBoard(today, journal.daily.seenDayNo, journal.daily.totalDone);
+        showToast(LD.MSG_NEW_DAY, 4200);
+        saveProgress();
+      }
+    }
+    // 걸어서 지역을 넘으면 이 프레임의 지역 도착 안내가 적는다. 여기서는 빠른 이동처럼 그 안내가 없는 경우만 챙긴다.
+    const here = regionAt(player.x, player.y);
+    if (here.id === lastRegionId) {
+      const note = journalVisit();
+      if (note) showToast(`${here.name}에 도착했어요!${note}`);
+    }
+  }
+  /**
+   * 지금 서 있는 지역을 '섬 한 바퀴'에 적고, 안내 끝에 붙일 말을 돌려준다 (달라진 게 없으면 빈 글).
+   * 판이 생길 때 서 있던 곳은 조용히 적는다.
+   */
+  function journalVisit() {
+    if (isIndoors) return '';
+    const fresh = journal.daily.visited === 0;
+    const r = LD.applyVisit(journal.daily, REGIONS.indexOf(regionAt(player.x, player.y)));
+    if (r.daily === journal.daily) return '';
+    const note = journalSettle(r);
+    // 스탬프를 받았을 때만 바로 저장한다 (들른 곳 기록은 다음 저장 때 함께 적힌다. 구경용 장면에서 저장이 생기지 않게).
+    if (r.completed) saveProgress();
+    return fresh && !r.completed ? '' : note;
+  }
+
+  /** 수첩 창에서 한 일의 결과를 창 안과 화면 위 안내에 함께 알린다. */
+  function journalTell(text, good) {
+    journalFlash = { text, good };
+    showToast(text);
+    refreshJournalModalIfOpen();
+  }
+
+  /** 플레이어 가까이에 박물관지기가 있는가 */
+  function journalNearKeeper() { return !isIndoors && Math.hypot(sol.x - player.x, sol.y - player.y) < LC.TALK_REACH; }
+
+  /** 박물관지기에게 말을 건다(박물관 문도 같다): 한마디를 듣고 수첩의 도감 탭이 열린다. */
+  function journalTalkKeeper() {
+    const c = journal.collection;
+    const line = LC.keeperLine(c.state, journalDonatable().length, c.met, journalWinter());
+    sol.bubble = { text: line, t: 6.5 };
+    sol.emote = { kind: c.met ? 'joy' : 'wave', t: 3.5 };
+    sol.fx = player.x < sol.x ? -1 : 1; // 말을 건 쪽을 바라본다
+    audio.playSfx('chat');
+    addChat(sol.name, line);
+    c.met = true;
+    const note = journalEvent(LD.TASK.MUSEUM, 1);
+    if (note) showToast(JOURNAL_MSG_TALK + note);
+    saveProgress();
+    journalSay = line;
+    journalFlash = null;
+    journalTab = 1;
+    openModal('modalJournal');
+  }
+
+  /** 수첩의 '박물관으로 이동': 박물관 앞, 솔 옆에 선다 (창은 그대로 열어 둔다). */
+  function journalStandAtMuseum() {
+    player.x = LC.VISIT_SPOT[0] * TILE; player.y = LC.VISIT_SPOT[1] * TILE;
+    const dx = sol.x - player.x, dy = sol.y - player.y, d = Math.hypot(dx, dy) || 1;
+    player.fx = dx / d; player.fy = dy / d;
+    player.walkTarget = null; fishing = null; lastRegionId = 'north';
+    camX = player.x; camY = player.y;
+  }
+  function journalGoVisit() {
+    if (arena.spectating) return;
+    if (isIndoors) toggleHouse();
+    journalStandAtMuseum();
+    audio.playSfx('door');
+    updateStatusHud();
+    journalFlash = { text: LC.MSG_VISIT, good: true };
+    showToast(LC.MSG_VISIT);
+    refreshJournalModalIfOpen();
+  }
+
+  /** 가방에서 그 수집품 1개를 꺼낸다. */
+  function journalTakeFromBag(i) {
+    const it = inventory.find(x => x.name === LC.ENTRIES[i].name);
+    if (!it || it.count <= 0) return false;
+    it.count -= 1;
+    inventory = inventory.filter(x => x.count > 0);
+    return true;
+  }
+  /**
+   * 칸을 다 채웠는데 아직 보상을 받지 않은 세트의 보상을 준다 (세트마다 한 번).
+   * 벨·능력치·트로피·한정 물건을 주고 일기와 채팅에 적는다. 보상을 준 세트 번호들을 돌려준다.
+   */
+  function journalGrantSets() {
+    const c = journal.collection;
+    const ready = LC.setsReady(c.state, c.sets);
+    for (const i of ready) {
+      const s = LC.SETS[i];
+      c.sets[i] = true;
+      bells += s.bells;
+      applyGain(s.gain);
+      if (s.trophy) addTrophy(s.trophy);
+      if (s.gift === 1) ownedIndoor.fishtank = (ownedIndoor.fishtank || 0) + 1;
+      else if (s.gift === 2) ownedIndoor.bugframe = (ownedIndoor.bugframe || 0) + 1;
+      else if (s.gift === 3) journal.unlocks[LD.MUSEUM_UNLOCK] = true;
+      pushDiary(LC.setDiary(i));
+      addChat(LC.MUSEUM_LABEL, LC.setToast(i), true);
+    }
+    if (ready.length) {
+      const last = ready[ready.length - 1];
+      const line = LC.setLine(last);
+      journalSay = line;
+      sol.bubble = { text: line, t: 7 };
+      sol.emote = { kind: 'heart', t: 4 };
+      player.emote = { kind: 'sparkle', t: 3 };
+      spawnParticles(sol.x, sol.y - 30, '#ffd65c', 16);
+      audio.playSfx('fanfare');
+      if (isIndoors) renderIndoorDock();
+      updateStatusHud(); refreshGrowthModalIfOpen();
+    }
+    return ready;
+  }
+  /** 수집품 하나를 박물관에 건넨다 (안내 없이 상태만 바꾼다). */
+  function journalGive(i) {
+    const c = journal.collection;
+    if (c.state[i] === 2 || !journalTakeFromBag(i)) return false;
+    c.state[i] = 2;
+    if (c.count[i] === 0) c.count[i] = 1;
+    journal.stamps = LD.addStamps(journal.stamps, 1);
+    return true;
+  }
+  /** 도감 칸의 '기증': 북쪽 설산에서만 된다. 칸마다 한 번, 스탬프 1개. */
+  function journalDonate(i) {
+    const c = journal.collection;
+    if (!(i >= 0 && i < LC.ENTRY_COUNT)) return false;
+    if (!journalInNorth()) { journalTell(LC.MSG_NEED_REGION, false); return false; }
+    if (c.state[i] === 2) { journalTell(LC.MSG_ALREADY, false); return false; }
+    if (!journalGive(i)) { journalTell(LC.MSG_NOT_IN_BAG, false); return false; }
+    c.met = true;
+    const line = LC.donateLine(i);
+    journalSay = line;
+    sol.bubble = { text: line, t: 6.5 };
+    sol.emote = { kind: LC.ENTRIES[i].rarity >= 2 ? 'sparkle' : 'joy', t: 3.5 };
+    audio.playSfx('place');
+    const sets = journalGrantSets();
+    saveProgress();
+    journalFlash = { text: LC.donateToast(i), good: true };
+    showToast(sets.length ? LC.setToast(sets[sets.length - 1]) : LC.donateToast(i), sets.length ? 5200 : 3200);
+    refreshJournalModalIfOpen();
+    return true;
+  }
+  /** '모두 기증': 가방에 있는 새 수집품을 한 번에 건넨다. */
+  function journalDonateAll() {
+    if (!journalInNorth()) { journalTell(LC.MSG_NEED_REGION, false); return 0; }
+    const list = journalDonatable();
+    if (!list.length) { journalTell(LC.MSG_NOTHING, false); return 0; }
+    let n = 0, best = list[0];
+    for (const i of list) {
+      if (!journalGive(i)) continue;
+      n++;
+      if (LC.ENTRIES[i].rarity > LC.ENTRIES[best].rarity) best = i;
+    }
+    journal.collection.met = true;
+    const line = LC.donateLine(best);
+    journalSay = line;
+    sol.bubble = { text: line, t: 6.5 };
+    sol.emote = { kind: 'joy', t: 3.5 };
+    audio.playSfx('place');
+    const sets = journalGrantSets();
+    saveProgress();
+    journalFlash = { text: LC.donateAllToast(n), good: true };
+    showToast(sets.length ? LC.setToast(sets[sets.length - 1]) : LC.donateAllToast(n), sets.length ? 5200 : 3200);
+    refreshJournalModalIfOpen();
+    return n;
+  }
+  /** '처음부터 다시 육성하기' 뒤: 이미 채운 박물관 세트의 트로피만 다시 단다 (벨·능력치는 다시 주지 않는다). */
+  function journalRestoreTrophies() {
+    LC.SETS.forEach((s, i) => { if (s.trophy && journal.collection.sets[i]) addTrophy(s.trophy); });
+  }
+
+  /** 스탬프 교환: 꾸미기 파츠는 한 번, 가구는 여러 번. */
+  function journalBuy(i) {
+    const it = LD.SHOP[i];
+    if (!it) return false;
+    const st = LD.canBuy(i, journal.stamps, journal.unlocks);
+    if (st === 2) { journalTell(LD.MSG_OWNED, false); return false; }
+    if (st === 1) { journalTell(LD.buyShortToast(i, journal.stamps), false); return false; }
+    journal.stamps -= it.cost;
+    if (it.type === 0) journal.unlocks[it.unlock] = true;
+    else if (it.type === 1) ownedFurn[it.furn] = (ownedFurn[it.furn] || 0) + 1;
+    else ownedIndoor[it.furn] = (ownedIndoor[it.furn] || 0) + 1;
+    audio.playSfx('coin');
+    saveProgress();
+    if (isIndoors) renderIndoorDock();
+    journalTell(LD.buyToast(i), true);
+    return true;
+  }
+  /** 한정 가구를 지금 몇 개 가졌는가 (가방에 든 수 + 놓아 둔 수) */
+  function journalFurnOwned(it) {
+    if (it.type === 1) return (ownedFurn[it.furn] || 0) + furniture.filter(f => f.custom && f.kind === it.furn).length;
+    return (ownedIndoor[it.furn] || 0) + house.items.filter(h => h.kind === it.furn).length;
+  }
+
+  function journalModalOpen() {
+    const el = arenaEl('modalJournal');
+    return !!el && !el.classList.contains('hidden') && !backdrop.classList.contains('hidden');
+  }
+  function refreshJournalModalIfOpen() { if (journalModalOpen()) renderJournalModal(); }
+  /** 수첩 창을 그 탭으로 연다 (tab 을 주지 않으면 마지막에 본 탭). */
+  function journalOpenModal(tab) {
+    if (tab === 0 || tab === 1 || tab === 2) journalTab = tab;
+    journalSay = null;
+    journalFlash = null;
+    audio.playSfx('pop');
+    openModal('modalJournal');
+  }
+  /** 수첩 창의 탭을 바꾼다. */
+  function journalSetTab(tab) {
+    if (tab !== 0 && tab !== 1 && tab !== 2) return;
+    journalTab = tab;
+    journalFlash = null;
+    audio.playSfx('pop');
+    renderJournalModal();
+  }
+  /** T(할 일)·B(도감) 키: 닫혀 있으면 그 탭으로 열고, 그 탭을 보고 있으면 닫고, 다른 탭이면 그 탭으로 바꾼다. */
+  function journalKey(tab) {
+    if (!journalModalOpen()) journalOpenModal(tab);
+    else if (journalTab === tab) { audio.playSfx('pop'); closeModals(); }
+    else journalSetTab(tab);
+  }
+
+  function journalRenderKey() {
+    const d = journal.daily;
+    return JSON.stringify([
+      journalTab, journal.stamps, journal.unlocks, journal.collection.state, journal.collection.count, journal.collection.sets,
+      d.dayNo, d.prog, d.done, d.bonus, d.totalDone, journalBag(), journalInNorth(), journalWinter(),
+      journalTab === 0 ? Math.ceil(LD.secsUntilNext(Date.now(), journalTzMin()) / 60) : 0,
+      journalTab === 2 ? LD.SHOP.map(it => (it.type === 0 ? 0 : journalFurnOwned(it))) : 0,
+      journalSay, journalFlash && journalFlash.text, journalCatOpen,
+    ]);
+  }
+  function journalBarHtml(value, max) {
+    const p = Math.max(0, Math.min(100, Math.round(100 * value / Math.max(1, max))));
+    return `<span class="journal-bar"><span style="width:${p}%"></span></span>`;
+  }
+  function journalTasksHtml() {
+    const U = LD.UI, d = journal.daily;
+    const doneToday = LD.doneCount(d);
+    let html = `<div class="journal-head"><b>${esc(LD.headLine(d.dayNo, doneToday))}</b>`
+      + `<span class="small-note">${esc(LD.untilText(LD.secsUntilNext(Date.now(), journalTzMin())))}</span></div>`
+      + '<div class="journal-tasks">';
+    d.tasks.forEach((taskId, slot) => {
+      const t = LD.TASKS[taskId];
+      const done = d.done[slot];
+      html += `<div class="journal-task ${done ? 'done' : 'now'}">`
+        + `<span class="jt-mark">${done ? '✔' : '▶'}</span>`
+        + `<span class="jt-cat cat${t.cat}">${esc(LD.CAT_NAMES[t.cat])}</span>`
+        + `<span class="jt-name">${esc(t.name)}</span>`
+        + `<span class="jt-goal">${esc(t.goal)}</span>`
+        + `<span class="jt-count">${d.prog[slot]}/${t.count}</span>`
+        + `<span class="jt-state">${done ? esc(U.stateDone) : journalBarHtml(d.prog[slot], t.count)}</span>`;
+      // 겨울에는 나비가 숨으므로, 끝낼 방법(계절 바꾸기)을 바로 옆에 알려 준다.
+      if (taskId === LD.TASK.BUG && !done && journalWinter()) {
+        html += `<span class="jt-note">${esc(LD.WINTER_BUG_NOTE)} <button class="pill-btn small" data-journal="season">${esc(U.seasonButton)}</button></span>`;
+      }
+      html += '</div>';
+    });
+    html += '</div>'
+      + `<div class="journal-bonus${d.bonus ? ' got' : ''}"><span>${esc(d.bonus ? U.bonusGot : U.bonusInfo)}</span>`
+      + `<span class="journal-bonus-bar">${journalBarHtml(doneToday, LD.BOARD_SIZE)} ${doneToday}/${LD.BOARD_SIZE}</span></div>`
+      + `<div class="small-note">${esc(U.restInfo)}</div>`
+      + `<div class="small-note">${esc(LD.totalDoneLine(d.totalDone))}</div>`;
+    return html;
+  }
+  function journalCellHtml(i, bag) {
+    const U = LC.UI, c = journal.collection, e = LC.ENTRIES[i];
+    const st = c.state[i];
+    const color = JOURNAL_RARITY_COLORS[Math.min(3, e.rarity)];
+    let html = `<div class="journal-cell s${st}" data-entry="${i}">`
+      + `<svg class="jc-icon" viewBox="0 0 16 16" aria-hidden="true" fill="${st === 0 ? '#c9d2d8' : color}">${JOURNAL_CAT_SVG[e.cat]}</svg>`
+      + `<div class="jc-name">${esc(st === 0 ? U.unknown : e.name)}</div>`
+      + `<div class="jc-grade" style="color:${color}">${esc(LC.gradeName(i))}</div>`;
+    if (st === 0) html += `<div class="jc-info">${esc(e.place)}</div>`;
+    else if (st === 2) html += `<div class="jc-state">${esc(U.shown)}</div><div class="jc-info">${esc(LC.countText(i, c.count[i]))}</div>`;
+    else {
+      html += bag[i] > 0
+        ? `<button class="pill-btn small accent" data-journal="donate" data-entry="${i}">${esc(U.donate)}</button>`
+        : `<div class="jc-info">${esc(U.notInBag)}</div>`;
+      html += `<div class="jc-info">${esc(LC.countText(i, c.count[i]))}</div>`;
+    }
+    return html + '</div>';
+  }
+  function journalSetHtml(i) {
+    const U = LC.UI, c = journal.collection, s = LC.SETS[i];
+    const got = c.sets[i];
+    return `<div class="journal-set${got ? ' got' : ''}"><span class="js-title">${esc(s.name)} ${LC.setProgress(c.state, i)}/${s.count}</span>`
+      + `<span class="js-reward">${got ? esc(U.rewardGot) : `${esc(U.reward)}: ${esc(LC.setRewardText(i))}`}</span></div>`;
+  }
+  function journalBookHtml() {
+    const U = LC.UI, c = journal.collection;
+    const bag = journalBag();
+    const list = LC.donatable(c.state, bag);
+    const inNorth = journalInNorth();
+    const say = journalSay || LC.keeperLine(c.state, list.length, c.met, journalWinter());
+    let html = `<div class="quest-say"><b>${esc(LC.KEEPER_NAME)}</b><span>${esc(say)}</span></div>`
+      + '<div class="journal-top">'
+      + `<span class="journal-count">${esc(LC.countLine(c.state))}</span>`;
+    if (list.length > 0) html += `<button class="pill-btn accent" data-journal="donateAll">${esc(LC.donateAllLabel(list.length))}</button>`;
+    if (!inNorth) html += `<span class="small-note journal-away">${esc(U.away)}</span><button class="pill-btn" data-journal="visit">${esc(U.visit)}</button>`;
+    html += '</div>';
+    if (journalFlash) html += `<div class="quest-flash ${journalFlash.good ? 'good' : 'bad'}">${esc(journalFlash.text)}</div>`;
+    LC.CAT_NAMES.forEach((name, cat) => {
+      const [from, count] = LC.CAT_RANGE[cat];
+      const open = journalCatOpen[cat];
+      html += `<button class="journal-cat" data-journal="cat" data-cat="${cat}" aria-expanded="${open}">`
+        + `<span class="jcat-mark">${open ? '▼' : '▶'}</span><b>${esc(name)} ${count}</b>`
+        + `<span class="jcat-prog">${esc(LC.catProgress(cat, c.state))}</span>`
+        + (cat === 1 && journalWinter() ? `<span class="jcat-note">${esc(LC.WINTER_NOTE)}</span>` : '')
+        + '</button>';
+      if (!open) return;
+      html += '<div class="journal-sets">';
+      LC.CAT_SETS[cat].forEach(si => { html += journalSetHtml(si); });
+      html += '</div><div class="journal-grid">';
+      for (let k = 0; k < count; k++) html += journalCellHtml(from + k, bag);
+      html += '</div>';
+    });
+    html += `<div class="challenge-title section"><h3>${esc(U.setsHead)}</h3></div>`
+      + `<div class="journal-sets">${journalSetHtml(LC.FULL_SET)}</div>`
+      + `<div class="small-note">${esc(U.flagInfo)}</div>`;
+    return html;
+  }
+  function journalShopHtml() {
+    const U = LD.UI;
+    let html = `<div class="journal-head"><b>${esc(LD.stampLine(journal.stamps))}</b><span class="small-note">${esc(U.shopInfo)}</span></div>`;
+    if (journalFlash) html += `<div class="quest-flash ${journalFlash.good ? 'good' : 'bad'}">${esc(journalFlash.text)}</div>`;
+    html += '<div class="journal-shop">';
+    LD.SHOP.forEach((it, i) => {
+      const st = LD.canBuy(i, journal.stamps, journal.unlocks);
+      html += `<div class="journal-shop-row${st === 2 ? ' owned' : ''}">`
+        + `<span class="jshop-name">${esc(it.name)}</span>`
+        + `<span class="jshop-kind">${esc(it.kind)}</span>`
+        + `<span class="jshop-cost">${JOURNAL_STAMP_SVG}<b>${it.cost}</b></span>`
+        + '<span class="jshop-act">'
+        + (st === 0 ? `<button class="pill-btn small accent" data-journal="buy" data-item="${i}">${esc(U.buy)}</button>`
+          : st === 2 ? `<span class="jshop-owned">${esc(U.owned)}</span>`
+            : `<span class="jshop-short">${esc(LD.shortText(it.cost - journal.stamps))}</span>`)
+        + '</span>'
+        + `<span class="jshop-have">${it.type === 0 ? '' : esc(LD.ownedText(journalFurnOwned(it)))}</span>`
+        + '</div>';
+    });
+    html += '</div>'
+      + `<div class="small-note">${esc(U.museumOnly)}</div>`
+      + `<div class="small-note">${esc(U.shopNote)}</div>`;
+    return html;
+  }
+  function renderJournalModal() {
+    const U = LD.UI;
+    setText(arenaEl('journalTitle'), U.title);
+    setHtml(arenaEl('journalStamps'), `${JOURNAL_STAMP_SVG}<b>${journal.stamps}</b>`);
+    const tabs = [[U.tabTasks, U.tabTasksShort], [U.tabBook, U.tabBookShort], [U.tabShop, U.tabShopShort]];
+    setHtml(arenaEl('journalTabs'), tabs.map(([long, short], i) =>
+      `<button class="pill-btn journal-tab${journalTab === i ? ' active' : ''}" data-journal="tab" data-tab="${i}">`
+      + `<span class="long">${esc(long)}</span><span class="short">${esc(short)}</span></button>`).join(''));
+    // 오늘의 판을 열어 봤으면 '수첩' 버튼의 알림 점을 끈다.
+    if (journalTab === 0 && journal.daily.seenDayNo !== journal.daily.dayNo) {
+      journal.daily.seenDayNo = journal.daily.dayNo;
+      saveProgress();
+    }
+    // 보상을 아직 받지 못한 세트가 있으면(예전 저장을 고쳐 읽었을 때 등) 창을 열 때 챙겨 준다.
+    if (LC.setsReady(journal.collection.state, journal.collection.sets).length && journalGrantSets().length) saveProgress();
+    const body = arenaEl('journalBody');
+    if (body) body.className = `modal-body journal-body tab${journalTab}`;
+    setHtml(body, journalTab === 0 ? journalTasksHtml() : journalTab === 1 ? journalBookHtml() : journalShopHtml());
+    journalLastKey = journalRenderKey();
+  }
+  /** 수첩 창 안의 버튼 (탭·기증·모두 기증·이동·교환·계절 바꾸기·갈래 펼치기) */
+  function journalClick(e) {
+    const b = e.target && e.target.closest ? e.target.closest('[data-journal]') : null;
+    if (!b) return;
+    const act = b.dataset.journal;
+    if (act === 'tab') journalSetTab(Number(b.dataset.tab));
+    else if (act === 'donate') journalDonate(Number(b.dataset.entry));
+    else if (act === 'donateAll') journalDonateAll();
+    else if (act === 'visit') journalGoVisit();
+    else if (act === 'buy') journalBuy(Number(b.dataset.item));
+    else if (act === 'season') festOpenModal();
+    else if (act === 'cat') {
+      const cat = Number(b.dataset.cat);
+      if (cat >= 0 && cat < journalCatOpen.length) { journalCatOpen[cat] = !journalCatOpen[cat]; audio.playSfx('pop'); renderJournalModal(); }
+    }
+  }
+
+  /** 북쪽 설산에 있을 때 도구 줄 위에 보여 줄 한 줄 (없으면 null) */
+  function journalTeaser() {
+    if (!journalInNorth() || arena.spectating || musicPlay) return null;
+    return LC.teaserLine(journal.collection.state, journalDonatable().length);
+  }
+  /** '수첩' 버튼의 알림 점, 박물관 안내 줄, 열려 있는 수첩 창을 지금 상태에 맞춘다 (매 프레임). */
+  function updateJournalHud() {
+    const btn = arenaEl('btnJournal');
+    if (btn) btn.classList.toggle('notify', journalAlert());
+    const teaserEl = arenaEl('museumTeaser');
+    if (teaserEl) {
+      const teaser = journalTeaser();
+      teaserEl.classList.toggle('hidden', !teaser);
+      if (teaser) setText(arenaEl('museumTeaserText'), teaser);
+    }
+    if (!journalModalOpen()) return;
+    if (journalRenderKey() !== journalLastKey) renderJournalModal();
+  }
+
+  /** 박물관지기 솔: 캐릭터 파츠로 그린 사람. 기증할 것이 있거나 아직 인사 전이면 머리 위에 느낌표가 뜬다. */
+  function drawSol() {
+    const dx = player.x - sol.x, dy = player.y - sol.y;
+    drawHuman(sol, false, Math.abs(dx) < 100 && Math.abs(dy) < 20 ? 21 + dy : 0);
+    if (!sol.bubble && !sol.emote && journalKeeperAlert()) drawQuestMark(sol.x, sol.y - 76);
+  }
+
+  /** 박물관 지붕의 깃발 4개(물고기·나비·작물·열매)와, 36칸을 다 채웠을 때 문 위에 다는 금빛 나뭇잎 장식 */
+  function drawMuseumFlags(c) {
+    const lit = LC.flagsLit(journal.collection.state);
+    const colors = ['#4aa8e0', '#f08ab8', '#f0b040', '#e86a50'];
+    const cx = (c.tx + 1) * TILE, top = (c.ty + 1) * TILE - 78;
+    for (let i = 0; i < 4; i++) {
+      const x = cx - 39 + i * 26, y = top + Math.abs(i - 1.5) * 9;
+      ctx.fillStyle = '#7a5a3a';
+      ctx.fillRect(x - 1, y, 2, 22);
+      const wave = Math.sin(elapsed * 3 + i) * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + 14, y + 5 + wave); ctx.lineTo(x + 1, y + 10);
+      ctx.closePath();
+      ctx.fillStyle = lit[i] ? colors[i] : '#c4ccd4';
+      ctx.fill();
+      ctx.strokeStyle = lit[i] ? 'rgba(60,40,20,0.55)' : 'rgba(90,100,110,0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    if (LC.isComplete(journal.collection.state)) {
+      const lx = cx, ly = (c.ty + 1) * TILE - 6;
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.fillStyle = 'rgba(255,220,110,0.35)';
+      ctx.beginPath(); ctx.arc(0, 0, 11 + Math.sin(elapsed * 2.4) * 1.5, 0, Math.PI * 2); ctx.fill();
+      drawLeafShape(ctx, 0, 0, 9, '#f2c230', '#a87808');
+      ctx.restore();
+    }
+  }
+
+  /**
+   * 화면 점검용: 주소 끝에 ?open=journal 을 적으면 수첩 창을 연 채로, ?open=museum 을 적으면 박물관 앞에서 시작한다.
+   * &at=new|mid|donate|full|shop|done 을 덧붙이면 그 장면에 맞게 꾸민 수첩을 보여 준다
+   * (items · room 은 한정 물건을 한눈에 보는 점검용 장면이다). 꾸민 장면에서는 저장하지 않으므로 실제 진행 상황은 그대로다.
+   */
+  function journalOpenAtStart(openWindow, at) {
+    const preset = at || '';
+    let tab = openWindow ? 0 : 1;
+    if (preset) {
+      saveDisabled = true;
+      const today = journalTodayNo();
+      const j = { ver: 1, stamps: 0, unlocks: LD.normalizeUnlocks(null), collection: LC.emptyState(), daily: LD.freshBoard(today, 0, 0) };
+      const c = j.collection, d = j.daily;
+      c.seeded = true;
+      c.met = preset !== 'new';
+      inventory = [{ name: '사과', count: 3, price: ITEM_BASE_PRICE.get('사과') }, { name: '복숭아', count: 2, price: ITEM_BASE_PRICE.get('복숭아') }];
+      const give = (i, n) => {
+        const e = LC.ENTRIES[i];
+        const ex = inventory.find(x => x.name === e.name);
+        if (ex) ex.count += n; else inventory.push({ name: e.name, count: n, price: e.price });
+      };
+      const mark = (list, st) => list.forEach(i => { c.state[i] = st; c.count[i] = 1 + (i * 5) % 12; });
+      const finish = (n, half) => {
+        d.tasks.forEach((taskId, slot) => {
+          const goal = LD.TASKS[taskId].count;
+          if (slot < n) { d.prog[slot] = goal; d.done[slot] = true; }
+          else if (slot === n && half) d.prog[slot] = Math.floor(goal / 2);
+        });
+        d.totalDone = n;
+        d.seenDayNo = d.dayNo;
+      };
+      if (preset === 'new') {
+        mark([32, 33], 1);
+      } else if (preset === 'full' || preset === 'items' || preset === 'room') {
+        mark(c.state.map((_, i) => i), 2);
+        c.sets = c.sets.map(() => true);
+        j.unlocks = j.unlocks.map(() => true);
+        j.stamps = 23;
+        finish(5, false); d.bonus = true;
+        LD.LIMITED_FURN.forEach(([id, , indoor]) => { if (indoor) ownedIndoor[id] = 1; else ownedFurn[id] = 1; });
+      } else {
+        // mid · donate · shop · done: 발견 14 · 기증 9, 가방에 기증할 것 3가지
+        mark([0, 1, 4, 5, 12, 13, 20, 32, 33], 2);
+        mark([2, 6, 8, 21, 23], 1);
+        [2, 6, 8].forEach(i => give(i, 1));
+        j.stamps = preset === 'shop' ? 40 : 12;
+        if (preset === 'shop') { j.unlocks[0] = true; ownedFurn.leafpost = 1; }
+        if (preset === 'done') { finish(5, false); d.bonus = true; j.stamps = 19; }
+        else {
+          // 완료 3 (첫째·둘째·넷째) · 진행 중 1 (셋째) · 시작 전 1 (다섯째)
+          finish(2, false);
+          const goal = (slot) => LD.TASKS[d.tasks[slot]].count;
+          d.prog[2] = Math.floor(goal(2) / 2);
+          d.prog[3] = goal(3); d.done[3] = true; d.totalDone = 3;
+        }
+      }
+      journal = j;
+      if (preset === 'full' || preset === 'items' || preset === 'room') journalRestoreTrophies();
+      if (preset === 'full') { player.hat = 7; }
+      if (preset === 'items') { player.hat = 6; player.facePart = 5; player.backPart = 5; player.scarfStyle = 6; }
+      if (preset === 'full' || preset === 'items') {
+        // 한정 야외 가구를 박물관 앞에 놓아 둔다.
+        [['leafpost', 33, 9], ['birdhouse', 40, 9]].forEach(([kind, tx, ty]) => {
+          if (!isOutdoorTileOccupied(tx, ty) && canPlaceOutdoorFurnTile(tileAt(tx, ty))) { furniture.push({ tx, ty, kind, custom: true }); ownedFurn[kind] = 0; }
+        });
+      }
+      if (preset === 'room') {
+        // 한정 실내 가구 4종을 방 한가운데에 나란히 놓는다.
+        house.items = house.items.filter(it => !(it.ty === 3 && it.tx >= 2 && it.tx <= 7));
+        [['leaflamp', 2], ['stampframe', 4], ['fishtank', 5], ['bugframe', 7]].forEach(([kind, tx]) => {
+          house.items.push({ tx, ty: 3, kind }); ownedIndoor[kind] = 0;
+        });
+      }
+      tab = preset === 'shop' ? 2 : (preset === 'donate' || preset === 'full') ? 1 : tab;
+    }
+    journalStandAtMuseum();
+    player.bubble = null; player.emote = null;
+    updateStatusHud();
+    if (preset === 'room') { if (!isIndoors) toggleHouse(); }
+    else if (openWindow) { journalTab = tab; journalSay = null; journalFlash = null; openModal('modalJournal'); }
+    updateJournalHud();
+  }
+
   // ---- 남쪽 섬마을 음악당: 악기 여섯 가지 · 자유 연주 · 곡 공연 · 숙련도 ----
   // 규칙·표·문구는 music.js(LeafMusic)에 있고, 여기서는 게임 상태·화면·소리와 잇는다.
   // 진행 상황은 육성 기록(growth.music)에 들어 있어서 함께 저장되고 함께 처음으로 돌아간다.
@@ -2781,10 +3501,11 @@
     musician.emote = { kind: r.grade >= 3 ? 'heart' : 'joy', t: 3 };
     musicCheer = r.grade >= 2 ? 1 : 0.4;
     if (r.grade >= 3) spawnParticles(player.x, player.y - 30, '#ffd65c', 16);
+    const journalNote = journalEvent(LD.TASK.SONG, 1);
     saveProgress();
     updateStatusHud();
     refreshGrowthModalIfOpen();
-    showToast(r.toast, 5200);
+    showToast(r.toast + journalNote, 5200);
     renderMusicPlayHud(true);
     return r;
   }
@@ -3401,6 +4122,7 @@
       msg = `'${rank.name}'에게 아쉽게 패배... (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 격려금 +${consolation}벨 — 체력을 키워 다시 도전해요!`;
     }
     msg += festRecord(FS.EV.ARENA, 1);
+    msg += journalEvent(LD.TASK.ARENA, 1);
     return { won: ticket.won, promoted, msg };
   }
 
@@ -3714,7 +4436,7 @@
     mp.broadcast({ type: 'emote', id: localId, emote: 'joy' });
     // 응원의 보람도 감정표현처럼 잠깐씩만 능력치에 반영된다.
     if (tryTimedGain('emote', B.EMOTE_COOLDOWN_SECS, B.GAIN_EMOTE)) {
-      showToast(`신나게 응원했어요! (${gainText(B.GAIN_EMOTE)})`);
+      showToast(`신나게 응원했어요! (${gainText(B.GAIN_EMOTE)})` + journalEvent(LD.TASK.EMOTE, 1));
       saveProgress();
     }
   }
@@ -4437,7 +5159,7 @@
     audio.playSfx('emote_music');
     player.emote = { kind: 'heart', t: 3.5 };
     spawnParticles(player.x, player.y - 24, '#d8f0ff', 12);
-    showToast(`북쪽 설산의 맑은 눈바람 속에서 명상했어요! (스트레스 -${relief} · ${gainText(B.GAIN_MEDITATE)})` + festRecord(FS.EV.MEDITATE, 1));
+    showToast(`북쪽 설산의 맑은 눈바람 속에서 명상했어요! (스트레스 -${relief} · ${gainText(B.GAIN_MEDITATE)})` + festRecord(FS.EV.MEDITATE, 1) + journalEvent(LD.TASK.MEDITATE, 1));
     saveProgress();
   }
 
@@ -4471,7 +5193,7 @@
     const chancePct = pct(chance);
     if (Math.random() < chance) {
       b.hidden = B.BUG_RESPAWN_SECS;
-      addItem(b.name, b.price);
+      const found = addItem(b.name, b.price);
       const gain = practice(1);
       audio.playSfx(b.rarity >= 2 ? 'fanfare' : 'pickup');
       spawnParticles(b.x, b.y, '#ffe870', 10);
@@ -4481,6 +5203,7 @@
       if (gain) msg += ` · ${gainText(gain)}`;
       if (regionAt(b.hx, b.hy).id === 'east') msg += farmRecord({ type: FQ.EVENT.BUG, units: 1 }, null);
       msg += festRecord(FS.EV.BUG, 1);
+      msg += found + journalEvent(LD.TASK.BUG, 1);
       showToast(msg);
       saveProgress();
     } else {
@@ -4508,9 +5231,9 @@
     if (revived) {
       const gotBouquet = Math.random() < B.bouquetChance(growth.artistry, growth.stress);
       const gain = practice(4);
-      let msg;
+      let msg, found = '';
       if (gotBouquet) {
-        addItem(B.BOUQUET_NAME, B.BOUQUET_PRICE);
+        found = addItem(B.BOUQUET_NAME, B.BOUQUET_PRICE);
         audio.playSfx('pickup');
         msg = `꽃이 활짝 피어 '${B.BOUQUET_NAME}'을(를) 얻었어요!`;
       } else {
@@ -4519,6 +5242,7 @@
       if (gain) msg += ` · ${gainText(gain)}`;
       if (revivedInFarm > 0) msg += farmRecord({ type: FQ.EVENT.WATER, units: revivedInFarm }, null);
       msg += festRecord(FS.EV.WATER, revivedCount);
+      msg += found + journalEvent(LD.TASK.WATER, revivedCount);
       showToast(msg);
       saveProgress();
     } else if (inReach) {
@@ -4543,12 +5267,19 @@
       const dv = vIdx >= 0 ? Math.hypot(villagers[vIdx].x - player.x, villagers[vIdx].y - player.y) : Infinity;
       if (dm <= dv) { musicTalkNpc(); return; }
     }
+    if (journalNearKeeper()) {
+      // 박물관지기도 지나가던 주민보다 가까우면 박물관지기에게 말을 건다.
+      const ds = Math.hypot(sol.x - player.x, sol.y - player.y);
+      const dv = vIdx >= 0 ? Math.hypot(villagers[vIdx].x - player.x, villagers[vIdx].y - player.y) : Infinity;
+      if (ds <= dv) { journalTalkKeeper(); return; }
+    }
     if (vIdx >= 0) { talkToVillager(vIdx); return; }
     if (farmNearWhat()) { farmTalkKeeper(); return; }
     for (const c of cottages) {
       if (Math.hypot((c.tx + 1) * TILE - player.x, (c.ty + 1.8) * TILE - player.y) < 76) {
         if (c.isHome) { toggleHouse(); return; }
         if (c.isShop) { audio.playSfx('door'); openModal('modalShop'); return; }
+        if (c.isMuseum) { journalTalkKeeper(); return; }
         if (c.label.includes('농장')) { farmTalkKeeper(); return; }
       }
     }
@@ -4573,6 +5304,7 @@
       if (nearFarm) return nearFarm === 'board' ? FQ.HINT_BOARD : FQ.HINT_KEEPER;
       if (festNearHost()) return FS.HINT_HOST;
       if (musicNearNpc()) return MU.HINT_NPC;
+      if (journalNearKeeper()) return LC.HINT_KEEPER;
       const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
       const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
       const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
@@ -4731,6 +5463,8 @@
       if (e.code === 'KeyQ' && !e.repeat && questModalOpen()) { farmToggleQuestModal(); return; }
       if (e.code === 'KeyF' && !e.repeat && festModalOpen()) { festToggleModal(); return; }
       if (e.code === 'KeyM' && !e.repeat && musicModalOpen()) { musicToggleModal(); return; }
+      // T·B: 수첩 창이 열려 있으면 같은 탭의 키는 닫고, 다른 탭의 키는 그 탭으로 바꾼다.
+      if ((e.code === 'KeyT' || e.code === 'KeyB') && !e.repeat && journalModalOpen()) { journalKey(e.code === 'KeyT' ? 0 : 1); return; }
       return;
     }
     keys[e.code] = true;
@@ -4740,6 +5474,8 @@
     if (e.code === 'KeyQ' && !e.repeat) { farmToggleQuestModal(); return; }
     // F: 계절 축제 창 여닫기 (어디서든)
     if (e.code === 'KeyF' && !e.repeat) { festToggleModal(); return; }
+    // T: 수첩의 오늘의 할 일, B: 수첩의 도감 (어디서든)
+    if ((e.code === 'KeyT' || e.code === 'KeyB') && !e.repeat) { journalKey(e.code === 'KeyT' ? 0 : 1); return; }
     if (!isIndoors && e.code === 'KeyV' && !e.repeat) { arenaToggleSpectate(); return; }
     if (!isIndoors && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); performAction(); }
     if (!isIndoors && e.code.startsWith('Digit')) {
@@ -4832,6 +5568,11 @@
       musicTalkNpc();
       return;
     }
+    // 가까이 있는 박물관지기를 직접 눌러도 바로 말을 건다.
+    if (journalNearKeeper() && Math.hypot(wx - sol.x, wy - (sol.y - 24)) < 34) {
+      journalTalkKeeper();
+      return;
+    }
     if (Math.hypot(wx - player.x, wy - player.y) < 58) performAction();
     else player.walkTarget = { x: wx, y: wy };
   });
@@ -4865,9 +5606,15 @@
         musician.emote = { kind: em, t: 4.0 };
         musician.fx = player.x < musician.x ? -1 : 1;
       }
+      if (Math.hypot(sol.x - player.x, sol.y - player.y) < 130) sol.emote = { kind: em, t: 4.0 };
     }
     // 감정표현의 보람(매력·사교)은 25초에 한 번만 반영된다.
-    if (tryTimedGain('emote', B.EMOTE_COOLDOWN_SECS, B.GAIN_EMOTE)) saveProgress();
+    if (tryTimedGain('emote', B.EMOTE_COOLDOWN_SECS, B.GAIN_EMOTE)) {
+      // 오늘의 할 일에 '반가운 인사'가 있을 때만 따로 알려 준다.
+      const note = journalEvent(LD.TASK.EMOTE, 1);
+      if (note) showToast(JOURNAL_MSG_EMOTE + note);
+      saveProgress();
+    }
     mp.broadcast({ type: 'emote', id: localId, emote: em });
   }));
 
@@ -4922,6 +5669,7 @@
     if (id === 'modalWorldMap') renderWorldMapModal();
     if (id === 'modalQuest') renderQuestModal();
     if (id === 'modalMusic') renderMusicModal();
+    if (id === 'modalJournal') renderJournalModal();
   }
   document.getElementById('btnBag').addEventListener('click', () => openModal('modalBag'));
   // 위쪽 '퀘스트' 버튼과 농장 안내 줄의 '퀘스트 보기': 누른 뒤에는 초점을 풀어서,
@@ -4946,6 +5694,16 @@
     festOpenModal();
     if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
   });
+  // 위쪽 '수첩' 버튼(마지막에 본 탭)과 박물관 안내 줄의 '도감 보기', 수첩 창 안의 탭과 버튼
+  document.getElementById('btnJournal').addEventListener('click', (e) => {
+    journalOpenModal();
+    if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+  document.getElementById('btnMuseumOpen').addEventListener('click', (e) => {
+    journalOpenModal(1);
+    if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+  });
+  document.getElementById('modalJournal').addEventListener('click', journalClick);
   document.getElementById('festivalBody').addEventListener('click', (e) => {
     const b = e.target.closest ? e.target.closest('[data-fest]') : null;
     if (!b) return;
@@ -5019,16 +5777,27 @@
   const pCtx = portraitCanvas.getContext('2d');
   let profileTab = 0;
 
-  function makePicker(elId, labels, curIdx, onSelect) {
+  /** slot 을 주면(0 머리, 1 얼굴, 2 등, 3 목도리) 아직 풀지 않은 한정 파츠를 잠긴 모습으로 보여 준다. */
+  function makePicker(elId, labels, curIdx, onSelect, slot = -1) {
     const el = document.getElementById(elId);
     el.innerHTML = '';
     labels.forEach((lbl, idx) => {
       const b = document.createElement('button');
+      if (slot >= 0 && journalPartLocked(slot, idx)) { journalLockButton(b, slot, idx); el.appendChild(b); return; }
       b.className = 'pill-btn small' + (curIdx === idx ? ' active' : '');
       b.textContent = lbl;
       b.onclick = () => { onSelect(idx); audio.playSfx('place'); saveProgress(); mp.broadcast(myAppearanceMsg('move')); renderProfileModal(); };
       el.appendChild(b);
     });
+  }
+  /** 아직 풀지 않은 한정 파츠인가 */
+  function journalPartLocked(slot, idx) { return !LD.partAllowed(slot, idx, journal.unlocks); }
+  /** 잠긴 파츠 버튼: 자물쇠 표시와 얻는 곳만 보여 주고, 누르면 안내만 띄운다. */
+  function journalLockButton(b, slot, idx) {
+    const label = LD.lockLabel(LD.unlockFor(slot, idx));
+    b.className = 'pill-btn small locked';
+    b.textContent = `잠김 · ${label}`;
+    b.onclick = () => { audio.playSfx('pop'); showToast(`아직 없는 꾸미기예요! (${label})`); };
   }
 
   function renderProfileModal() {
@@ -5048,10 +5817,10 @@
     document.getElementById('panelCard').classList.toggle('hidden', profileTab !== 1);
 
     makePicker('pickBody', PART_BODY, player.bodyStyle, (i) => { player.bodyStyle = i; });
-    makePicker('pickHat', PART_HAT, player.hat, (i) => { player.hat = i; });
-    makePicker('pickFace', PART_FACE, player.facePart, (i) => { player.facePart = i; });
-    makePicker('pickBack', PART_BACK, player.backPart, (i) => { player.backPart = i; });
-    makePicker('pickScarf', PART_SCARF, player.scarfStyle, (i) => { player.scarfStyle = i; });
+    makePicker('pickHat', PART_HAT, player.hat, (i) => { player.hat = i; }, 0);
+    makePicker('pickFace', PART_FACE, player.facePart, (i) => { player.facePart = i; }, 1);
+    makePicker('pickBack', PART_BACK, player.backPart, (i) => { player.backPart = i; }, 2);
+    makePicker('pickScarf', PART_SCARF, player.scarfStyle, (i) => { player.scarfStyle = i; }, 3);
 
     const nInp = document.getElementById('profNameInput');
     nInp.value = player.name;
@@ -5073,10 +5842,11 @@
   document.getElementById('tabCard').addEventListener('click', () => { profileTab = 1; renderProfileModal(); });
   document.getElementById('btnRandomLook').addEventListener('click', () => {
     player.bodyStyle = Math.floor(Math.random() * PART_BODY.length);
-    player.hat = Math.floor(Math.random() * PART_HAT.length);
-    player.facePart = Math.floor(Math.random() * PART_FACE.length);
-    player.backPart = Math.floor(Math.random() * PART_BACK.length);
-    player.scarfStyle = Math.floor(Math.random() * PART_SCARF.length);
+    // 랜덤 코디는 기본 파츠 안에서만 뽑는다 (한정 파츠는 직접 고른다).
+    player.hat = Math.floor(Math.random() * LD.BASE_PARTS[0]);
+    player.facePart = Math.floor(Math.random() * LD.BASE_PARTS[1]);
+    player.backPart = Math.floor(Math.random() * LD.BASE_PARTS[2]);
+    player.scarfStyle = Math.floor(Math.random() * LD.BASE_PARTS[3]);
     audio.playSfx('emote_sparkle');
     showToast('짜잔! 나만의 새로운 랜덤 코디 완성!');
     saveProgress(); mp.broadcast(myAppearanceMsg('move')); renderProfileModal();
@@ -5408,7 +6178,10 @@
     audio.playSfx('fanfare');
     saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen(); refreshQuestModalIfOpen(); refreshFestivalModalIfOpen();
     refreshMusicModalIfOpen();
-    showToast('육성 기록을 처음부터 다시 시작했어요! (벨·수집품·가구·악기는 그대로예요)');
+    // 나뭇잎 수첩(도감·기증·스탬프·오늘의 할 일)은 재산이라 그대로 둔다. 이미 채운 박물관 세트의 트로피만 다시 단다.
+    journalRestoreTrophies();
+    saveProgress(); refreshGrowthModalIfOpen(); refreshJournalModalIfOpen();
+    showToast('육성 기록을 처음부터 다시 시작했어요! (벨·수집품·가구·악기·수첩은 그대로예요)');
   }
 
   /** 콘테스트 참가 (종목 번호 0~3). 참가권 1장을 쓰고, 종목별 현재 리그의 라이벌과 점수를 겨룬다. */
@@ -5458,7 +6231,7 @@
       addChat('콘테스트', msg, true);
       audio.playSfx('pop');
     }
-    showToast(msg + festRecord(FS.EV.CONTEST, 1));
+    showToast(msg + festRecord(FS.EV.CONTEST, 1) + journalEvent(LD.TASK.CONTEST, 1));
     saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
   }
 
@@ -5554,7 +6327,7 @@
           audio.playSfx(hadEvent ? 'fanfare' : 'coin');
           player.emote = { kind: hadEvent ? 'sparkle' : 'joy', t: 4 };
           addChat('육성', log, true);
-          showToast(log + festRecord(FS.EV.SCHEDULE, 1));
+          showToast(log + festRecord(FS.EV.SCHEDULE, 1) + journalEvent(LD.TASK.SCHEDULE, 1));
         }
         saveProgress(); updateStatusHud();
         refreshGrowthModalIfOpen();
@@ -5587,6 +6360,8 @@
     });
     const fnp = document.getElementById('furnPicker'); fnp.innerHTML = '';
     FURNITURE_TYPES.forEach(f => {
+      // 한정 가구는 가진 것만 보여 준다.
+      if (f.limited && !(ownedFurn[f.id] > 0) && selectedFurn !== f.id) return;
       const btn = document.createElement('button');
       btn.className = 'pill-btn small' + (selectedFurn === f.id ? ' active' : '');
       btn.textContent = `${f.name} (${ownedFurn[f.id] || 0})`;
@@ -5597,8 +6372,21 @@
 
   function renderShopModal() {
     // 지성이 높을수록 비싸게 팔고(흥정), 사교가 높을수록 싸게 산다(단골 할인).
-    const baseTotal = inventory.reduce((s, i) => s + i.count * i.price, 0);
-    const total = inventory.reduce((s, i) => s + i.count * B.sellPrice(i.price, growth.intellect), 0);
+    // '박물관에 줄 것 남기기'가 켜져 있으면, 도감에 적혔지만 아직 기증하지 않은 수집품은 하나씩 남기고 판다.
+    const keepNew = journal.collection.keepNew;
+    const keepOf = (it) => {
+      const idx = LC.entryIndex(it.name);
+      return idx < 0 ? 0 : Math.min(it.count, LC.keepOnSell(journal.collection.state[idx], keepNew));
+    };
+    const baseTotal = inventory.reduce((s, i) => s + (i.count - keepOf(i)) * i.price, 0);
+    const total = inventory.reduce((s, i) => s + (i.count - keepOf(i)) * B.sellPrice(i.price, growth.intellect), 0);
+    const keepChk = document.getElementById('chkKeepNew');
+    if (keepChk) {
+      keepChk.checked = keepNew;
+      keepChk.onchange = () => { journal.collection.keepNew = !!keepChk.checked; audio.playSfx('pop'); saveProgress(); renderShopModal(); };
+      const keepLabel = document.getElementById('keepNewLabel');
+      if (keepLabel) { keepLabel.textContent = LC.UI.keepNew; keepLabel.title = LC.UI.keepNewInfo; }
+    }
     document.getElementById('shopBells').textContent = `보유 벨: ${bells.toLocaleString()} 벨`;
     const perks = document.getElementById('shopPerks');
     if (perks) perks.textContent = `지성 흥정: 판매가 +${pct(B.sellMult(growth.intellect) - 1)}% · 사교 단골 할인: 구매가 -${pct(B.buyDiscount(growth.social))}%`;
@@ -5607,14 +6395,17 @@
     sellBtn.disabled = total === 0;
     sellBtn.onclick = () => {
       if (total <= 0) return;
-      bells += total; inventory = []; audio.playSfx('coin');
+      const kept = inventory.map(i => ({ ...i, count: keepOf(i) })).filter(i => i.count > 0);
+      bells += total; inventory = kept; audio.playSfx('coin');
+      const note = LC.keptNote(kept.length) + journalEvent(LD.TASK.SELL, total);
       saveProgress(); updateStatusHud(); renderShopModal();
       const haggle = total - baseTotal;
-      showToast(haggle > 0 ? `수집품을 팔아 ${total} 벨을 얻었어요! (지성 흥정 +${haggle}벨)` : `수집품을 팔아 ${total} 벨을 얻었어요!`);
+      showToast((haggle > 0 ? `수집품을 팔아 ${total} 벨을 얻었어요! (지성 흥정 +${haggle}벨)` : `수집품을 팔아 ${total} 벨을 얻었어요!`) + note);
     };
 
+    // 한정 가구(스탬프 교환·박물관 보상)는 벨 상점에서 팔지 않는다.
     const list = document.getElementById('shopFurnList'); list.innerHTML = '';
-    FURNITURE_TYPES.forEach(f => {
+    FURNITURE_TYPES.filter(f => !f.limited).forEach(f => {
       const cost = B.buyPrice(f.cost, growth.social);
       const row = document.createElement('div'); row.className = 'item-row';
       row.innerHTML = `<span>${f.name} (보유 ${ownedFurn[f.id] || 0}개)</span>`;
@@ -5629,7 +6420,7 @@
     });
 
     const ilist = document.getElementById('shopIndoorList'); ilist.innerHTML = '';
-    INDOOR_TYPES.forEach(f => {
+    INDOOR_TYPES.filter(f => !f.limited).forEach(f => {
       const cost = B.buyPrice(f.cost, growth.social);
       const row = document.createElement('div'); row.className = 'item-row';
       row.innerHTML = `<span>${f.name} (보유 ${ownedIndoor[f.id] || 0}개)</span>`;
@@ -5654,6 +6445,7 @@
     if (openProfBtn) openProfBtn.onclick = () => { audio.playSfx('pop'); openModal('modalProfile'); };
     const hp = document.getElementById('hatPicker'); hp.innerHTML = '';
     PART_HAT.forEach((h, idx) => {
+      if (journalPartLocked(0, idx)) { const lb = document.createElement('button'); journalLockButton(lb, 0, idx); hp.appendChild(lb); return; }
       const btn = document.createElement('button'); btn.className = 'pill-btn small' + (player.hat === idx ? ' active' : ''); btn.textContent = h;
       btn.onclick = () => {
         player.hat = idx;
@@ -5666,6 +6458,7 @@
     });
     const sp = document.getElementById('shirtPicker'); sp.innerHTML = '';
     PART_SCARF.forEach((s, idx) => {
+      if (journalPartLocked(3, idx)) { const lb = document.createElement('button'); journalLockButton(lb, 3, idx); sp.appendChild(lb); return; }
       const btn = document.createElement('button'); btn.className = 'pill-btn small' + (player.scarfStyle === idx ? ' active' : ''); btn.textContent = s;
       btn.onclick = () => {
         player.scarfStyle = idx;
@@ -5714,6 +6507,7 @@
     farmTick(dt);
     festTick(dt);
     musicTick(dt);
+    journalTick(dt);
     if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
     if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
@@ -5837,7 +6631,8 @@
     drops = drops.filter(d => {
       if (d.z < 5 && Math.hypot(d.x - player.x, d.y - player.y) < 28) {
         const info = FRUIT_INFO[d.kind] || FRUIT_INFO.orange;
-        addItem(info[0], info[1]); audio.playSfx('pickup'); showToast(`${info[0]}을(를) 가방에 담았어요!`);
+        const found = addItem(info[0], info[1]);
+        audio.playSfx('pickup'); showToast(`${info[0]}을(를) 가방에 담았어요!` + found);
         return false;
       }
       return true;
@@ -5929,10 +6724,11 @@
     if (curReg.id !== lastRegionId) {
       lastRegionId = curReg.id;
       updateStatusHud();
-      showToast(curReg.id === 'west'
+      const visitNote = journalVisit();
+      showToast((curReg.id === 'west'
         ? `${curReg.name}에 도착했어요! V 키로 투기장 경기를 관전해 보세요!`
         : curReg.id === 'east' ? `${curReg.name}에 도착했어요!${FQ.arriveNote(farmQ().chapter)}`
-          : `${curReg.name}에 도착했어요!`);
+          : `${curReg.name}에 도착했어요!`) + visitNote);
     }
   }
 
@@ -6079,6 +6875,7 @@
     drawList.push({ y: BOARD_Y, draw: drawQuestBoard });
     drawList.push({ y: STAGE_Y - STAGE_HH, draw: drawFestStageBack });
     drawList.push({ y: host.y, draw: drawHost });
+    drawList.push({ y: sol.y, draw: drawSol });
     if (musicVisible) {
       drawList.push({ y: MUSIC_STAGE_Y - MUSIC_STAGE_HH, draw: drawMusicStageBack });
       drawList.push({ y: musician.y, draw: drawMusician });
@@ -6134,6 +6931,7 @@
     if (keeper.bubble) drawBubble(keeper.x, keeper.y - 74, keeper.name, keeper.bubble.text, '#f4fbe6');
     if (host.bubble) drawBubble(host.x, host.y - 74, host.name, host.bubble.text, '#fff3f8');
     if (musician.bubble) drawBubble(musician.x, musician.y - 74, musician.name, musician.bubble.text, '#eef8ff');
+    if (sol.bubble) drawBubble(sol.x, sol.y - 74, sol.name, sol.bubble.text, '#f1f8ea');
     for (const r of remotes.values()) if ((!r.simulated || showDemoVisitors) && r.bubble && r.id !== scene.hideRemote) drawBubble(r.x, r.y - 72, r.name, r.bubble.text, '#f0fcf8');
     if (player.bubble && !scene.hideLocal) drawBubble(player.x, player.y - 74, player.name, player.bubble.text, '#fffef6');
     ctx.restore();
@@ -6206,6 +7004,52 @@
     else if (kind === 'bookshelf') { ctx.fillStyle = '#94623c'; roundRect(px - 26, py - 34, 52, 54, 6); ctx.fill(); ['#e26260', '#62a8e0', '#f2c648', '#6cbc7e'].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(px - 20 + i * 10, py - 24, 8, 14); ctx.fillRect(px - 20 + i * 10, py - 4, 8, 14); }); }
     else if (kind === 'fireplace') { ctx.fillStyle = '#ba725c'; roundRect(px - 30, py - 34, 60, 52, 6); ctx.fill(); ctx.fillStyle = '#382a26'; roundRect(px - 16, py - 8, 32, 24, 8); ctx.fill(); ctx.fillStyle = '#fc802e'; ctx.beginPath(); ctx.arc(px, py + 6, 8 + Math.sin(elapsed * 11), 0, Math.PI * 2); ctx.fill(); }
     else if (kind === 'sofa') { ctx.fillStyle = '#e8927c'; roundRect(px - 27, py - 19, 54, 18, 8); ctx.fill(); ctx.fillStyle = '#f4a68e'; roundRect(px - 27, py - 6, 54, 24, 8); ctx.fill(); }
+    // ---- 나뭇잎 수첩의 한정 실내 가구 (데스크톱 render.rs 의 draw_indoor_item 과 같은 모양) ----
+    else if (kind === 'leaflamp') {
+      ctx.fillStyle = '#8a5c36'; roundRect(px - 9, py + 8, 18, 7, 3); ctx.fill();
+      ctx.fillStyle = '#a47248'; ctx.fillRect(px - 1.5, py - 6, 3, 15);
+      ctx.fillStyle = 'rgba(255,236,150,0.35)'; ctx.beginPath(); ctx.arc(px, py - 12, 17, 0, Math.PI * 2); ctx.fill();
+      drawLeafShape(ctx, px, py - 12, 12, '#8fd66a', '#4f9a3c');
+    } else if (kind === 'stampframe') {
+      ctx.fillStyle = '#a47248'; roundRect(px - 22, py - 22, 44, 36, 4); ctx.fill();
+      ctx.fillStyle = '#fbf5e4'; roundRect(px - 18, py - 18, 36, 28, 2); ctx.fill();
+      const cols = ['#3f9a5c', '#e09a16', '#3f8fd6'];
+      for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = cols[(k + r) % 3]; ctx.beginPath(); ctx.arc(px - 10 + k * 10, py - 10 + r * 11, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (kind === 'fishtank') {
+      ctx.fillStyle = '#8a6a4a'; roundRect(px - 22, py + 8, 44, 8, 3); ctx.fill();
+      ctx.fillStyle = 'rgba(170,225,245,0.85)'; roundRect(px - 20, py - 22, 40, 32, 8); ctx.fill();
+      ctx.fillStyle = '#5cc0e8'; roundRect(px - 18, py - 14, 36, 22, 6); ctx.fill();
+      ctx.fillStyle = '#3f9a5c'; ctx.fillRect(px - 13, py - 2, 2.5, 10);
+      ctx.fillStyle = '#f58a3c'; ctx.beginPath(); ctx.arc(px - 5, py - 3, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(px - 1, py - 3); ctx.lineTo(px + 5, py - 7); ctx.lineTo(px + 5, py + 1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f6d24a'; ctx.beginPath(); ctx.arc(px + 8, py + 3, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#eafaff'; ctx.beginPath(); ctx.arc(px + 10, py - 10, 1.8, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'bugframe') {
+      ctx.fillStyle = '#7a5236'; roundRect(px - 22, py - 24, 44, 40, 4); ctx.fill();
+      ctx.fillStyle = '#f4efe2'; roundRect(px - 18, py - 20, 36, 32, 2); ctx.fill();
+      for (const [ox, oy, col] of [[-8, -9, '#f08ab8'], [8, 2, '#6aa8f0']]) {
+        ctx.fillStyle = col;
+        for (const s of [-1, 1]) {
+          ctx.beginPath(); ctx.arc(px + ox + s * 3.4, py + oy - 2.2, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(px + ox + s * 2.8, py + oy + 2.4, 2.4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.strokeStyle = '#4a3a2a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px + ox, py + oy - 4); ctx.lineTo(px + ox, py + oy + 4); ctx.stroke();
+      }
+    }
+  }
+  /** 나뭇잎 모양 (육각 잎 + 잎맥). 한정 물건과 박물관 장식에 쓴다. c = 그릴 곳 */
+  function drawLeafShape(c, x, y, r, fill, vein) {
+    c.fillStyle = fill;
+    c.beginPath();
+    c.moveTo(x, y - r); c.lineTo(x + r * 0.62, y - r * 0.3); c.lineTo(x + r * 0.62, y + r * 0.3);
+    c.lineTo(x, y + r); c.lineTo(x - r * 0.62, y + r * 0.3); c.lineTo(x - r * 0.62, y - r * 0.3);
+    c.closePath(); c.fill();
+    if (vein) {
+      c.strokeStyle = vein; c.lineWidth = Math.max(1, r * 0.16);
+      c.beginPath(); c.moveTo(x, y - r * 0.7); c.lineTo(x, y + r * 0.8); c.stroke();
+    }
   }
 
   function drawFestivalPlaza(sid) {
@@ -6259,7 +7103,7 @@
   function drawCottage(c, glow, sid) {
     const px = (c.tx + 1) * TILE, py = (c.ty + 1.2) * TILE;
     ctx.fillStyle = 'rgba(24,52,32,0.20)'; roundRect(px - 62, py - 4, 124, 30, 15); ctx.fill();
-    const sname = c.isShop ? 'cottage_shop' : (c.isHome || c.label.includes('농장')) ? 'cottage_home' : (c.label.includes('밤토리') || c.label.includes('설산') || c.label.includes('등대')) ? 'cottage_blue' : 'cottage_orange';
+    const sname = c.isShop ? 'cottage_shop' : (c.isHome || c.label.includes('농장')) ? 'cottage_home' : (c.label.includes('밤토리') || c.isMuseum || c.label.includes('등대')) ? 'cottage_blue' : 'cottage_orange';
     if (!drawSpriteBottom(sname, px, py + 18, 132)) {
       ctx.fillStyle = c.wall; roundRect(px - 52, py - 46, 104, 56, 8); ctx.fill();
       ctx.fillStyle = c.roof; roundRect(px - 60, py - 84, 120, 50, 18); ctx.fill();
@@ -6271,6 +7115,7 @@
     ctx.fillStyle = 'rgba(255,250,236,0.94)'; roundRect(px - 42, py + 11, 84, 20, 10); ctx.fill();
     ctx.strokeStyle = '#a8845c'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = '#563e2a'; ctx.font = 'bold 11.5px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(c.label, px, py + 25);
+    if (c.isMuseum) drawMuseumFlags(c);
   }
 
   function drawFurniture(f, glow) {
@@ -6285,6 +7130,20 @@
       ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 5); ctx.lineTo(px, py - 22); ctx.stroke();
       ctx.fillStyle = '#daae7a'; roundRect(px - bw / 2, py - 31, bw, 18, 3); ctx.fill();
       ctx.fillStyle = '#5c3a20'; ctx.font = 'bold 10px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(slbl, px, py - 19);
+    }
+    // ---- 나뭇잎 수첩의 한정 야외 가구 (데스크톱 render.rs 의 draw_furniture 와 같은 모양) ----
+    else if (f.kind === 'leafpost') {
+      ctx.fillStyle = '#8a5c36'; ctx.fillRect(px - 2.5, py - 18, 5, 24);
+      ctx.fillStyle = '#4fae62'; roundRect(px - 12, py - 34, 24, 18, 5); ctx.fill();
+      ctx.fillStyle = '#2f6e3c'; ctx.fillRect(px - 7, py - 27, 14, 2.5);
+      ctx.fillStyle = '#e8503e'; ctx.fillRect(px + 12, py - 32, 3, 8);
+      drawLeafShape(ctx, px + 6, py - 38, 5, '#7ed05a', '#3f8f3f');
+    } else if (f.kind === 'birdhouse') {
+      ctx.fillStyle = '#8a5c36'; ctx.fillRect(px - 2, py - 22, 4, 28);
+      ctx.fillStyle = '#f0d9a8'; roundRect(px - 11, py - 40, 22, 20, 3); ctx.fill();
+      ctx.fillStyle = '#c8573c'; ctx.beginPath(); ctx.moveTo(px - 14, py - 38); ctx.lineTo(px, py - 50); ctx.lineTo(px + 14, py - 38); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5a3a22'; ctx.beginPath(); ctx.arc(px, py - 30, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5aa8e0'; ctx.beginPath(); ctx.arc(px + 9, py - 46, 3.2, 0, Math.PI * 2); ctx.fill();
     }
   }
 
@@ -6349,6 +7208,13 @@
         c.fillStyle = i % 2 === 0 ? 'rgba(255,186,212,0.88)' : 'rgba(255,234,128,0.88)';
         c.beginPath(); c.arc(bx + Math.cos(a) * 24 * scale, cy - 2 * scale + Math.sin(a) * 14 * scale, 3.6 * scale, 0, Math.PI * 2); c.fill();
       }
+    } else if (backPart === 5) {
+      // 단풍잎 망토 (한정): 어깨에서 퍼지는 붉은 망토와 단풍잎 끝단
+      c.fillStyle = '#e8853a';
+      for (const ox of [-12, 0, 12]) { c.beginPath(); c.arc(bx + ox * scale, cy + 16 * scale, 4.2 * scale, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = '#d9562b'; c.strokeStyle = '#8f3212'; c.lineWidth = 1.4 * scale;
+      c.beginPath(); c.moveTo(bx - 13 * scale, cy - 10 * scale); c.lineTo(bx + 13 * scale, cy - 10 * scale);
+      c.lineTo(bx + 19 * scale, cy + 16 * scale); c.lineTo(bx - 19 * scale, cy + 16 * scale); c.closePath(); c.fill(); c.stroke();
     }
 
     // 2. Base illustrated character sprite
@@ -6363,7 +7229,7 @@
 
     // 3. Neck scarf
     if (scarf > 0) {
-      const scols = ['', '#4cba8e', '#f27686', '#68aef2', '#f6ca4a', '#b08ae8'];
+      const scols = ['', '#4cba8e', '#f27686', '#68aef2', '#f6ca4a', '#b08ae8', '#6f9a3c']; // 마지막은 이끼 초록 (한정)
       const ny = by - 26 * scale;
       c.fillStyle = scols[scarf] || '#4cba8e';
       c.beginPath(); c.roundRect(bx - 11 * scale, ny - 3.4 * scale, 22 * scale, 6.8 * scale, 3.4 * scale); c.fill();
@@ -6390,6 +7256,10 @@
       for (const [ox, oy] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]]) {
         c.beginPath(); c.arc(bx + (9.5 + ox) * scale, ey + (4 + oy) * scale, 1.9 * scale, 0, Math.PI * 2); c.fill();
       }
+    } else if (facePart === 5) {
+      // 나뭇잎 볼 스티커 (한정): 한쪽 볼에 작은 잎, 다른 볼에 옅은 홍조
+      c.fillStyle = 'rgba(255,150,170,0.5)'; c.beginPath(); c.arc(bx - 9.5 * scale, ey + 4.5 * scale, 3.2 * scale, 0, Math.PI * 2); c.fill();
+      drawLeafShape(c, bx + 9.5 * scale, ey + 4 * scale, 3.6 * scale, '#5cb85c', '#2f7a3a');
     }
 
     // 5. Head / Hat accessories
@@ -6419,6 +7289,21 @@
       const hy2 = cry - 11 * scale + Math.sin(elapsed * 4) * 2 * scale;
       c.strokeStyle = '#ffe262'; c.lineWidth = 2.6 * scale;
       c.beginPath(); c.roundRect(bx - 13 * scale, hy2 - 4 * scale, 26 * scale, 8 * scale, 4 * scale); c.stroke();
+    } else if (hatPart === 6) {
+      // 새싹 머리핀 (한정): 금빛 핀 위로 돋은 두 장의 새싹
+      const sx = bx + 6 * scale;
+      c.strokeStyle = '#3f8f3f'; c.lineWidth = 1.6 * scale;
+      c.beginPath(); c.moveTo(sx, cry + 1 * scale); c.lineTo(sx, cry - 7 * scale); c.stroke();
+      c.fillStyle = '#7ed05a';
+      for (const s of [-1, 1]) { c.beginPath(); c.arc(sx + s * 3.5 * scale, cry - 9 * scale, 3.6 * scale, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = '#f2c230'; c.beginPath(); c.arc(sx, cry + 1.5 * scale, 2.2 * scale, 0, Math.PI * 2); c.fill();
+    } else if (hatPart === 7) {
+      // 황금 나뭇잎 월계관 (박물관 완성 보상): 금빛 잎 일곱 장이 머리를 두른다
+      for (let i = 0; i < 7; i++) {
+        const ox = (i - 3) * 5.2 * scale, oy = Math.pow(ox / (16 * scale), 2) * 3.5 * scale;
+        drawLeafShape(c, bx + ox, cry + oy, 3.8 * scale, '#f2c230', '#a87808');
+      }
+      c.fillStyle = '#fff3b0'; c.beginPath(); c.arc(bx, cry - 1 * scale, 2 * scale, 0, Math.PI * 2); c.fill();
     }
   }
 
@@ -6502,6 +7387,8 @@
     mmCtx.fillStyle = festAlert() ? '#ffb41e' : '#e8709a'; mmCtx.beginPath(); mmCtx.arc((host.x / (MAP_W * TILE)) * mmCanvas.width, (host.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill();
     // 남쪽 섬마을 음악당 악사 소라: 알릴 일이 있으면 금빛, 아니면 바다빛 점
     mmCtx.fillStyle = musicAlert() ? '#ffb41e' : '#52a8d4'; mmCtx.beginPath(); mmCtx.arc((musician.x / (MAP_W * TILE)) * mmCanvas.width, (musician.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill();
+    // 북쪽 설산 나뭇잎 박물관의 박물관지기 솔: 알릴 일이 있으면 금빛, 아니면 솔잎빛 점
+    mmCtx.fillStyle = journalKeeperAlert() ? '#ffb41e' : '#5a8a5a'; mmCtx.beginPath(); mmCtx.arc((sol.x / (MAP_W * TILE)) * mmCanvas.width, (sol.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill();
     // 원격 접속 플레이어 (청록 점 + 흰 테두리, 데스크톱 미니맵과 일치)
     for (const r of remotes.values()) {
       if (r.simulated && !showDemoVisitors) continue;
@@ -6561,6 +7448,12 @@
     } else if (params.get('open') === 'music' || params.get('open') === 'musichall') {
       // ?open=music (음악당 창), ?open=musichall (음악당 앞), &at=new|mid|rest|master|play|free|result
       musicOpenAtStart(params.get('open') === 'music', params.get('at'));
+    } else if (params.get('open') === 'journal' || params.get('open') === 'museum') {
+      // ?open=journal (수첩 창), ?open=museum (박물관 앞), &at=new|mid|donate|full|shop|done (items · room 은 한정 물건 점검용)
+      journalOpenAtStart(params.get('open') === 'journal', params.get('at'));
+    } else if (journalSeeded >= 0) {
+      // 수첩이 처음 생긴 날: 가방에 있던 수집품을 도감에 옮겨 적었다고 알린다.
+      showToast(LC.seedToast(journalSeeded), 5200);
     }
   }
 
@@ -6616,6 +7509,18 @@
         play: () => musicPlay, inst: () => musicInst, notes: () => musicNotes, teaser: musicTeaser, hype: () => musicHype,
         updateHud: updateMusicHud, renderModal: renderMusicModal, onRemote: musicOnRemote, openAtStart: musicOpenAtStart,
       },
+      // 나뭇잎 수첩 (섬 도감 · 박물관 · 오늘의 할 일 · 스탬프 교환)
+      LC, LD, sol,
+      journal: {
+        state: () => journal, set: (j) => { journal = normalizeJournal(j); }, normalize: normalizeJournal, bag: journalBag,
+        todayNo: journalTodayNo, setTz: (m) => { journalTzOverride = m; }, seeded: () => journalSeeded, seed: journalSeedFromBag,
+        discover: journalDiscover, mercyPick: journalMercyPick, event: journalEvent, visit: journalVisit, tick: journalTick,
+        donatable: journalDonatable, inNorth: journalInNorth, alert: journalAlert, keeperAlert: journalKeeperAlert,
+        near: journalNearKeeper, talk: journalTalkKeeper, goVisit: journalGoVisit, donate: journalDonate, donateAll: journalDonateAll,
+        buy: journalBuy, open: journalOpenModal, key: journalKey, setTab: journalSetTab, tab: () => journalTab, isOpen: journalModalOpen,
+        teaser: journalTeaser, updateHud: updateJournalHud, renderModal: renderJournalModal, openAtStart: journalOpenAtStart,
+        partLocked: journalPartLocked, queue: () => journalQueue, give: (name, n = 1) => { let note = ''; for (let i = 0; i < n; i++) note = addItem(name, ITEM_BASE_PRICE.get(name) || 0) || note; return note; },
+      },
       // 투기장 관전 모드
       S,
       arena: {
@@ -6642,6 +7547,7 @@
     updateFarmHud();
     updateFestHud();
     updateMusicHud();
+    updateJournalHud();
     const profEl = document.getElementById('modalProfile');
     if (profEl && !profEl.classList.contains('hidden')) {
       const pc = document.getElementById('portraitCanvas');

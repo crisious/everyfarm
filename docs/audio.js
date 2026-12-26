@@ -365,6 +365,10 @@ class LeafAudio {
       this.playNoise(1.1, 0.085, 'bandpass', 900, 1500, 0, 0.3);
       this.playNoise(0.9, 0.05, 'bandpass', 2200, 2800, 0.08, 0.25);
       [880, 1046.5, 1174.66].forEach((f, idx) => this.playTone(f, 0.18, 0.025, 'sine', 0.1 + idx * 0.11));
+    } else if (kind === 'stamp') {
+      // 나뭇잎 수첩의 도장: 낮은 '쿵' 뒤에 맑은 종소리
+      this.playTone(90, 0.08, 0.2, 'sine', 0);
+      this.playTone(1320, 0.15, 0.09, 'sine', 0.03);
     }
   }
 }
