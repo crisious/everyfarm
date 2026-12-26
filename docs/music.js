@@ -363,7 +363,7 @@
     const levelAfter = instLevel(state, inst);
     const levelUp = levelAfter > levelBefore ? levelAfter : -1;
     const oldBest = state.best[inst][song];
-    const newBest = grade > oldBest;
+    const newBest = !practice && grade > oldBest;
     if (newBest) state.best[inst][song] = grade;
     if (!practice) state.shows += 1;
     const diary = [];
