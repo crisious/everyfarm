@@ -1600,8 +1600,34 @@ body.spectating .build-tag {
 /* 넓지 않은 창에서는 위쪽 버튼 줄이 왼쪽 상태 카드를 덮지 않도록 줄바꿈한다. */
 @media (min-width: 921px) {
   .top-right {
-    max-width: calc(100vw - 500px);
+    /* 왼쪽 상태 카드는 가장 길 때(긴 지역 이름 + '새 버전 받기' 버튼) 503px 에서 끝난다. */
+    max-width: calc(100vw - 530px);
     justify-content: flex-end;
+  }
+}
+
+/* 버튼 12개가 넉넉히 들어가지 않는 창(1365px 까지): 글자 크기와 버튼 높이는 그대로 두고 버튼 사이와 좌우 여백만 줄여
+   1260px 부터는 한 줄에 담는다 ('소리 OFF', '섬으로' 처럼 가장 긴 글자일 때도). */
+@media (min-width: 921px) and (max-width: 1365px) {
+  .top-right {
+    gap: 4px;
+  }
+  .top-right .pill-btn {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+}
+
+/* 그보다 좁아 한 줄에 못 담는 창: 버튼 하나만 다음 줄로 떨어지지 않게 칸을 맞춰 여섯 개씩 두 줄(아주 좁으면 네 개씩 세 줄)로 놓는다. */
+@media (min-width: 921px) and (max-width: 1259px) {
+  .top-right {
+    display: grid;
+    grid-template-columns: repeat(6, auto);
+  }
+}
+@media (min-width: 921px) and (max-width: 959px) {
+  .top-right {
+    grid-template-columns: repeat(4, auto);
   }
 }
 
@@ -1758,6 +1784,12 @@ body.spectating .build-tag {
 }
 
 @media (max-width: 600px) {
+  /* 위쪽 버튼 줄: '소리 OFF' 처럼 글자가 길어져도 버튼 하나만 셋째 줄로 떨어지지 않게, 버튼 크기는 그대로 두고 사이와 카드 좌우 여백만 줄인다 (390px 기준). */
+  .top-right {
+    gap: 4px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
   .modal-card.wide .stat-grid {
     grid-template-columns: 1fr 1fr;
   }
