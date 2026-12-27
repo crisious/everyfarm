@@ -3,7 +3,7 @@
  * 브라우저에 저장해 둔 내용을 읽지 못할 때, 무엇이든 덮어쓰기 전에 원본을 따로 보관한다.
  * 데스크톱 버전의 save.rs (load_safely · damaged_parts · preserve_damaged) 와 같은 생각을 따른다.
  *
- * 1. 저장 전체를 읽지 못하거나, 일부(수첩·앨범·발표회 진행 상태·라이벌 인연 등)를 그대로 읽지 못하면
+ * 1. 저장 전체를 읽지 못하거나, 일부(수첩·앨범·발표회 진행 상태·라이벌 인연·탐험 기록·별똥별 기록·재료함 등)를 그대로 읽지 못하면
  *    읽기 전의 원본 글자를 `leaf_island_save_v2_kept` 에 보관한다 (최대 KEEP_MAX 개, 한 개 TEXT_MAX 글자. 같은 내용은 한 번만).
  * 2. 원본을 보관하지 못하면(저장 공간 부족 등) 덮어쓰지 않도록 저장을 멈춘다(hold). 플레이어가 게임 안에서 정할 때까지 그대로다.
  * 3. 아무 문제 없이 읽은 저장은 `leaf_island_save_v2_good` 에 한 벌 남겨 둔다 (지난 정상 저장).
@@ -19,6 +19,9 @@
   const LD = node ? require('./daily.js') : root.LeafDaily;
   const LE = node ? require('./ending.js') : root.LeafEnding;
   const LR = node ? require('./rival.js') : root.LeafRival;
+  const LX = node ? require('./explore.js') : root.LeafExplore;
+  const LN = node ? require('./starnight.js') : root.LeafStar;
+  const LK = node ? require('./craft.js') : root.LeafCraft;
 
   const KEY = 'leaf_island_save_v2';
   /** 지난 정상 저장 한 벌: { v, at, text } */
@@ -86,6 +89,10 @@
     const savedDay = typeof dn === 'number' && Number.isFinite(dn) ? dn : 1;
     if (!keptAsWritten(data.journal, normalizeJournal(data.journal, savedDay))) out.push('수첩');
     if (!keptAsWritten(data.album, LE.normalizeAlbum(data.album))) out.push('앨범');
+    // 탐험 기록 · 별똥별 기록 · 재료함도 한 부분씩 따로 본다 (그 부분만 새로 시작하고 나머지는 그대로 읽는다).
+    if (!keptAsWritten(data.explore, LX.normalize(data.explore))) out.push('탐험 기록');
+    if (!keptAsWritten(data.stars, LN.normalize(data.stars))) out.push('별똥별 기록');
+    if (!keptAsWritten(data.craft, LK.normalize(data.craft))) out.push('재료와 도시락');
     const g = data.growth;
     if (isObj(g)) {
       if (!keptAsWritten(g.run, LE.normalizeRun(g.run))) out.push('발표회 진행 상태');

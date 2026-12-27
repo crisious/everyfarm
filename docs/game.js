@@ -19,6 +19,9 @@
   const LE = window.LeafEnding;
   const LR = window.LeafRival;
   const LS = window.LeafSave;
+  const LX = window.LeafExplore;
+  const LN = window.LeafStar;
+  const LK = window.LeafCraft;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -87,6 +90,8 @@
     { id: 'sign', name: '나무 표지판', cost: 150 },
     // 나뭇잎 수첩의 한정 가구: 벨 상점에는 나오지 않고, 스탬프 교환으로만 얻는다.
     ...LD.LIMITED_FURN.filter(f => !f[2]).map(([id, name]) => ({ id, name, cost: 0, limited: true })),
+    // 제작·요리로 직접 만드는 가구: 상점에는 나오지 않고, 가진 것만 보인다.
+    ...LK.FURN.filter(f => !f.indoor).map(f => ({ id: f.id, name: f.name, cost: 0, limited: true })),
   ];
 
   const INDOOR_TYPES = [
@@ -100,6 +105,8 @@
     { id: 'sofa', name: '티타임 소파', cost: 340 },
     // 나뭇잎 수첩의 한정 가구: 스탬프 교환과 박물관 세트 보상으로만 얻는다.
     ...LD.LIMITED_FURN.filter(f => f[2]).map(([id, name]) => ({ id, name, cost: 0, limited: true })),
+    // 제작·요리로 직접 만드는 가구
+    ...LK.FURN.filter(f => f.indoor).map(f => ({ id: f.id, name: f.name, cost: 0, limited: true })),
   ];
 
   const WALLPAPERS = [
@@ -823,6 +830,11 @@
   let growth = normalizeGrowth(saved?.growth);
   // 성장 엔딩 앨범 (세대 번호·본 엔딩·지난 기록): 수첩처럼 육성 기록과 따로 저장된다. 앨범이 생기기 전의 저장에는 없다.
   let album = LE.normalizeAlbum(saved?.album);
+  // 모험(탐험 기록 · 별똥별 기록 · 재료와 도시락): 육성 기록과 따로 저장되고 새 세대에도 남는다.
+  let explore = LX.normalize(saved?.explore);
+  let stars = LN.normalize(saved?.stars);
+  let craftBox = LK.normalize(saved?.craft);
+  LK.capWood(craftBox, Date.now());
   // 밸런스 개편 전에 저장한 데이터로 이어서 할 때 한 번만 안내한다 (안내는 화면이 준비된 뒤에 띄운다).
   const cameFromOldBalance = !!saved?.growth && saved.growth.balanceVer !== BALANCE_VER;
   growth.balanceVer = BALANCE_VER;
@@ -1029,7 +1041,7 @@
         name: player.name, shirt: player.shirt, hat: player.hat,
         bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
         profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
-        placedFurniture, plantedFlowers, journal, album,
+        placedFurniture, plantedFlowers, journal, album, explore, stars, craft: craftBox,
       }));
     } catch (_) {
       // 저장하지 못한 것을 한 번은 알린다 (저장 공간이 꽉 찼거나 막혀 있을 때).
@@ -1108,7 +1120,8 @@
     document.getElementById('onlineCount').textContent = `접속 ${1 + realRemoteCount}명`;
     document.getElementById('bellsLabel').textContent = `${bells.toLocaleString()} 벨`;
     updateCondChip();
-    document.getElementById('timeLabel').textContent = TIMES[timeIdx].label;
+    // 별똥별 밤의 밤 시간에는 하늘이 실제로 밤이므로, '시간' 버튼의 겉모습 시간대 대신 별똥별 밤이라고 적는다.
+    document.getElementById('timeLabel').textContent = advSkyLabel() || TIMES[timeIdx].label;
     const reg = regionAt(player.x, player.y);
     const rp = document.getElementById('regionPill');
     if (rp) {
@@ -1309,6 +1322,7 @@
         const r = remotes.get(msg.id);
         if (r) r.emote = { kind: msg.emote, t: 4.5 };
         audio.playSfx(`emote_${msg.emote}`);
+        if (msg.emote === 'sparkle') advOnRemoteSparkle(r);
       } else if (msg.type === 'flower') {
         const tx = Math.floor(Number(msg.tx)), ty = Math.floor(Number(msg.ty));
         if (Number.isFinite(tx) && Number.isFinite(ty) && tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && VALID_FLOWER_IDS.has(msg.kind) && tileAt(tx, ty) === TILES.GRASS && !flowers.some(f => f.tx === tx && f.ty === ty)) {
@@ -1482,7 +1496,9 @@
     audio.playSfx('pop');
     spawnParticles(tx, ty - 28, '#68c65c', 10);
     if (tr.fruits <= 0) {
-      showToast(tr.kind === 'pine' ? '솔잎이 살랑 흔들렸어요.' : '열매가 아직 자라는 중이에요. 나뭇잎만 살랑 흔들렸어요.');
+      // 소나무에서는 60초에 한 번 나무토막 하나를 줍는다 (제작 재료).
+      const wood = tr.kind === 'pine' ? advShakePine() : null;
+      showToast(wood || (tr.kind === 'pine' ? '솔잎이 살랑 흔들렸어요.' : '열매가 아직 자라는 중이에요. 나뭇잎만 살랑 흔들렸어요.'));
       return;
     }
     const count = tr.fruits;
@@ -2701,7 +2717,7 @@
   function journalDonatable() { return LC.donatable(journal.collection.state, journalBag()); }
   /** '수첩' 버튼의 금빛 점: 기증할 것이 있음 · 오늘의 판을 아직 안 봄 · 솔과 인사 전 */
   function journalAlert() {
-    return journalKeeperAlert() || journal.daily.seenDayNo !== journal.daily.dayNo || albumAlert();
+    return journalKeeperAlert() || journal.daily.seenDayNo !== journal.daily.dayNo || albumAlert() || advAlert();
   }
   /** 솔 머리 위와 미니맵의 금빛 표시: 기증할 것이 있거나 아직 인사 전 */
   function journalKeeperAlert() { return !journal.collection.met || journalDonatable().length > 0; }
@@ -2991,7 +3007,7 @@
   function refreshJournalModalIfOpen() { if (journalModalOpen()) renderJournalModal(); }
   /** 수첩 창을 그 탭으로 연다 (tab 을 주지 않으면 마지막에 본 탭). */
   function journalOpenModal(tab) {
-    if (tab === 0 || tab === 1 || tab === 2 || tab === 3) journalTab = tab;
+    if (tab === 0 || tab === 1 || tab === 2 || tab === 3 || tab === 4) journalTab = tab;
     journalSay = null;
     journalFlash = null;
     audio.playSfx('pop');
@@ -2999,7 +3015,7 @@
   }
   /** 수첩 창의 탭을 바꾼다. */
   function journalSetTab(tab) {
-    if (tab !== 0 && tab !== 1 && tab !== 2 && tab !== 3) return;
+    if (tab !== 0 && tab !== 1 && tab !== 2 && tab !== 3 && tab !== 4) return;
     journalTab = tab;
     journalFlash = null;
     audio.playSfx('pop');
@@ -3021,6 +3037,7 @@
       journalTab === 2 ? LD.SHOP.map(it => (it.type === 0 ? 0 : journalFurnOwned(it))) : 0,
       journalSay, journalFlash && journalFlash.text, journalCatOpen,
       journalTab === 3 ? albumRenderKey() : 0,
+      journalTab === 4 ? advRenderKey() : 0,
     ]);
   }
   function journalBarHtml(value, max) {
@@ -3141,7 +3158,7 @@
     const U = LD.UI;
     setText(arenaEl('journalTitle'), U.title);
     setHtml(arenaEl('journalStamps'), `${JOURNAL_STAMP_SVG}<b>${journal.stamps}</b>`);
-    const tabs = [[U.tabTasks, U.tabTasksShort], [U.tabBook, U.tabBookShort], [U.tabShop, U.tabShopShort], [LE.UI.tab, LE.UI.tabShort]];
+    const tabs = [[U.tabTasks, U.tabTasksShort], [U.tabBook, U.tabBookShort], [U.tabShop, U.tabShopShort], [LE.UI.tab, LE.UI.tabShort], [LX.UI.tab, LX.UI.tabShort]];
     setHtml(arenaEl('journalTabs'), tabs.map(([long, short], i) =>
       `<button class="pill-btn journal-tab${journalTab === i ? ' active' : ''}" data-journal="tab" data-tab="${i}">`
       + `<span class="long">${esc(long)}</span><span class="short">${esc(short)}</span></button>`).join(''));
@@ -3152,9 +3169,10 @@
     }
     // 보상을 아직 받지 못한 세트가 있으면(예전 저장을 고쳐 읽었을 때 등) 창을 열 때 챙겨 준다.
     if (LC.setsReady(journal.collection.state, journal.collection.sets).length && journalGrantSets().length) saveProgress();
+    if (advGrantSets()) saveProgress();
     const body = arenaEl('journalBody');
     if (body) body.className = `modal-body journal-body tab${journalTab}`;
-    setHtml(body, journalTab === 0 ? journalTasksHtml() : journalTab === 1 ? journalBookHtml() : journalTab === 2 ? journalShopHtml() : albumHtml());
+    setHtml(body, journalTab === 0 ? journalTasksHtml() : journalTab === 1 ? journalBookHtml() : journalTab === 2 ? journalShopHtml() : journalTab === 3 ? albumHtml() : advHtml());
     journalLastKey = journalRenderKey();
   }
   /** 수첩 창 안의 버튼 (탭·기증·모두 기증·이동·교환·계절 바꾸기·갈래 펼치기·앨범) */
@@ -3173,6 +3191,7 @@
     else if (act === 'albumView') endingSetView(Number(b.dataset.view));
     else if (act === 'albumStay') endingStay();
     else if (act === 'albumNewGen') endingNewGeneration();
+    else if (act.startsWith('adv')) advClick(act, b);
     else if (act === 'cat') {
       const cat = Number(b.dataset.cat);
       if (cat >= 0 && cat < journalCatOpen.length) { journalCatOpen[cat] = !journalCatOpen[cat]; audio.playSfx('pop'); renderJournalModal(); }
@@ -3715,6 +3734,873 @@
     updateStatusHud();
     openModal('modalJournal');
     updateJournalHud();
+  }
+
+  // ---- 모험: 탐험 수행 · 별똥별 밤 · 제작·요리 ----
+  // 규칙·표·문구는 explore.js(LeafExplore) · starnight.js(LeafStar) · craft.js(LeafCraft)에 있고, 여기서는 게임 상태·화면·소리와 잇는다.
+  // 탐험 기록·별조각·재료와 도시락은 벨·가구처럼 플레이어의 재산이라 육성 기록과 따로 저장되고, 새 세대에도 그대로 남는다.
+  // 능력치·스트레스·육성 날짜·트로피는 여기서 바꾸지 않는다 (읽기만 한다).
+
+  /** 모험 탭에서 보는 것: 0 탐험, 1 별똥별 밤, 2 제작·요리 */
+  let advView = 0;
+  /** 떠날 때 챙길 도시락 (-1 없음) */
+  let advMealPick = -1;
+  /** '돌아가기'를 한 번 눌러 확인을 기다리는 중인가 */
+  let advLeaveAsk = false;
+  /** 결과 화면에 보여 줄, 이번 탐험에서 새로 배운 조리법 이름들 */
+  let advLearned = [];
+  /** 가까이 있는 친구가 마지막으로 반짝 감정표현을 한 시각 (ms, 없으면 0) */
+  let advFriendSparkleAt = 0;
+  let advClock = 0;
+  /** 왼쪽 위 시간 칸이 지금 별똥별 밤을 보여 주고 있는가 */
+  let advSkyOn = false;
+  /** 점검용 장면과 자동 점검에서만 쓴다: 모험이 보는 시각을 이만큼(ms) 옮긴다. 평소에는 0. */
+  let advNowShift = 0;
+
+  function advNow() { return Date.now() + advNowShift; }
+  function advToday() { return LN.clampDay(LN.dayNo(advNow(), journalTzMin())); }
+  function advProgress() { return LX.progress(explore, stars); }
+  function advClockOk() { return LN.clockOk(stars, advToday()); }
+  function advBusy() { return arena.spectating || !!musicPlay; }
+  function advTell(text, good) { journalTell(text, good); }
+  /** 재료를 재료함에 넣는다. 99개를 넘는 만큼은 기준가의 벨로 바꾸고, 안내 끝에 붙일 말을 돌려준다. */
+  function advGiveMat(m, n) {
+    const over = LK.addMat(craftBox, m, n);
+    if (over <= 0) return '';
+    const got = over * LK.MATS[m].price;
+    bells += got;
+    return LK.overflowNote(m, over, got);
+  }
+  /** 기록이 바뀐 뒤: 새로 배운 조리법을 알리고 이름들을 돌려준다. */
+  function advLearn(before) {
+    const list = LK.newlyKnown(before, advProgress());
+    const names = list.map(([k, i]) => LK.recipe(k, i).name);
+    if (list.length) addChat('수첩', list.map(([k, i]) => LK.learnToast(k, i)).join(' / '), true);
+    return names;
+  }
+
+  // -- 탐험 --
+  function advInRegion(p) { return !isIndoors && regionAt(player.x, player.y).id === LX.PLACES[p].region; }
+  function advTrailPos(p) { return [LX.PLACES[p].spot[0] * TILE, LX.PLACES[p].spot[1] * TILE]; }
+  /** 가까이 있는 탐험 입구의 번호 (없으면 -1) */
+  function advNearTrail() {
+    if (isIndoors) return -1;
+    for (let p = 0; p < LX.PLACE_COUNT; p++) {
+      const [x, y] = advTrailPos(p);
+      if (Math.hypot(x - player.x, y - player.y) < 92) return p;
+    }
+    return -1;
+  }
+  /** 맨손으로 Space/E 를 눌렀을 때 열 탐험 입구 (없으면 -1). 흔들 수 있는 나무가 입구보다 가까우면 나무에 양보한다. */
+  function advHandTrail() {
+    const p = advNearTrail();
+    if (p < 0) return -1;
+    const [x, y] = advTrailPos(p), dt = Math.hypot(x - player.x, y - player.y);
+    for (const tr of trees) {
+      const d = Math.hypot((tr.tx + 0.5) * TILE - player.x, (tr.ty + 0.7) * TILE - player.y);
+      if (d < 68 && d < dt) return -1;
+    }
+    return p;
+  }
+  function advStandAt(tx, ty, regionId) {
+    player.x = tx * TILE; player.y = ty * TILE;
+    player.walkTarget = null; fishing = null; lastRegionId = regionId;
+    camX = player.x; camY = player.y;
+  }
+  /** 모험 탭의 '…으로 이동': 그 곳의 입구 앞에 선다 (창은 그대로 열어 둔다). */
+  function advGoVisit(p) {
+    if (advBusy() || !(p >= 0 && p < LX.PLACE_COUNT)) return;
+    if (isIndoors) toggleHouse();
+    const pl = LX.PLACES[p];
+    advStandAt(pl.stand[0], pl.stand[1], pl.region);
+    const [x, y] = advTrailPos(p), d = Math.hypot(x - player.x, y - player.y) || 1;
+    player.fx = (x - player.x) / d; player.fy = (y - player.y) / d;
+    audio.playSfx('door');
+    updateStatusHud();
+    advTell(LX.visitToast(p), true);
+  }
+  /** 탐험 입구에서 Space/E·클릭: 수첩의 탐험 보기를 연다. */
+  function advOpenTrail() {
+    advView = 0;
+    journalOpenModal(4);
+  }
+  function advStart(p) {
+    if (advBusy()) { advTell(LX.UI.busy, false); return false; }
+    const today = advToday();
+    if (!LN.clockOk(stars, today)) { advTell(LX.UI.clock, false); return false; }
+    const code = LX.startCode(explore, p, today);
+    if (code) { advTell(LX.startFail(code), false); return false; }
+    if (!advInRegion(p)) { advTell(LX.needRegion(p), false); return false; }
+    let meal = advMealPick;
+    if (meal >= 0 && !LK.takeDish(craftBox, meal)) meal = -1;
+    const before = advProgress();
+    const seed = Math.floor(Math.random() * 4294967296) >>> 0;
+    if (!LX.start(explore, p, today, seed, meal)) return false;
+    advMealPick = -1; advLeaveAsk = false;
+    advLearned = advLearn(before);
+    audio.playSfx('door');
+    saveProgress();
+    advTell(LX.startToast(p), true);
+    return true;
+  }
+  /** 기력이 다했을 때: 잃는 것 없이 마을 광장으로 돌아온다. */
+  function advSendHome() {
+    if (isIndoors) return;
+    advStandAt(LX.HOME_SPOT[0], LX.HOME_SPOT[1], 'village');
+    updateStatusHud();
+  }
+  function advChoose(opt) {
+    const before = advProgress();
+    const r = LX.choose(explore, opt, growthStats6());
+    if (!r) return null;
+    advLeaveAsk = false;
+    let note = '';
+    if (r.mat >= 0) note = advGiveMat(r.mat, 1);
+    if (r.ended) advSendHome();
+    advLearned = advLearned.concat(advLearn(before));
+    audio.playSfx(r.flee ? 'pop' : r.ok ? 'pickup' : 'chat');
+    saveProgress();
+    journalFlash = note ? { text: note.trim(), good: true } : null;
+    if (r.ended) showToast(LX.doneTitle(explore));
+    refreshJournalModalIfOpen();
+    return r;
+  }
+  function advCamp(act, dish) {
+    if (act === 1 && !(craftBox.dishes[dish] > 0)) { advTell(LX.UI.noDish, false); return false; }
+    const before = advProgress();
+    if (!LX.camp(explore, act, dish)) return false;
+    if (act === 1) LK.takeDish(craftBox, dish);
+    advLeaveAsk = false;
+    advLearned = advLearned.concat(advLearn(before));
+    audio.playSfx(act === 2 ? 'pop' : 'place');
+    saveProgress();
+    journalFlash = null;
+    refreshJournalModalIfOpen();
+    return true;
+  }
+  function advOpenChest() {
+    const before = advProgress();
+    const c = LX.openChest(explore);
+    if (!c) return null;
+    advLeaveAsk = false;
+    bells += c.bells;
+    let note = '';
+    c.mats.forEach((n, m) => { if (n > 0) note += advGiveMat(m, n); });
+    if (c.star) note += advGiveMat(LK.MAT.STAR, 1);
+    const told = [];
+    if (c.treasure >= 0) {
+      journal.stamps = LD.addStamps(journal.stamps, LX.FIND_STAMPS);
+      told.push(LX.findToast(c.treasure));
+    }
+    const sets = LX.settleSets(explore);
+    for (const p of sets.places) { bells += LX.SET_BELLS; told.push(LX.setToast(p)); }
+    if (sets.all) { bells += LX.ALL_BELLS; journal.stamps = LD.addStamps(journal.stamps, LX.ALL_STAMPS); told.push(LX.allToast()); }
+    advLearned = advLearned.concat(advLearn(before));
+    audio.playSfx('fanfare');
+    updateStatusHud();
+    saveProgress();
+    const text = (told.length ? told.join(' ') : LX.doneTitle(explore)) + note;
+    journalFlash = { text, good: true };
+    showToast(text, told.length ? 5200 : 3200);
+    refreshJournalModalIfOpen();
+    return c;
+  }
+  function advLeave() {
+    if (!explore.trip || explore.trip.done !== 0) return false;
+    if (!advLeaveAsk) { advLeaveAsk = true; audio.playSfx('pop'); refreshJournalModalIfOpen(); return false; }
+    advLeaveAsk = false;
+    LX.leave(explore);
+    audio.playSfx('pop');
+    saveProgress();
+    journalFlash = null;
+    refreshJournalModalIfOpen();
+    return true;
+  }
+  function advClose() {
+    if (!LX.close(explore)) return false;
+    advLearned = []; advLeaveAsk = false;
+    audio.playSfx('pop');
+    saveProgress();
+    journalFlash = null;
+    refreshJournalModalIfOpen();
+    return true;
+  }
+  /** 받지 못한 보물 보상이 있으면 챙긴다 (예전 저장을 고쳐 읽었을 때 등). */
+  function advGrantSets() {
+    const sets = LX.settleSets(explore);
+    if (!sets.places.length && !sets.all) return false;
+    bells += sets.places.length * LX.SET_BELLS;
+    if (sets.all) { bells += LX.ALL_BELLS; journal.stamps = LD.addStamps(journal.stamps, LX.ALL_STAMPS); }
+    updateStatusHud();
+    return true;
+  }
+
+  // -- 별똥별 밤 --
+  function advNightOpen() { return LN.nightOpen(stars, advNow(), journalTzMin()); }
+  /** 별똥별 밤의 밤 시간이면 왼쪽 위 시간 칸에 적을 글 (아니면 빈 글) */
+  function advSkyLabel() { return advNightOpen() ? LN.UI.skyLabel : ''; }
+  /** 방 창밖의 빛깔: 별똥별 밤에는 밤하늘 */
+  function advRoomWindow() { return advSkyLabel() ? '#202e58' : '#8ad4f8'; }
+  /** 화면 위쪽 판들(상태 카드 · 버튼 줄)의 아래 끝 (px). 별은 그 아래의 하늘 창을 지나간다. */
+  function advSkyTop() {
+    let top = 0;
+    if (typeof document.querySelectorAll === 'function') {
+      for (const el of document.querySelectorAll('.top-hud .hud-card')) {
+        const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+        if (r && r.width > 0 && r.height > 0) top = Math.max(top, r.bottom);
+      }
+    }
+    return top > 0 ? top : 68;
+  }
+  /** 지금 하늘의 모습: 하늘 창 · 밤하늘 띠의 높이 · 지나가는 별의 머리 자리(px)와 밝기 (별이 없으면 star = null) */
+  function advSky() {
+    const W = window.innerWidth, H = window.innerHeight, top = advSkyTop();
+    const win = LN.skyWindow(W, H, top), band = LN.bandHeight(W, H, top);
+    const now = advNow(), ph = LN.starPhase(now);
+    let star = null;
+    if (ph >= 0) {
+      const no = LN.starNo(now), at = (t) => { const [fx, fy] = LN.starAt(no, t); return [win[0] + fx * win[2], win[1] + fy * win[3]]; };
+      const [x, y] = at(ph), [tx, ty] = at(Math.max(0, ph - 0.3));
+      star = { no, phase: ph, x, y, tx, ty, fade: LN.starFade(ph), r: 12 };
+    }
+    return { open: advNightOpen(), top, win, band, star };
+  }
+  function advWish() {
+    if (advBusy()) { advTell(LN.UI.busy, false); return false; }
+    if (isIndoors) { advTell(LN.UI.indoor, false); return false; }
+    const now = advNow(), tz = journalTzMin();
+    const friend = advFriendSparkleAt > 0 && now - advFriendSparkleAt >= 0 && now - advFriendSparkleAt <= LN.TOGETHER_SECS * 1000;
+    const before = advProgress();
+    const r = LN.wish(stars, now, tz, friend);
+    if (r.code) { advTell(LN.wishFail(r.code), false); return false; }
+    // 소원은 기존의 반짝 감정표현으로 보인다 (새 소식 종류를 만들지 않는다. 예전 빌드의 친구에게도 반짝으로 보인다).
+    player.emote = { kind: 'sparkle', t: 4.5 };
+    audio.playSfx('emote_sparkle');
+    spawnParticles(player.x, player.y - 34, '#ffe9a0', 12);
+    mp.broadcast({ type: 'emote', id: localId, emote: 'sparkle' });
+    advLearn(before);
+    saveProgress();
+    advTell(LN.wishToast(LN.wishesTonight(stars, advToday()), r.together), true);
+    return true;
+  }
+  /** 다른 플레이어가 반짝 감정표현을 했다: 가까이 있으면 '함께 빈 소원'의 짝이 된다. */
+  function advOnRemoteSparkle(r) {
+    if (!r || r.simulated || isIndoors) return;
+    if (Math.hypot(r.x - player.x, r.y - player.y) <= LN.TOGETHER_DIST) advFriendSparkleAt = advNow();
+  }
+  function advBeachPos(spot) { return [(LN.SPOTS[spot][0] + 0.5) * TILE, (LN.SPOTS[spot][1] + 0.5) * TILE]; }
+  function advGoBeach() {
+    if (advBusy()) return;
+    if (isIndoors) toggleHouse();
+    advStandAt(LN.BEACH_VISIT[0], LN.BEACH_VISIT[1], 'village');
+    audio.playSfx('door');
+    updateStatusHud();
+    advTell(LN.beachLine(stars.beach.length), true);
+  }
+  /** 해변의 별조각 가까이 가면 줍는다. */
+  function advPickNear() {
+    if (isIndoors || !stars.beach.length) return;
+    for (const spot of stars.beach.slice()) {
+      const [x, y] = advBeachPos(spot);
+      if (Math.hypot(x - player.x, y - player.y) >= LN.PICK_DIST) continue;
+      const before = advProgress();
+      if (!LN.pick(stars, spot)) continue;
+      const note = advGiveMat(LK.MAT.STAR, 1);
+      advLearn(before);
+      audio.playSfx('pickup');
+      spawnParticles(x, y - 8, '#ffe070', 10);
+      saveProgress();
+      showToast(LN.pickToast(craftBox.mats[LK.MAT.STAR]) + note);
+      refreshJournalModalIfOpen();
+    }
+  }
+  /** 날짜가 바뀌었는지, 지난 밤을 정산할 것이 있는지 1초에 한 번 본다. */
+  function advDayCheck() {
+    const now = advNow(), tz = journalTzMin(), today = advToday();
+    if (!LN.clockOk(stars, today)) return;
+    // 본 날짜·채비 충전·당일 알림은 다음 저장 때 함께 적힌다 (구경용 장면에서 저장이 생기지 않게). 별조각이 놓였을 때만 바로 저장한다.
+    LN.touch(stars, today);
+    LX.rollDay(explore, today);
+    const r = LN.settle(stars, today);
+    if (r.wished + r.drift > 0) {
+      const msg = LN.settleToast(r);
+      addChat('별똥별', msg, true);
+      showToast(msg, 5200);
+      if (!saveNotice) saveProgress();
+    }
+    if (LN.tellToday(stars, now, tz)) {
+      addChat('별똥별', LN.isNight(now, tz) ? LN.UI.teaser : LN.dayNotice(), true);
+      // 알린 날을 바로 적어 둔다: 새로고침해도 같은 알림이 다시 나오지 않는다 (구경용 장면에서는 저장이 꺼져 있다).
+      // 읽지 못한 저장의 안내를 아직 확인하지 않았으면 적지 않는다 (플레이어가 정하기 전에 원본을 덮어쓰지 않게).
+      if (!saveNotice) saveProgress();
+    }
+    // 별똥별 밤이 시작되거나 끝나면 왼쪽 위 시간 칸의 글을 바꾼다.
+    const skyOn = advNightOpen();
+    if (skyOn !== advSkyOn) { advSkyOn = skyOn; updateStatusHud(); }
+  }
+  function advTick(dt) {
+    advClock -= dt;
+    if (advClock <= 0) { advClock = 1; advDayCheck(); }
+    advPickNear();
+  }
+
+  // -- 제작·요리 --
+  /** 가방에서 재료로 쓸 수 있는 개수 (기증하려고 남기는 1개는 뺀다) */
+  function advBagHave(name) {
+    const it = inventory.find(x => x.name === name);
+    if (!it) return 0;
+    const idx = LC.entryIndex(name);
+    const keep = idx < 0 ? 0 : LC.keepOnSell(journal.collection.state[idx], journal.collection.keepNew);
+    return Math.max(0, it.count - keep);
+  }
+  /** 기증하려고 남기는 것이 있는 재료 줄인가 */
+  function advIngKeeps(g) {
+    if (g[0] === 0) return false;
+    return LK.ingNames(g).some(name => {
+      const it = inventory.find(x => x.name === name);
+      return !!it && advBagHave(name) < it.count;
+    });
+  }
+  /** 지금 농장 이야기·납품 주문·축제 재료에 쓰이는 작물인가 */
+  function advCropWanted(c) {
+    const def = farmChapterDef();
+    if (def && def.kind === FQ.KIND.DELIVER && def.need[c] > 0) return true;
+    if (farmOrderOpen() && FQ.ORDERS[FQ.orderIndex(farmQ().ordersDone)].need[c] > 0) return true;
+    return !festOfferDone() && FS.offerNeed(seasonIdx)[c] > 0;
+  }
+  function advFurnOwned(f) {
+    return f.indoor
+      ? (ownedIndoor[f.id] || 0) + house.items.filter(h => h.kind === f.id).length
+      : (ownedFurn[f.id] || 0) + furniture.filter(x => x.custom && x.kind === f.id).length;
+  }
+  function advMake(kind, idx) {
+    const r = LK.recipe(kind, idx);
+    if (!r) return false;
+    const code = LK.makeCode(craftBox, kind, idx, advProgress(), advBagHave);
+    if (code) { advTell(LK.makeFail(code), false); return false; }
+    const pl = LK.plan(craftBox, kind, idx, advBagHave);
+    if (!pl.ok) { advTell(LK.UI.lack, false); return false; }
+    for (const [name, n] of pl.take) {
+      const it = inventory.find(x => x.name === name);
+      if (it) it.count -= n;
+    }
+    inventory = inventory.filter(x => x.count > 0);
+    LK.commit(craftBox, kind, idx, pl);
+    if (kind === 1) {
+      if (r.indoor) ownedIndoor[r.id] = (ownedIndoor[r.id] || 0) + 1; else ownedFurn[r.id] = (ownedFurn[r.id] || 0) + 1;
+      if (isIndoors) renderIndoorDock();
+    }
+    audio.playSfx('place');
+    saveProgress();
+    advTell(LK.makeToast(kind, idx), true);
+    return true;
+  }
+  function advSellMat(m) {
+    if (!LK.takeMat(craftBox, m, 1)) { advTell(LK.UI.noMat, false); return false; }
+    const got = LK.matSellPrice(m, growth.intellect);
+    bells += got;
+    audio.playSfx('coin');
+    updateStatusHud();
+    saveProgress();
+    advTell(LK.sellToast(m, got), true);
+    return true;
+  }
+  /** 소나무를 흔들었을 때: 60초에 한 번 나무토막 1개. 안내를 돌려준다 (못 얻었으면 null). */
+  function advShakePine() {
+    const now = advNow();
+    LK.capWood(craftBox, now);
+    const full = craftBox.mats[LK.MAT.WOOD] >= LK.MAT_MAX;
+    if (full || !LK.shakePine(craftBox, now)) return null;
+    saveProgress();
+    return LK.woodToast(craftBox.mats[LK.MAT.WOOD]);
+  }
+
+  // -- 화면 --
+  function advMatDot(m) {
+    const c = LK.MATS[m].color;
+    return `<span class="adv-dot" style="background:rgb(${c[0]},${c[1]},${c[2]})"></span>`;
+  }
+  function advPips(n, max, on, off) { return on.repeat(Math.max(0, n)) + off.repeat(Math.max(0, max - n)); }
+  function advMealPickHtml() {
+    const U = LX.UI;
+    const have = LK.DISHES.map((d, i) => i).filter(i => craftBox.dishes[i] > 0);
+    if (advMealPick >= 0 && !(craftBox.dishes[advMealPick] > 0)) advMealPick = -1;
+    let html = `<div class="adv-meal"><b>${esc(U.mealHead)}</b>`
+      + `<button class="pill-btn small${advMealPick < 0 ? ' active' : ''}" data-journal="advMeal" data-dish="-1">${esc(U.mealNone)}</button>`;
+    for (const i of have) {
+      html += `<button class="pill-btn small${advMealPick === i ? ' active' : ''}" data-journal="advMeal" data-dish="${i}" title="${esc(LK.effectLine(i))}">`
+        + `${esc(LK.DISHES[i].name)} ×${craftBox.dishes[i]}</button>`;
+    }
+    if (advMealPick >= 0) html += `<span class="small-note">${esc(LK.effectLine(advMealPick))}</span>`;
+    else if (!have.length) html += `<span class="small-note">${esc(U.noDish)}</span>`;
+    return html + '</div>';
+  }
+  function advPlaceCardHtml(p, left) {
+    const U = LX.UI, pl = LX.PLACES[p];
+    const here = advInRegion(p);
+    const c = pl.color;
+    let html = `<div class="adv-card" style="--ac:rgb(${c[0]},${c[1]},${c[2]})">`
+      + `<div class="adv-card-top"><b>${esc(pl.name)}</b><span class="adv-stars">${esc(LX.starText(pl.stars))}</span></div>`
+      + `<div class="small-note">${esc(pl.intro)}</div>`
+      + `<div class="adv-line"><b>${esc(U.oddsHead)}</b>${esc(LX.oddsLine(p, growthStats6(), advMealPick))}</div>`
+      + `<div class="adv-line"><b>${esc(U.lootHead)}</b>${esc(LX.lootLine(p))}</div>`
+      + `<div class="adv-line"><b>${esc(U.treasureHead)}</b>`
+      + [0, 1, 2].map(k => `<span class="adv-tr${explore.found[p * 3 + k] ? ' got' : ''}">${esc(explore.found[p * 3 + k] ? LX.treasureName(p * 3 + k) : U.unknown)}</span>`).join('')
+      + '</div>'
+      + `<div class="small-note">${esc(LX.clearLine(explore.clears[p]))}</div>`
+      + '<div class="adv-card-act">';
+    if (here) {
+      html += `<button class="pill-btn accent" data-journal="advGo" data-place="${p}"${left > 0 ? '' : ' disabled'}>${esc(U.goBtn)}</button>`
+        + `<span class="small-note">${esc(U.hereNote)}</span>`;
+    } else {
+      html += `<button class="pill-btn" data-journal="advVisit" data-place="${p}">${esc(LX.visitBtn(p))}</button>`;
+    }
+    return html + '</div></div>';
+  }
+  function advTripHtml() {
+    const U = LX.UI, t = explore.trip, pl = LX.PLACES[t.place], stats = growthStats6();
+    const kind = LX.stepKind(explore);
+    const c = pl.color;
+    let html = `<div class="adv-trip" style="--ac:rgb(${c[0]},${c[1]},${c[2]})">`
+      + `<canvas id="advCanvas" class="adv-canvas" width="440" height="120" data-place="${t.place}" data-step="${t.step}" data-done="${t.done}"></canvas>`
+      + `<div class="adv-trip-head"><b>${esc(pl.name)}</b><span>${esc(LX.stepLine(explore))}</span></div>`
+      + '<div class="adv-steps">'
+      + LX.STEP_NAMES.map((n, i) => `<span class="adv-step${i < t.step ? ' past' : i === t.step && t.done === 0 ? ' now' : ''}">${esc(n)}</span>`).join('')
+      + '</div>'
+      + `<div class="adv-meter"><span>${esc(U.energy)} <b class="adv-energy">${advPips(t.energy, LX.ENERGY_MAX, '♥', '♡')}</b></span>`
+      + `<span>${esc(U.marks)} <b class="adv-marks">${advPips(t.marks, LX.MARK_MAX, '●', '○')}</b></span></div>`;
+    if (t.meal >= 0) html += `<div class="small-note adv-mealnow">${esc(LX.mealLine(t.meal))}</div>`;
+    const last = LX.lastLine(explore);
+    if (last) html += `<div class="adv-last ${t.last && (t.last.kind === 1 || t.last.ok) ? 'good' : 'bad'}">${esc(last)}</div>`;
+    if (kind === 'event') {
+      const ev = LX.currentEvent(explore);
+      html += `<h3 class="adv-title">${esc(ev.t)}</h3><p class="adv-desc">${esc(ev.d)}</p><div class="adv-opts">`
+        + [0, 1].map(o => `<button class="pill-btn accent adv-opt" data-journal="advOpt" data-opt="${o}">${esc(LX.optionLabel(explore, o, stats))}</button>`).join('')
+        + `<button class="pill-btn adv-opt" data-journal="advOpt" data-opt="2">${esc(U.fleeBtn)} · ${esc(U.fleeNote)}</button>`
+        + '</div>';
+    } else if (kind === 'camp') {
+      html += `<h3 class="adv-title">${esc(U.campTitle)}</h3><p class="adv-desc">${esc(U.campDesc)}</p><div class="adv-opts">`
+        + `<button class="pill-btn accent adv-opt" data-journal="advCamp" data-act="0">${esc(U.campRest)} · ${esc(U.campRestNote)}</button>`;
+      LK.DISHES.forEach((d, i) => {
+        if (craftBox.dishes[i] > 0) html += `<button class="pill-btn adv-opt" data-journal="advCamp" data-act="1" data-dish="${i}">${esc(d.name)} ${esc(U.eatBtn)} · ${esc(LK.effectLine(i))}</button>`;
+      });
+      html += `<button class="pill-btn adv-opt" data-journal="advCamp" data-act="2">${esc(U.campPass)}</button></div>`
+        + `<div class="small-note">${esc(U.campEat)}: ${esc(U.campEatNote)}</div>`;
+    } else if (kind === 'chest') {
+      html += `<h3 class="adv-title">${esc(U.chestTitle)}</h3><p class="adv-desc">${esc(U.chestDesc)}</p><div class="adv-opts">`
+        + `<button class="pill-btn accent adv-opt" data-journal="advChest">${esc(LX.CHEST_NAMES[LX.chestTier(t.marks)])} · ${esc(U.chestBtn)}</button></div>`;
+    }
+    html += `<div class="adv-foot"><button class="pill-btn small${advLeaveAsk ? ' album-go' : ''}" data-journal="advLeave">${esc(advLeaveAsk ? U.leaveSure : U.leaveBtn)}</button>`
+      + `<span class="small-note">${esc(U.rule)}</span></div>`;
+    return html + '</div>';
+  }
+  function advDoneHtml() {
+    const U = LX.UI, t = explore.trip, pl = LX.PLACES[t.place];
+    const c = pl.color;
+    let html = `<div class="adv-trip done${t.done === 1 ? ' clear' : ''}" style="--ac:rgb(${c[0]},${c[1]},${c[2]})">`
+      + `<canvas id="advCanvas" class="adv-canvas" width="440" height="120" data-place="${t.place}" data-step="${t.step}" data-done="${t.done}"></canvas>`
+      + `<h3 class="adv-title">${esc(LX.doneTitle(explore))}</h3>`;
+    const last = LX.lastLine(explore);
+    if (last && t.done !== 1) html += `<div class="adv-last ${t.last && (t.last.kind === 1 || t.last.ok) ? 'good' : 'bad'}">${esc(last)}</div>`;
+    html += `<ul class="album-list adv-result">${LX.doneLines(explore).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+    if (advLearned.length) html += `<div class="adv-line"><b>${esc(U.learnedHead)}</b>${esc(advLearned.join(' · '))}</div>`;
+    html += `<div class="adv-opts"><button class="pill-btn accent adv-opt" data-journal="advOk">${esc(U.okBtn)}</button></div>`;
+    return html + '</div>';
+  }
+  function advExploreHtml() {
+    const U = LX.UI;
+    if (explore.trip) return explore.trip.done === 0 ? advTripHtml() : advDoneHtml();
+    const today = advToday();
+    const ok = LN.clockOk(stars, today) && today >= explore.day;
+    const left = ok ? LX.prepLeft(explore, today) : 0;
+    let html = `<div class="journal-head"><b class="adv-prep">${esc(LX.prepLine(left))}</b><span class="small-note">${esc(ok ? U.prepNote : U.clock)}</span></div>`
+      + advMealPickHtml()
+      + '<div class="adv-cards">';
+    for (let p = 0; p < LX.PLACE_COUNT; p++) html += advPlaceCardHtml(p, left);
+    html += '</div>'
+      + `<div class="small-note">${esc(U.guardNote)} ${esc(U.rule)}</div>`
+      + `<div class="small-note">${esc(U.treasureNote)} (${LX.foundCount(explore)}/${LX.TREASURE_COUNT})</div>`;
+    return html;
+  }
+  function advStarHtml() {
+    const U = LN.UI, now = advNow(), tz = journalTzMin(), today = advToday();
+    const open = LN.nightOpen(stars, now, tz);
+    const row = LN.weekRow(today), wd = LN.weekday(today);
+    let html = `<div class="adv-star${open ? ' open' : ''}">`
+      + `<div class="adv-star-status">${esc(LN.statusLine(stars, now, tz))}</div>`;
+    if (LN.clockOk(stars, today) && LN.isMeteorDay(today)) html += `<div class="small-note">${esc(LN.nextAfter(today))}</div>`;
+    html += `<div class="adv-line"><b>${esc(U.weekHead)}</b></div><div class="adv-week">`
+      + row.map((on, i) => `<span class="adv-day${on ? ' on' : ''}${i === wd ? ' today' : ''}"><i>${esc(LN.WEEKDAYS[i])}</i><b>${on ? '★' : '·'}</b>${i === wd ? `<em>${esc(U.today)}</em>` : ''}</span>`).join('')
+      + '</div>';
+    if (open) {
+      // 별이 지나가는 동안에만 눈에 띄고, 오늘 밤의 소원을 모두 빌었으면 누를 수 없다.
+      const code = LN.wishCode(stars, now, tz);
+      html += `<div class="adv-opts"><button class="pill-btn${code === 0 ? ' accent' : ''} adv-opt" data-journal="advWish"${code === 4 ? ' disabled' : ''}>${esc(U.wishKey)} · ${LN.wishesTonight(stars, today)}/${LN.WISH_MAX}</button></div>`;
+    }
+    html += `<div class="adv-line"><b>${esc(U.beachHead)}</b>${esc(LN.beachLine(stars.beach.length))}`
+      + ` <button class="pill-btn small" data-journal="advBeach">${esc(U.beachBtn)}</button></div>`
+      + `<div class="small-note">${esc(U.rule)}</div>`
+      + `<div class="small-note">${esc(U.together)}</div>`;
+    return html + '</div>';
+  }
+  function advIngHtml(g) {
+    const have = g[0] === 0 ? craftBox.mats[g[1]] : LK.ingNames(g).reduce((s, name) => s + advBagHave(name), 0);
+    const enough = have >= g[2];
+    let note = '';
+    if (advIngKeeps(g)) note += ` <em>${esc(LK.UI.keepNote)}</em>`;
+    if (g[0] === 1 && advCropWanted(g[1])) note += ` <em class="warn">${esc(LK.UI.wantNote)}</em>`;
+    return `<span class="adv-ing${enough ? '' : ' lack'}">${g[0] === 0 ? advMatDot(g[1]) : ''}${esc(LK.ingLabel(g))} <i>(${have})</i>${note}</span>`;
+  }
+  function advRecipeHtml(kind, idx, prog) {
+    const U = LK.UI, r = LK.recipe(kind, idx);
+    if (!LK.known(kind, idx, prog)) {
+      return `<div class="adv-recipe unknown"><b>${esc(U.unknown)}</b><span class="small-note">${esc(LK.learnLine(kind, idx))}</span></div>`;
+    }
+    const code = LK.makeCode(craftBox, kind, idx, prog, advBagHave);
+    const have = kind === 0 ? `${craftBox.dishes[idx]}/${LK.DISH_MAX}` : String(advFurnOwned(r));
+    return `<div class="adv-recipe${code === 0 ? ' can' : ''}">`
+      + `<div class="adv-recipe-top"><b>${esc(r.name)}</b><span class="small-note">${esc(U.have)} ${have}</span></div>`
+      + `<div class="small-note">${esc(kind === 0 ? `${LK.effectLine(idx)} · ${U.effectFor}` : (r.indoor ? U.indoor : U.outdoor))}</div>`
+      + `<div class="adv-ings">${r.ing.map(advIngHtml).join('')}</div>`
+      + `<button class="pill-btn small accent" data-journal="advMake" data-kind="${kind}" data-idx="${idx}"${code === 0 ? '' : ' disabled'} title="${esc(code ? LK.makeFail(code) : '')}">${esc(U.makeBtn)}</button>`
+      + (code === 3 ? `<span class="small-note">${esc(U.full)}</span>` : '')
+      + '</div>';
+  }
+  function advCraftHtml() {
+    const U = LK.UI, prog = advProgress();
+    let html = `<h3 class="album-head">${esc(U.matHead)}</h3><div class="adv-mats">`;
+    LK.MATS.forEach((m, i) => {
+      const n = craftBox.mats[i];
+      html += `<div class="adv-mat${n > 0 ? '' : ' none'}">${advMatDot(i)}<b>${esc(m.name)}</b><span class="adv-mat-n">×${n}</span>`
+        + `<span class="small-note">${esc(m.from)}</span>`
+        + `<button class="pill-btn small" data-journal="advSell" data-mat="${i}"${n > 0 ? '' : ' disabled'}>${esc(U.sellBtn)} (${LK.matSellPrice(i, growth.intellect)}벨)</button></div>`;
+    });
+    html += `</div><div class="small-note">${esc(U.matNote)}</div>`
+      + `<h3 class="album-head">${esc(U.dishHead)}</h3><div class="adv-recipes">`;
+    for (let i = 0; i < LK.DISH_COUNT; i++) html += advRecipeHtml(0, i, prog);
+    html += `</div><div class="small-note">${esc(U.dishNote)}</div>`
+      + `<h3 class="album-head">${esc(U.furnHead)}</h3><div class="adv-recipes">`;
+    for (let i = 0; i < LK.FURN_COUNT; i++) html += advRecipeHtml(1, i, prog);
+    html += `</div><div class="small-note">${esc(U.furnNote)}</div>`;
+    return html;
+  }
+  /** 수첩의 모험 탭 */
+  function advHtml() {
+    const views = [LX.UI.view, LN.UI.view, LK.UI.view];
+    let html = '<div class="adv-views">'
+      + views.map((v, i) => `<button class="pill-btn small${advView === i ? ' active' : ''}" data-journal="advView" data-view="${i}">${esc(v)}</button>`).join('')
+      + `<span class="small-note adv-keys">${esc(LX.UI.keyNote)}</span></div>`;
+    if (journalFlash) html += `<div class="quest-flash ${journalFlash.good ? 'good' : 'bad'}">${esc(journalFlash.text)}</div>`;
+    return html + (advView === 1 ? advStarHtml() : advView === 2 ? advCraftHtml() : advExploreHtml());
+  }
+  function advRenderKey() {
+    const now = advNow(), tz = journalTzMin();
+    return [
+      advView, advMealPick, advLeaveAsk, advLearned, explore, craftBox, stars.beach, stars.wishes, stars.night, stars.seenDay,
+      advToday(), advView === 0 ? [growthStats6(), isIndoors ? '' : regionAt(player.x, player.y).id] : 0,
+      advView === 1 ? [LN.nightOpen(stars, now, tz), LN.isNight(now, tz), LN.wishCode(stars, now, tz)] : 0,
+      advView === 2 ? [journalBag(), inventory.length, ownedFurn, ownedIndoor, growth.intellect, journal.collection.keepNew] : 0,
+    ];
+  }
+  /** 모험 탭의 버튼 */
+  function advClick(act, b) {
+    const num = (k) => Number(b.dataset[k]);
+    if (act === 'advView') advSetView(num('view'));
+    else if (act === 'advMeal') { advMealPick = num('dish') >= 0 && craftBox.dishes[num('dish')] > 0 ? num('dish') : -1; audio.playSfx('pop'); renderJournalModal(); }
+    else if (act === 'advGo') advStart(num('place'));
+    else if (act === 'advVisit') advGoVisit(num('place'));
+    else if (act === 'advOpt') advChoose(num('opt'));
+    else if (act === 'advCamp') advCamp(num('act'), b.dataset.dish === undefined ? -1 : num('dish'));
+    else if (act === 'advChest') advOpenChest();
+    else if (act === 'advLeave') advLeave();
+    else if (act === 'advOk') advClose();
+    else if (act === 'advWish') advWish();
+    else if (act === 'advBeach') advGoBeach();
+    else if (act === 'advMake') advMake(num('kind'), num('idx'));
+    else if (act === 'advSell') advSellMat(num('mat'));
+  }
+  function advSetView(v) {
+    if (v !== 0 && v !== 1 && v !== 2) return;
+    advView = v; advLeaveAsk = false; journalFlash = null;
+    audio.playSfx('pop');
+    renderJournalModal();
+  }
+  /** X(탐험)·N(별똥별 밤)·K(제작·요리) 키. N 은 소원을 빌 수 있는 밤이면 바로 소원을 빈다. */
+  function advKey(view) {
+    if (view === 1 && !journalModalOpen() && advNightOpen() && !isIndoors) { advWish(); return; }
+    if (journalModalOpen() && journalTab === 4) {
+      if (advView === view) { audio.playSfx('pop'); closeModals(); } else advSetView(view);
+      return;
+    }
+    advView = view; advLeaveAsk = false;
+    if (journalModalOpen()) journalSetTab(4); else journalOpenModal(4);
+  }
+  /** '수첩' 버튼의 알림에 더할 것: 탐험을 한 번도 안 떠났을 때, 열어 보지 않은 결과가 있을 때 */
+  function advAlert() {
+    const today = advToday();
+    return (LN.clockOk(stars, today) && LX.alert(explore, today)) || (!!explore.trip && explore.trip.done !== 0);
+  }
+  /** 도구 줄 위의 소원 줄 (별똥별 밤의 밤 시간에만) */
+  function advTeaser() {
+    if (isIndoors || arena.spectating || musicPlay || !advNightOpen()) return null;
+    return LN.statusLine(stars, advNow(), journalTzMin());
+  }
+  function updateAdvHud() {
+    const el = arenaEl('starTeaser');
+    if (!el) return;
+    const teaser = advTeaser();
+    el.classList.toggle('hidden', !teaser);
+    if (teaser) {
+      setText(arenaEl('starTeaserText'), teaser);
+      const btn = arenaEl('btnWish');
+      if (btn) {
+        const code = LN.wishCode(stars, advNow(), journalTzMin());
+        btn.classList.toggle('accent', code === 0);
+        // 오늘 밤의 소원을 모두 빌었으면 누를 수 없다.
+        btn.disabled = code === 4;
+      }
+    }
+  }
+
+  // -- 그림 --
+  /** 탐험 창의 그림: 곳의 빛깔 바탕에 길과 내 캐릭터 (매 프레임) */
+  function advDrawScene() {
+    if (!journalModalOpen() || journalTab !== 4 || advView !== 0) return;
+    const cv = document.getElementById('advCanvas');
+    if (!cv || typeof cv.getContext !== 'function') return;
+    const place = Number(cv.dataset && cv.dataset.place) || 0, step = Number(cv.dataset && cv.dataset.step) || 0, done = Number(cv.dataset && cv.dataset.done) || 0;
+    const color = LX.PLACES[Math.max(0, Math.min(LX.PLACE_COUNT - 1, place))].color;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const w = Math.max(200, cv.clientWidth || 440), h = 120;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = albumRgb(color, 0.30); c.fillRect(0, 0, w, h);
+    // 먼 풍경: 곳마다 다른 실루엣
+    c.fillStyle = albumRgb(color, 0.55);
+    if (place === 0) { for (let i = 0; i < 5; i++) { const x = (i + 0.5) * w / 5; c.beginPath(); c.moveTo(x - 46, h - 26); c.lineTo(x, 18 + (i % 2) * 14); c.lineTo(x + 46, h - 26); c.closePath(); c.fill(); } }
+    else if (place === 1) { for (let i = 0; i < 4; i++) { const x = (i + 0.5) * w / 4; c.fillRect(x - 9, 34 + (i % 2) * 10, 18, h - 60 - (i % 2) * 10); c.fillRect(x - 15, 28 + (i % 2) * 10, 30, 8); } }
+    else if (place === 2) { for (let i = 0; i < 7; i++) { const x = (i + 0.5) * w / 7; c.beginPath(); c.arc(x, 40 + (i % 3) * 8, 26, 0, Math.PI * 2); c.fill(); c.fillRect(x - 4, 50, 8, h - 76); } }
+    else { c.beginPath(); c.moveTo(w * 0.2, h - 26); c.lineTo(w * 0.32, 46); c.lineTo(w * 0.74, 34); c.lineTo(w * 0.82, h - 26); c.closePath(); c.fill(); c.fillRect(w * 0.5 - 3, 8, 6, 40); c.beginPath(); c.moveTo(w * 0.5 + 3, 10); c.lineTo(w * 0.5 + 34, 20); c.lineTo(w * 0.5 + 3, 30); c.closePath(); c.fill(); }
+    // 바닥과 길
+    c.fillStyle = albumRgb(color, 0.78); c.fillRect(0, h - 26, w, 26);
+    const x0 = 34, x1 = w - 34, gy = h - 26;
+    c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 3; c.setLineDash([2, 7]); c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x0, gy + 9); c.lineTo(x1, gy + 9); c.stroke(); c.setLineDash([]);
+    for (let i = 0; i <= LX.STEP_CHEST; i++) {
+      const x = x0 + (x1 - x0) * i / LX.STEP_CHEST;
+      c.fillStyle = i < step || done === 1 ? '#fffaec' : 'rgba(255,255,255,0.45)';
+      c.beginPath(); c.arc(x, gy + 9, i === LX.STEP_CAMP || i === LX.STEP_CHEST ? 6 : 4.2, 0, Math.PI * 2); c.fill();
+    }
+    // 야영지의 모닥불
+    const campX = x0 + (x1 - x0) * LX.STEP_CAMP / LX.STEP_CHEST;
+    c.fillStyle = '#fc7e2e'; c.beginPath(); c.arc(campX, gy - 4 - Math.abs(Math.sin(elapsed * 6)) * 1.5, 5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffd35a'; c.beginPath(); c.arc(campX, gy - 3, 2.6, 0, Math.PI * 2); c.fill();
+    // 보물상자
+    c.fillStyle = '#a8713c'; c.fillRect(x1 - 11, gy - 12, 22, 14);
+    c.fillStyle = done === 1 ? '#ffe070' : '#d8a252'; c.fillRect(x1 - 11, gy - (done === 1 ? 20 : 15), 22, 5);
+    c.fillStyle = '#ffe070'; c.fillRect(x1 - 2, gy - 8, 4, 5);
+    // 내 캐릭터 (기력이 다했거나 돌아왔으면 길의 처음에 선다)
+    const at = done === 2 || done === 3 ? 0 : Math.min(LX.STEP_CHEST, step);
+    const px = x0 + (x1 - x0) * at / LX.STEP_CHEST;
+    c.save();
+    c.translate(px, gy + 4);
+    drawCharacterWithParts(c, 0, 0, player, 0.62, false);
+    c.restore();
+  }
+  /** 섬의 탐험 입구 그림 (길을 막지 않는다) */
+  function drawAdvTrail(p) {
+    const [px, py] = advTrailPos(p);
+    const pl = LX.PLACES[p];
+    ctx.fillStyle = 'rgba(20,30,40,0.16)'; ctx.beginPath(); ctx.ellipse(px, py + 4, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
+    if (p === 0) {
+      // 설산 동굴: 눈 덮인 바위와 푸르게 빛나는 입구
+      ctx.fillStyle = '#9aa8ba'; ctx.beginPath(); ctx.moveTo(px - 34, py + 4); ctx.lineTo(px - 22, py - 34); ctx.lineTo(px, py - 48); ctx.lineTo(px + 24, py - 32); ctx.lineTo(px + 34, py + 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f4f9fe'; ctx.beginPath(); ctx.moveTo(px - 22, py - 34); ctx.lineTo(px, py - 48); ctx.lineTo(px + 24, py - 32); ctx.lineTo(px + 10, py - 30); ctx.lineTo(px - 2, py - 38); ctx.lineTo(px - 12, py - 28); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#243a5c'; ctx.beginPath(); ctx.moveTo(px - 14, py + 4); ctx.lineTo(px - 14, py - 12); ctx.arc(px, py - 12, 14, Math.PI, 0); ctx.lineTo(px + 14, py + 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = `rgba(126,200,236,${(0.35 + 0.25 * Math.sin(elapsed * 2.2)).toFixed(2)})`; ctx.beginPath(); ctx.arc(px, py - 8, 8, 0, Math.PI * 2); ctx.fill();
+    } else if (p === 1) {
+      // 사막 유적: 무너진 아치와 쓰러진 기둥
+      ctx.fillStyle = '#c8a06a'; ctx.fillRect(px - 26, py - 40, 11, 44); ctx.fillRect(px + 15, py - 28, 11, 32);
+      ctx.fillStyle = '#b48c58'; ctx.fillRect(px - 30, py - 46, 19, 7); ctx.fillRect(px + 11, py - 33, 19, 6);
+      ctx.strokeStyle = '#c8a06a'; ctx.lineWidth = 8; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.arc(px - 2, py - 40, 19, Math.PI, Math.PI * 1.62); ctx.stroke();
+      ctx.fillStyle = '#d6b27c'; roundRect(px + 2, py - 4, 26, 8, 3); ctx.fill();
+      ctx.fillStyle = '#8a6a3e'; ctx.fillRect(px - 23, py - 30, 5, 2.5); ctx.fillRect(px - 23, py - 22, 5, 2.5); ctx.fillRect(px + 18, py - 20, 5, 2.5);
+    } else if (p === 2) {
+      // 깊은 숲: 속이 빈 큰 나무
+      ctx.fillStyle = '#7a5434'; roundRect(px - 18, py - 40, 36, 46, 9); ctx.fill();
+      ctx.fillStyle = '#3f7e44'; ctx.beginPath(); ctx.arc(px - 16, py - 44, 19, 0, Math.PI * 2); ctx.arc(px + 15, py - 46, 20, 0, Math.PI * 2); ctx.arc(px, py - 58, 21, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2a1c12'; ctx.beginPath(); ctx.moveTo(px - 9, py + 5); ctx.lineTo(px - 9, py - 12); ctx.arc(px, py - 12, 9, Math.PI, 0); ctx.lineTo(px + 9, py + 5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = `rgba(190,240,150,${(0.4 + 0.3 * Math.sin(elapsed * 2.6 + 1)).toFixed(2)})`; ctx.beginPath(); ctx.arc(px + 3, py - 10, 2.4, 0, Math.PI * 2); ctx.arc(px - 4, py - 3, 1.8, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // 난파선: 기울어진 선체와 돛대, 펄럭이는 깃발 조각
+      ctx.save(); ctx.translate(px, py); ctx.rotate(-0.16);
+      ctx.fillStyle = '#8a5c36'; ctx.beginPath(); ctx.moveTo(-34, -12); ctx.lineTo(34, -16); ctx.lineTo(24, 6); ctx.lineTo(-26, 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#6c4526'; ctx.fillRect(-28, -6, 52, 3);
+      ctx.fillStyle = '#5c3a20'; ctx.fillRect(-3, -60, 5, 48);
+      const wave = Math.sin(elapsed * 3) * 3;
+      ctx.fillStyle = '#e8eef2'; ctx.beginPath(); ctx.moveTo(2, -58); ctx.lineTo(24, -52 + wave); ctx.lineTo(2, -42); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#243a5c'; ctx.beginPath(); ctx.arc(-14, -4, 3.4, 0, Math.PI * 2); ctx.arc(8, -5, 3.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    // 이름표
+    ctx.font = 'bold 10.5px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+    const lw = ctx.measureText(pl.name).width + 14;
+    ctx.fillStyle = 'rgba(40,52,60,0.82)'; roundRect(px - lw / 2, py + 9, lw, 16, 6); ctx.fill();
+    ctx.fillStyle = '#fffaec'; ctx.fillText(pl.name, px, py + 21);
+    if (advNearTrail() === p && activeTool === 0 && !arena.spectating) {
+      ctx.fillStyle = '#ffe070'; ctx.beginPath(); ctx.arc(px, py - 70 + Math.sin(elapsed * 4) * 2, 4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  /** 해변에 놓인 별조각 */
+  function drawAdvFragment(spot) {
+    const [x, y] = advBeachPos(spot);
+    const tw = 0.5 + 0.5 * Math.sin(elapsed * 3.4 + spot * 1.7);
+    ctx.fillStyle = `rgba(255,236,150,${(0.22 + 0.22 * tw).toFixed(2)})`; ctx.beginPath(); ctx.arc(x, y - 4, 13 + tw * 3, 0, Math.PI * 2); ctx.fill();
+    drawAdvStarShape(ctx, x, y - 4, 7.5, '#f6ce54', '#fff6c8');
+  }
+  function drawAdvStarShape(c, x, y, r, fill, core) {
+    c.fillStyle = fill;
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 === 0 ? r : r * 0.45;
+      if (i === 0) c.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    c.closePath(); c.fill();
+    c.fillStyle = core; c.beginPath(); c.arc(x, y, r * 0.28, 0, Math.PI * 2); c.fill();
+  }
+  /** 별똥별 밤: 화면 위쪽의 밤하늘 띠와 지나가는 별똥별 ('시간' 버튼과 상관없이 실제 밤에만) */
+  function drawAdvSky(W, H) {
+    if (arena.spectating || !advNightOpen()) return;
+    // 섬 전체에 옅은 밤빛을 깔고, 위쪽 절반 가까이를 밤하늘로 물들인다.
+    ctx.fillStyle = 'rgba(16,24,70,0.22)'; ctx.fillRect(0, 0, W, H);
+    const sky = advSky(), bh = sky.band;
+    const g = ctx.createLinearGradient(0, 0, 0, bh);
+    g.addColorStop(0, 'rgba(12,18,58,0.9)'); g.addColorStop(0.55, 'rgba(22,34,90,0.5)'); g.addColorStop(1, 'rgba(22,34,84,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, bh);
+    for (let i = 0; i < 70; i++) {
+      const sx = ((i * 197 + 61) % 1000) / 1000 * W, sy = ((i * 331 + 17) % 1000) / 1000 * bh * 0.8;
+      const tw = 0.45 + 0.45 * Math.sin(elapsed * (1.2 + (i % 5) * 0.4) + i);
+      ctx.fillStyle = `rgba(255,250,224,${(tw * (1 - sy / bh)).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(sx, sy, i % 7 === 0 ? 2.2 : 1.4, 0, Math.PI * 2); ctx.fill();
+    }
+    // 별똥별: 위쪽 판들 바로 아래의 하늘 창을 지나간다 (판이나 소원 줄에 가리지 않는다).
+    const st = sky.star;
+    if (!st) return;
+    const { x: hx, y: hy, tx, ty, fade } = st;
+    const tail = ctx.createLinearGradient(tx, ty, hx, hy);
+    tail.addColorStop(0, 'rgba(255,244,190,0)'); tail.addColorStop(1, `rgba(255,244,190,${(0.95 * fade).toFixed(2)})`);
+    ctx.strokeStyle = tail; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = 'rgba(255,244,190,0.28)'; ctx.beginPath(); ctx.arc(hx, hy, st.r * 1.9, 0, Math.PI * 2); ctx.fill();
+    drawAdvStarShape(ctx, hx, hy, st.r, '#fff2b0', '#ffffff');
+    ctx.globalAlpha = 1;
+  }
+
+  /** 점검용: ?open=adventure&at=new|trip|camp|result|fail|star|beach|craft|items 로 꾸민 장면을 연다 (저장하지 않는다). */
+  function advOpenAtStart(at) {
+    const preset = at || '';
+    if (preset) saveDisabled = true;
+    let open = true;
+    if (preset === 'star') {
+      // 낮에 열어 봐도 별똥별 밤이 보이게, 모험의 시계만 다음 별똥별 밤의 밤 9시로 옮긴다.
+      const tz = journalTzMin(), real = LN.clampDay(LN.dayNo(Date.now(), tz));
+      const night = real + LN.daysToNext(real);
+      advNowShift = night * LN.DAY_MS + (LN.DAY_START_HOUR + 16) * 3600000 - tz * 60000 - Date.now();
+    }
+    const today = advToday();
+    advView = 0; advMealPick = -1; advLeaveAsk = false; advLearned = [];
+    if (preset) {
+      explore = LX.emptyState(); stars = LN.emptyState(); craftBox = LK.emptyState();
+      stars.seenDay = today; stars.settled = LN.lastBefore(today); stars.toldDay = today;
+      explore.day = today;
+    }
+    const stats = (v) => { STAT_KEYS.forEach(k => { growth[k] = v; }); };
+    /** 정해진 씨앗으로 걸음을 n 번 나아간다 (사건은 첫째 접근, 야영은 쉬기) */
+    const walk = (n) => {
+      for (let i = 0; i < n && explore.trip && explore.trip.done === 0; i++) {
+        const kind = LX.stepKind(explore);
+        if (kind === 'event') { const r = LX.choose(explore, 0, growthStats6()); if (r && r.mat >= 0) LK.addMat(craftBox, r.mat, 1); }
+        else if (kind === 'camp') LX.camp(explore, 0, -1);
+        else LX.openChest(explore);
+      }
+    };
+    if (preset === 'new') {
+      stats(25);
+      advStandAt(LX.PLACES[2].stand[0], LX.PLACES[2].stand[1], 'east');
+    } else if (preset === 'trip' || preset === 'camp') {
+      stats(preset === 'trip' ? 60 : 110);
+      craftBox.dishes[0] = 1; craftBox.dishes[4] = 2;
+      advStandAt(LX.PLACES[2].stand[0], LX.PLACES[2].stand[1], 'east');
+      LX.start(explore, 2, today, 2024, preset === 'trip' ? 4 : -1);
+      walk(preset === 'trip' ? 1 : 2);
+    } else if (preset === 'result') {
+      stats(999);
+      explore.clears = [1, 0, 2, 0]; explore.trips = 5; explore.camps = 5;
+      advStandAt(LX.PLACES[0].stand[0], LX.PLACES[0].stand[1], 'north');
+      // 큰 상자와 보물이 함께 나오는 씨앗을 찾는다.
+      for (let seed = 1; seed < 400; seed++) {
+        const probe = LX.normalize(JSON.parse(JSON.stringify(explore)));
+        LX.start(probe, 0, today, seed, -1);
+        while (probe.trip.done === 0) { const k = LX.stepKind(probe); if (k === 'event') LX.choose(probe, 0, growthStats6()); else if (k === 'camp') LX.camp(probe, 0, -1); else LX.openChest(probe); }
+        if (probe.trip.done === 1 && probe.trip.chest.tier === 2 && probe.trip.chest.treasure >= 0) { LX.start(explore, 0, today, seed, -1); break; }
+      }
+      if (!explore.trip) LX.start(explore, 0, today, 1, -1);
+      walk(5);
+      const before = LX.progress(LX.emptyState(), stars);
+      advOpenChest();
+      advLearned = LK.newlyKnown(before, advProgress()).map(([k, i]) => LK.recipe(k, i).name);
+      journalFlash = null;
+    } else if (preset === 'fail') {
+      stats(0);
+      advStandAt(LX.PLACES[0].stand[0], LX.PLACES[0].stand[1], 'north');
+      for (let seed = 1; seed < 400; seed++) {
+        const probe = LX.emptyState();
+        LX.start(probe, 0, today, seed, -1);
+        while (probe.trip.done === 0) { const k = LX.stepKind(probe); if (k === 'event') LX.choose(probe, 0, growthStats6()); else if (k === 'camp') LX.camp(probe, 2, -1); else LX.openChest(probe); }
+        if (probe.trip.done === 2 && probe.trip.loot.some(n => n > 0)) {
+          LX.start(explore, 0, today, seed, -1);
+          while (explore.trip.done === 0) { const k = LX.stepKind(explore); if (k === 'event') { const r = LX.choose(explore, 0, growthStats6()); if (r.mat >= 0) LK.addMat(craftBox, r.mat, 1); } else LX.camp(explore, 2, -1); }
+          break;
+        }
+      }
+      advSendHome();
+    } else if (preset === 'star') {
+      advView = 1;
+      stars.night = today; stars.wishes = 3; stars.together = 1; stars.wishTotal = 3;
+      advStandAt(LN.BEACH_VISIT[0], LN.BEACH_VISIT[1], 'village');
+      open = false;
+    } else if (preset === 'beach') {
+      advView = 1;
+      LN.place(stars, 5, 7);
+      stars.wishTotal = 4; stars.pickTotal = 2; craftBox.mats[LK.MAT.STAR] = 2;
+      advStandAt(LN.BEACH_VISIT[0], LN.BEACH_VISIT[1], 'village');
+      open = false;
+    } else if (preset === 'craft') {
+      advView = 2;
+      craftBox.mats = [14, 5, 4, 3, 6, 2]; craftBox.dishes = [1, 0, 2, 0, 5, 0, 1];
+      explore.trips = 9; explore.camps = 7; explore.clears = [1, 0, 3, 1];
+      stars.wishTotal = 6; stars.pickTotal = 5;
+      inventory = [];
+      farmGiveCrop(3, 0, 3); farmGiveCrop(1, 0, 2); farmGiveCrop(0, 0, 4); farmGiveCrop(2, 1, 2);
+      ['사과', '복숭아', '오렌지', '붕어', '붕어', '은어'].forEach(name => addItem(name, ITEM_BASE_PRICE.get(name) || 0));
+    } else if (preset === 'items') {
+      // 새 가구 6가지: 야외 셋은 마을 광장 옆에, 실내 셋은 방 한가운데에 놓는다.
+      [['logswing', 28, 28], ['starlantern', 30, 29], ['runecairn', 33, 29]].forEach(([kind, tx, ty]) => {
+        if (!isOutdoorTileOccupied(tx, ty) && canPlaceOutdoorFurnTile(tileAt(tx, ty))) furniture.push({ tx, ty, kind, custom: true });
+      });
+      house.items = house.items.filter(it => !(it.ty === 3 && it.tx >= 2 && it.tx <= 7));
+      [['starmobile', 3], ['icelamp', 5], ['seachime', 7]].forEach(([kind, tx]) => { house.items.push({ tx, ty: 3, kind }); });
+      advStandAt(30.5, 30.2, 'village');
+      open = false;
+    }
+    player.bubble = null; player.emote = null;
+    updateStatusHud();
+    if (open) { journalTab = 4; journalSay = null; if (preset !== 'result') journalFlash = null; openModal('modalJournal'); }
+    updateJournalHud();
+    updateAdvHud();
   }
 
   // ---- 남쪽 섬마을 음악당: 악기 여섯 가지 · 자유 연주 · 곡 공연 · 숙련도 ----
@@ -5714,6 +6600,7 @@
     }
     if (vIdx >= 0) { talkToVillager(vIdx); return; }
     if (farmNearWhat()) { farmTalkKeeper(); return; }
+    if (advHandTrail() >= 0) { advOpenTrail(); return; }
     for (const c of cottages) {
       if (Math.hypot((c.tx + 1) * TILE - player.x, (c.ty + 1.8) * TILE - player.y) < 76) {
         if (c.isHome) { toggleHouse(); return; }
@@ -5744,6 +6631,7 @@
       if (festNearHost()) return FS.HINT_HOST;
       if (musicNearNpc()) return MU.HINT_NPC;
       if (journalNearKeeper()) return LC.HINT_KEEPER;
+      if (advHandTrail() >= 0) return LX.UI.hint;
       const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
       const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
       const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
@@ -5906,6 +6794,8 @@
       if ((e.code === 'KeyT' || e.code === 'KeyB') && !e.repeat && journalModalOpen()) { journalKey(e.code === 'KeyT' ? 0 : 1); return; }
       // L: 수첩의 앨범 (T·B 와 같은 규칙)
       if (e.code === 'KeyL' && !e.repeat && journalModalOpen()) { journalKey(3); return; }
+      // X·N·K: 수첩의 모험 탭 (탐험 · 별똥별 밤 · 제작·요리)
+      if ((e.code === 'KeyX' || e.code === 'KeyN' || e.code === 'KeyK') && !e.repeat && journalModalOpen()) { advKey(e.code === 'KeyX' ? 0 : e.code === 'KeyN' ? 1 : 2); return; }
       return;
     }
     keys[e.code] = true;
@@ -5919,6 +6809,8 @@
     if ((e.code === 'KeyT' || e.code === 'KeyB') && !e.repeat) { journalKey(e.code === 'KeyT' ? 0 : 1); return; }
     // L: 수첩의 앨범 (어디서든)
     if (e.code === 'KeyL' && !e.repeat) { journalKey(3); return; }
+    // X: 탐험, N: 별똥별 밤(빌 수 있으면 바로 소원), K: 제작·요리 (어디서든)
+    if ((e.code === 'KeyX' || e.code === 'KeyN' || e.code === 'KeyK') && !e.repeat) { advKey(e.code === 'KeyX' ? 0 : e.code === 'KeyN' ? 1 : 2); return; }
     if (!isIndoors && e.code === 'KeyV' && !e.repeat) { arenaToggleSpectate(); return; }
     if (!isIndoors && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); performAction(); }
     if (!isIndoors && e.code.startsWith('Digit')) {
@@ -6016,6 +6908,12 @@
       journalTalkKeeper();
       return;
     }
+    // 가까이 있는 탐험 입구를 직접 눌러도 탐험 수첩이 열린다.
+    const trail = advNearTrail();
+    if (trail >= 0) {
+      const [ax, ay] = advTrailPos(trail);
+      if (Math.hypot(wx - ax, wy - (ay - 22)) < 44) { advOpenTrail(); return; }
+    }
     if (Math.hypot(wx - player.x, wy - player.y) < 58) performAction();
     else player.walkTarget = { x: wx, y: wy };
   });
@@ -6075,7 +6973,8 @@
   document.getElementById('btnHouse').addEventListener('click', toggleHouse);
   document.getElementById('btnTime').addEventListener('click', () => {
     timeIdx = (timeIdx + 1) % TIMES.length; audio.playSfx('pop'); updateStatusHud();
-    showToast(`시간대가 '${TIMES[timeIdx].label}'으로 바뀌었어요!`);
+    // 별똥별 밤에는 하늘이 그대로 밤이다: 낮이 되었다고 말하지 않는다 (섬의 빛깔은 예전처럼 바뀐다).
+    showToast(advSkyLabel() ? LN.UI.timeToast : `시간대가 '${TIMES[timeIdx].label}'으로 바뀌었어요!`);
   });
   document.getElementById('btnSound').addEventListener('click', () => {
     const muted = audio.toggleMute();
@@ -6337,6 +7236,14 @@
     if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
   });
   document.getElementById('modalJournal').addEventListener('click', journalClick);
+  // 별똥별 밤의 소원 줄
+  {
+    const wishBtn = document.getElementById('btnWish');
+    if (wishBtn) wishBtn.addEventListener('click', (e) => {
+      advWish();
+      if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+    });
+  }
   document.getElementById('festivalBody').addEventListener('click', (e) => {
     const b = e.target.closest ? e.target.closest('[data-fest]') : null;
     if (!b) return;
@@ -7169,6 +8076,7 @@
     musicTick(dt);
     journalTick(dt);
     endingTick();
+    advTick(dt);
     if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
     if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
@@ -7533,6 +8441,9 @@
     drawList.push({ y: STAGE_Y - STAGE_HH, draw: drawFestStageBack });
     drawList.push({ y: host.y, draw: drawHost });
     drawList.push({ y: sol.y, draw: drawSol });
+    // 탐험 입구 네 곳과 해변의 별조각
+    for (let p = 0; p < LX.PLACE_COUNT; p++) drawList.push({ y: advTrailPos(p)[1], draw: () => drawAdvTrail(p) });
+    stars.beach.forEach(spot => drawList.push({ y: advBeachPos(spot)[1], draw: () => drawAdvFragment(spot) }));
     if (musicVisible) {
       drawList.push({ y: MUSIC_STAGE_Y - MUSIC_STAGE_HH, draw: drawMusicStageBack });
       drawList.push({ y: musician.y, draw: drawMusician });
@@ -7594,6 +8505,8 @@
     ctx.restore();
 
     if (tod.tint) { ctx.fillStyle = tod.tint; ctx.fillRect(0, 0, W, H); }
+    // 별똥별 밤의 밤하늘 띠 (실제 밤 시간에만. '시간' 버튼과는 상관없다)
+    drawAdvSky(W, H);
     // 투기장의 타격 효과·떠오르는 숫자·현수막은 시간대 색조 위에 또렷하게 얹고, 관전 중이면 화면 연출을 더한다.
     if (arenaVisible) {
       ctx.save(); applyCamera();
@@ -7622,7 +8535,8 @@
 
     // Windows
     for (const wx of [ox + rw * 0.27, ox + rw * 0.73]) {
-      ctx.fillStyle = '#8ad4f8'; roundRect(wx - 32, oy - wallH + 16, 64, 46, 6); ctx.fill();
+      // 별똥별 밤에는 위쪽 글이 밤이라고 말하므로, 창밖도 밤이다.
+      ctx.fillStyle = advRoomWindow(); roundRect(wx - 32, oy - wallH + 16, 64, 46, 6); ctx.fill();
       ctx.strokeStyle = '#f6f0e4'; ctx.lineWidth = 4; ctx.stroke();
     }
 
@@ -7694,6 +8608,36 @@
         }
         ctx.strokeStyle = '#4a3a2a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px + ox, py + oy - 4); ctx.lineTo(px + ox, py + oy + 4); ctx.stroke();
       }
+    }
+    // ---- 제작·요리로 만드는 실내 가구 (데스크톱 render.rs 의 draw_indoor_item 과 같은 모양) ----
+    else if (kind === 'starmobile') {
+      // 별조각 모빌: 받침대에 걸린 별 셋이 천천히 흔들린다
+      ctx.fillStyle = '#8a5c36'; roundRect(px - 12, py + 10, 24, 6, 3); ctx.fill();
+      ctx.fillRect(px - 1.5, py - 30, 3, 41);
+      ctx.strokeStyle = '#8a5c36'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(px - 18, py - 28); ctx.lineTo(px + 18, py - 28); ctx.stroke();
+      [[-16, 10, 5], [0, 16, 6.5], [16, 8, 5]].forEach(([dx, len, r], k) => {
+        const sw = Math.sin(elapsed * 1.8 + k * 1.9) * 2.4;
+        ctx.strokeStyle = '#d8c8a0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px + dx, py - 28); ctx.lineTo(px + dx + sw, py - 28 + len); ctx.stroke();
+        drawAdvStarShape(ctx, px + dx + sw, py - 28 + len + r, r, '#f6ce54', '#fff6c8');
+      });
+    } else if (kind === 'icelamp') {
+      // 얼음 수정 등: 받침 위의 푸른 수정이 은은하게 빛난다
+      const tw = 0.5 + 0.5 * Math.sin(elapsed * 2.4);
+      ctx.fillStyle = `rgba(150,214,246,${(0.22 + 0.14 * tw).toFixed(2)})`; ctx.beginPath(); ctx.arc(px, py - 8, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#6e7c8c'; roundRect(px - 13, py + 8, 26, 8, 3); ctx.fill();
+      ctx.fillStyle = '#7ec8ec'; ctx.beginPath(); ctx.moveTo(px, py - 30); ctx.lineTo(px + 10, py - 8); ctx.lineTo(px + 6, py + 9); ctx.lineTo(px - 6, py + 9); ctx.lineTo(px - 10, py - 8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#d2f0fc'; ctx.beginPath(); ctx.moveTo(px, py - 30); ctx.lineTo(px + 3, py - 8); ctx.lineTo(px, py + 9); ctx.lineTo(px - 6, py + 9); ctx.lineTo(px - 10, py - 8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#a6dcf4'; ctx.beginPath(); ctx.moveTo(px + 12, py - 10); ctx.lineTo(px + 17, py + 2); ctx.lineTo(px + 13, py + 9); ctx.lineTo(px + 8, py + 9); ctx.closePath(); ctx.fill();
+    } else if (kind === 'seachime') {
+      // 바다 유리 풍경: 가로대에 매달린 바다 유리 조각들
+      ctx.fillStyle = '#8a5c36'; roundRect(px - 12, py + 10, 24, 6, 3); ctx.fill();
+      ctx.fillRect(px - 20, py - 30, 3, 41); ctx.fillRect(px + 17, py - 30, 3, 41);
+      ctx.fillStyle = '#a47044'; roundRect(px - 22, py - 33, 44, 5, 2.5); ctx.fill();
+      ['#58c4b0', '#7ec8ec', '#9adcb4', '#58c4b0'].forEach((col, k) => {
+        const dx = -12 + k * 8, len = 9 + (k % 2) * 7, sw = Math.sin(elapsed * 2.2 + k * 1.4) * 1.8;
+        ctx.strokeStyle = '#d8c8a0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px + dx, py - 28); ctx.lineTo(px + dx + sw, py - 28 + len); ctx.stroke();
+        ctx.fillStyle = col; roundRect(px + dx + sw - 3, py - 28 + len, 6, 12, 3); ctx.fill();
+      });
     }
   }
   /** 나뭇잎 모양 (육각 잎 + 잎맥). 한정 물건과 박물관 장식에 쓴다. c = 그릴 곳 */
@@ -7801,6 +8745,32 @@
       ctx.fillStyle = '#c8573c'; ctx.beginPath(); ctx.moveTo(px - 14, py - 38); ctx.lineTo(px, py - 50); ctx.lineTo(px + 14, py - 38); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#5a3a22'; ctx.beginPath(); ctx.arc(px, py - 30, 4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#5aa8e0'; ctx.beginPath(); ctx.arc(px + 9, py - 46, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+    // ---- 제작·요리로 만드는 야외 가구 (데스크톱 render.rs 의 draw_furniture 와 같은 모양) ----
+    else if (f.kind === 'logswing') {
+      // 통나무 그네 의자: 기둥 둘 · 가로대 · 줄에 매달린 통나무 자리
+      const sw = Math.sin(elapsed * 1.6 + f.tx) * 2.2;
+      ctx.fillStyle = '#8a5c36'; ctx.fillRect(px - 22, py - 38, 5, 44); ctx.fillRect(px + 17, py - 38, 5, 44);
+      ctx.fillStyle = '#a47044'; roundRect(px - 25, py - 42, 50, 6, 3); ctx.fill();
+      ctx.strokeStyle = '#e8dcc0'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(px - 12, py - 36); ctx.lineTo(px - 12 + sw, py - 12); ctx.moveTo(px + 12, py - 36); ctx.lineTo(px + 12 + sw, py - 12); ctx.stroke();
+      ctx.fillStyle = '#c08a56'; roundRect(px - 16 + sw, py - 13, 32, 8, 4); ctx.fill();
+      ctx.fillStyle = '#8a5c36'; ctx.beginPath(); ctx.arc(px - 16 + sw, py - 9, 4, 0, Math.PI * 2); ctx.arc(px + 16 + sw, py - 9, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (f.kind === 'starlantern') {
+      // 별빛 랜턴: 나무 기둥 위의 유리 등, 안에서 별이 반짝인다
+      const tw = 0.5 + 0.5 * Math.sin(elapsed * 3 + f.tx * 1.3);
+      ctx.fillStyle = `rgba(255,236,150,${(0.18 + (glow ? 0.22 : 0.08) + 0.1 * tw).toFixed(2)})`; ctx.beginPath(); ctx.arc(px, py - 30, 22 + tw * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8a5c36'; ctx.fillRect(px - 2.5, py - 18, 5, 24);
+      ctx.fillStyle = '#5c3a20'; roundRect(px - 9, py - 20, 18, 4, 2); ctx.fill(); roundRect(px - 7, py - 44, 14, 4, 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,250,224,0.82)'; roundRect(px - 8, py - 40, 16, 20, 3); ctx.fill();
+      drawAdvStarShape(ctx, px, py - 30, 5.5, '#f6ce54', '#fff6c8');
+    } else if (f.kind === 'runecairn') {
+      // 옛 문양 돌탑: 돌 세 개를 쌓고 문양을 새겼다
+      ctx.fillStyle = '#b89464'; roundRect(px - 18, py - 10, 36, 16, 6); ctx.fill();
+      ctx.fillStyle = '#c8a06a'; roundRect(px - 13, py - 23, 26, 14, 6); ctx.fill();
+      ctx.fillStyle = '#d6b27c'; roundRect(px - 8, py - 33, 16, 11, 5); ctx.fill();
+      ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(px, py - 16, 3.6, 0, Math.PI * 2); ctx.moveTo(px - 10, py - 2); ctx.lineTo(px - 4, py - 6); ctx.lineTo(px + 2, py - 2); ctx.lineTo(px + 8, py - 6); ctx.stroke();
     }
   }
 
@@ -8111,6 +9081,9 @@
     } else if (params.get('open') === 'album' || params.get('open') === 'rival') {
       // ?open=album (수첩의 앨범 탭), &at=new|ready|ending|confirm|full, ?open=rival (도전 탭의 라이벌 띠)
       albumOpenAtStart(params.get('open'), params.get('at'));
+    } else if (params.get('open') === 'adventure') {
+      // ?open=adventure (수첩의 모험 탭), &at=new|trip|camp|result|fail|star|beach|craft|items
+      advOpenAtStart(params.get('at'));
     } else if (saveNotice) {
       // 저장을 읽지 못했거나 일부를 고쳐 읽었으면: 무슨 일이 있었고 원본을 어디에 두었는지 먼저 알린다.
       saveOpenModal();
@@ -8136,7 +9109,7 @@
   // 자동 점검(tools/web_smoke.mjs)이 게임 규칙을 직접 불러 볼 수 있게 하는 훅. 평소에는 아무 일도 하지 않는다.
   if (typeof window.__LEAF_TEST__ === 'function') {
     window.__LEAF_TEST__({
-      B, player, trees, flowers, furniture, butterflies, villagers, drops: () => drops, ACTIVITIES, CONTESTS, TILE,
+      B, player, timeIdx: () => timeIdx, roomWindow: advRoomWindow, trees, flowers, furniture, butterflies, villagers, drops: () => drops, ACTIVITIES, CONTESTS, TILE,
       state: () => ({ growth, bells, inventory, ownedFurn, ownedIndoor, house, profile, fishing, activeTool, schedActiveSlot, isIndoors, seasonIdx, growthTab, farmReadyAt }),
       setBells: (v) => { bells = v; },
       patchGrowth: (patch) => { Object.assign(growth, patch); },
@@ -8199,6 +9172,19 @@
         newGeneration: endingNewGeneration, html: albumHtml, openAtStart: albumOpenAtStart, normalizeGrowth,
         rivalAfter: rivalAfterContest, rivalReply, rivalSay: () => rivalSay, rivalStrip: rivalStripHtml, setJournal: (patch) => { Object.assign(journal, patch); },
       },
+      // 모험: 탐험 수행 · 별똥별 밤 · 제작·요리
+      LX, LN, LK,
+      adv: {
+        explore: () => explore, stars: () => stars, craft: () => craftBox,
+        set: (e, st, c) => { explore = LX.normalize(e); stars = LN.normalize(st); craftBox = LK.normalize(c); },
+        now: advNow, today: advToday, shift: (ms) => { advNowShift = ms; }, view: () => advView, setView: advSetView, key: advKey,
+        start: advStart, choose: advChoose, camp: advCamp, openChest: advOpenChest, leave: advLeave, close: advClose,
+        visit: advGoVisit, nearTrail: advNearTrail, handTrail: advHandTrail, sky: advSky, skyLabel: advSkyLabel, openTrail: advOpenTrail, inRegion: advInRegion, mealPick: (d) => { advMealPick = d; },
+        wish: advWish, nightOpen: advNightOpen, onRemoteSparkle: advOnRemoteSparkle, goBeach: advGoBeach, pickNear: advPickNear,
+        dayCheck: advDayCheck, tick: advTick, make: advMake, sell: advSellMat, shakePine: advShakePine, bagHave: advBagHave,
+        cropWanted: advCropWanted, alert: advAlert, teaser: advTeaser, updateHud: updateAdvHud, html: advHtml, click: advClick,
+        openAtStart: advOpenAtStart, progress: advProgress, learned: () => advLearned, beachPos: advBeachPos, trailPos: advTrailPos,
+      },
       // 투기장 관전 모드
       S,
       arena: {
@@ -8226,7 +9212,9 @@
     updateFestHud();
     updateMusicHud();
     updateJournalHud();
+    updateAdvHud();
     albumDrawScene();
+    advDrawScene();
     rivalDrawFaces();
     const profEl = document.getElementById('modalProfile');
     if (profEl && !profEl.classList.contains('hidden')) {
