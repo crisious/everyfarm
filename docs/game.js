@@ -15,6 +15,8 @@
   const MU = window.LeafMusic;
   const LC = window.LeafCollection;
   const LD = window.LeafDaily;
+  const LE = window.LeafEnding;
+  const LR = window.LeafRival;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -754,6 +756,10 @@
       farmQuest: defaultFarmQuest(),
       festival: defaultFestival(),
       music: MU.emptyState(),
+      // 섬에서의 300일 발표회 진행 상태 (안내를 받았는가 · 미룬 날 · 연 날 · 본 엔딩)
+      run: LE.emptyRun(),
+      // 콘테스트 종목별 라이벌과의 인연
+      rivals: LR.normalize(null),
       balanceVer: BALANCE_VER,
     };
   }
@@ -806,11 +812,16 @@
     out.farmQuest = normalizeFarmQuest(g.farmQuest, now);
     out.festival = normalizeFestival(g.festival, now);
     out.music = MU.normalizeState(g.music);
+    // 발표회 진행 상태와 라이벌 인연: 없거나 모양이 틀리면 그 부분만 새것으로 읽는다.
+    out.run = LE.normalizeRun(g.run);
+    out.rivals = LR.normalize(g.rivals);
     out.balanceVer = g.balanceVer;
     return out;
   }
 
   let growth = normalizeGrowth(saved?.growth);
+  // 성장 엔딩 앨범 (세대 번호·본 엔딩·지난 기록): 수첩처럼 육성 기록과 따로 저장된다. 앨범이 생기기 전의 저장에는 없다.
+  let album = LE.normalizeAlbum(saved?.album);
   // 밸런스 개편 전에 저장한 데이터로 이어서 할 때 한 번만 안내한다 (안내는 화면이 준비된 뒤에 띄운다).
   const cameFromOldBalance = !!saved?.growth && saved.growth.balanceVer !== BALANCE_VER;
   growth.balanceVer = BALANCE_VER;
@@ -1016,7 +1027,7 @@
         name: player.name, shirt: player.shirt, hat: player.hat,
         bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
         profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
-        placedFurniture, plantedFlowers, journal,
+        placedFurniture, plantedFlowers, journal, album,
       }));
     } catch (_) {}
   }
@@ -1763,7 +1774,7 @@
     audio.playSfx('door');
     updateStatusHud();
     questFlash = { text: FQ.MSG_VISIT, good: true };
-    showToast(FQ.MSG_VISIT);
+    showToast(FQ.MSG_VISIT + journalVisit());
     refreshQuestModalIfOpen();
   }
 
@@ -2302,7 +2313,7 @@
     audio.playSfx('door');
     updateStatusHud();
     festFlash = { text: FS.MSG_VISIT, good: true };
-    showToast(FS.MSG_VISIT);
+    showToast(FS.MSG_VISIT + journalVisit());
     refreshFestivalModalIfOpen();
   }
 
@@ -2682,7 +2693,7 @@
   function journalDonatable() { return LC.donatable(journal.collection.state, journalBag()); }
   /** '수첩' 버튼의 금빛 점: 기증할 것이 있음 · 오늘의 판을 아직 안 봄 · 솔과 인사 전 */
   function journalAlert() {
-    return journalKeeperAlert() || journal.daily.seenDayNo !== journal.daily.dayNo;
+    return journalKeeperAlert() || journal.daily.seenDayNo !== journal.daily.dayNo || albumAlert();
   }
   /** 솔 머리 위와 미니맵의 금빛 표시: 기증할 것이 있거나 아직 인사 전 */
   function journalKeeperAlert() { return !journal.collection.met || journalDonatable().length > 0; }
@@ -2758,12 +2769,27 @@
         saveProgress();
       }
     }
-    // 걸어서 지역을 넘으면 이 프레임의 지역 도착 안내가 적는다. 여기서는 빠른 이동처럼 그 안내가 없는 경우만 챙긴다.
+    // 걸어서 지역을 넘으면 이 프레임의 지역 도착 안내가, 빠른 이동과 '…으로 이동' 버튼은 그 자리의 안내가 '섬 한 바퀴'를 함께 적는다.
+    // 여기는 그 밖의 길(꾸민 장면 등)로 새 지역에 서 있게 된 경우만 챙긴다. 그때도 지역 안내(관전·농장 안내)를 빼놓지 않는다.
     const here = regionAt(player.x, player.y);
     if (here.id === lastRegionId) {
       const note = journalVisit();
-      if (note) showToast(`${here.name}에 도착했어요!${note}`);
+      if (note) showToast(regionArriveText(here) + note);
     }
+  }
+  /** 지역에 걸어서 도착했을 때의 안내 (서쪽은 관전하는 법, 동쪽은 농장 퀘스트 안내가 붙는다) */
+  function regionArriveText(reg) {
+    return reg.id === 'west'
+      ? `${reg.name}에 도착했어요! V 키로 투기장 경기를 관전해 보세요!`
+      : reg.id === 'east' ? `${reg.name}에 도착했어요!${FQ.arriveNote(farmQ().chapter)}`
+        : `${reg.name}에 도착했어요!`;
+  }
+  /** 세계 지도의 빠른 이동으로 도착했을 때의 안내 */
+  function regionTravelText(reg) {
+    return reg.id === 'west'
+      ? `${reg.name}으로 이동했어요! V 키나 "투기장 관전하기" 버튼으로 경기를 관전해 보세요!`
+      : reg.id === 'east' ? `${reg.name}으로 이동했어요!${FQ.arriveNote(farmQ().chapter)}`
+        : `${reg.name}으로 이동했어요!`;
   }
   /**
    * 지금 서 있는 지역을 '섬 한 바퀴'에 적고, 안내 끝에 붙일 말을 돌려준다 (달라진 게 없으면 빈 글).
@@ -2824,7 +2850,7 @@
     audio.playSfx('door');
     updateStatusHud();
     journalFlash = { text: LC.MSG_VISIT, good: true };
-    showToast(LC.MSG_VISIT);
+    showToast(LC.MSG_VISIT + journalVisit());
     refreshJournalModalIfOpen();
   }
 
@@ -2957,7 +2983,7 @@
   function refreshJournalModalIfOpen() { if (journalModalOpen()) renderJournalModal(); }
   /** 수첩 창을 그 탭으로 연다 (tab 을 주지 않으면 마지막에 본 탭). */
   function journalOpenModal(tab) {
-    if (tab === 0 || tab === 1 || tab === 2) journalTab = tab;
+    if (tab === 0 || tab === 1 || tab === 2 || tab === 3) journalTab = tab;
     journalSay = null;
     journalFlash = null;
     audio.playSfx('pop');
@@ -2965,13 +2991,13 @@
   }
   /** 수첩 창의 탭을 바꾼다. */
   function journalSetTab(tab) {
-    if (tab !== 0 && tab !== 1 && tab !== 2) return;
+    if (tab !== 0 && tab !== 1 && tab !== 2 && tab !== 3) return;
     journalTab = tab;
     journalFlash = null;
     audio.playSfx('pop');
     renderJournalModal();
   }
-  /** T(할 일)·B(도감) 키: 닫혀 있으면 그 탭으로 열고, 그 탭을 보고 있으면 닫고, 다른 탭이면 그 탭으로 바꾼다. */
+  /** T(할 일)·B(도감)·L(앨범) 키: 닫혀 있으면 그 탭으로 열고, 그 탭을 보고 있으면 닫고, 다른 탭이면 그 탭으로 바꾼다. */
   function journalKey(tab) {
     if (!journalModalOpen()) journalOpenModal(tab);
     else if (journalTab === tab) { audio.playSfx('pop'); closeModals(); }
@@ -2986,6 +3012,7 @@
       journalTab === 0 ? Math.ceil(LD.secsUntilNext(Date.now(), journalTzMin()) / 60) : 0,
       journalTab === 2 ? LD.SHOP.map(it => (it.type === 0 ? 0 : journalFurnOwned(it))) : 0,
       journalSay, journalFlash && journalFlash.text, journalCatOpen,
+      journalTab === 3 ? albumRenderKey() : 0,
     ]);
   }
   function journalBarHtml(value, max) {
@@ -3106,7 +3133,7 @@
     const U = LD.UI;
     setText(arenaEl('journalTitle'), U.title);
     setHtml(arenaEl('journalStamps'), `${JOURNAL_STAMP_SVG}<b>${journal.stamps}</b>`);
-    const tabs = [[U.tabTasks, U.tabTasksShort], [U.tabBook, U.tabBookShort], [U.tabShop, U.tabShopShort]];
+    const tabs = [[U.tabTasks, U.tabTasksShort], [U.tabBook, U.tabBookShort], [U.tabShop, U.tabShopShort], [LE.UI.tab, LE.UI.tabShort]];
     setHtml(arenaEl('journalTabs'), tabs.map(([long, short], i) =>
       `<button class="pill-btn journal-tab${journalTab === i ? ' active' : ''}" data-journal="tab" data-tab="${i}">`
       + `<span class="long">${esc(long)}</span><span class="short">${esc(short)}</span></button>`).join(''));
@@ -3119,10 +3146,10 @@
     if (LC.setsReady(journal.collection.state, journal.collection.sets).length && journalGrantSets().length) saveProgress();
     const body = arenaEl('journalBody');
     if (body) body.className = `modal-body journal-body tab${journalTab}`;
-    setHtml(body, journalTab === 0 ? journalTasksHtml() : journalTab === 1 ? journalBookHtml() : journalShopHtml());
+    setHtml(body, journalTab === 0 ? journalTasksHtml() : journalTab === 1 ? journalBookHtml() : journalTab === 2 ? journalShopHtml() : albumHtml());
     journalLastKey = journalRenderKey();
   }
-  /** 수첩 창 안의 버튼 (탭·기증·모두 기증·이동·교환·계절 바꾸기·갈래 펼치기) */
+  /** 수첩 창 안의 버튼 (탭·기증·모두 기증·이동·교환·계절 바꾸기·갈래 펼치기·앨범) */
   function journalClick(e) {
     const b = e.target && e.target.closest ? e.target.closest('[data-journal]') : null;
     if (!b) return;
@@ -3133,6 +3160,11 @@
     else if (act === 'visit') journalGoVisit();
     else if (act === 'buy') journalBuy(Number(b.dataset.item));
     else if (act === 'season') festOpenModal();
+    else if (act === 'albumHold') endingHold();
+    else if (act === 'albumLater') endingSnooze();
+    else if (act === 'albumView') endingSetView(Number(b.dataset.view));
+    else if (act === 'albumStay') endingStay();
+    else if (act === 'albumNewGen') endingNewGeneration();
     else if (act === 'cat') {
       const cat = Number(b.dataset.cat);
       if (cat >= 0 && cat < journalCatOpen.length) { journalCatOpen[cat] = !journalCatOpen[cat]; audio.playSfx('pop'); renderJournalModal(); }
@@ -3275,6 +3307,403 @@
     updateStatusHud();
     if (preset === 'room') { if (!isIndoors) toggleHouse(); }
     else if (openWindow) { journalTab = tab; journalSay = null; journalFlash = null; openModal('modalJournal'); }
+    updateJournalHud();
+  }
+
+  // ---- 성장 엔딩·앨범 · 콘테스트 라이벌 ----
+  // 규칙·표·문구는 ending.js(LeafEnding) · rival.js(LeafRival)에 있고, 여기서는 게임 상태·화면·소리와 잇는다.
+  // 앨범(album)은 수첩처럼 육성 기록과 따로 저장되고, 발표회 진행 상태(growth.run)와 라이벌 인연(growth.rivals)은
+  // 육성 기록과 함께 저장되고 함께 처음으로 돌아간다. 데스크톱 버전의 src/ending_app.rs 와 같은 일을 한다.
+
+  /** 앨범 탭에서 지금 보는 것: 0 앨범, 1 엔딩 장면, 2 새 세대 확인 */
+  let albumView = 0;
+  /** 라이벌이 방금 답으로 돌려준 말 (종목별, 없으면 지금 상황에 맞는 한마디를 보여 준다) */
+  let rivalSay = [null, null, null, null];
+
+  function growthStats6() { return STAT_KEYS.map(k => growth[k]); }
+  function endingDay() { return Math.min(growth.day, 9999999); }
+  /** 지금의 육성 기록에서 엔딩 판정에 쓰는 값을 모은다. */
+  function endingInput() {
+    const legend = B.LEAGUES[B.LEAGUES.length - 1].name;
+    const maxPoints = B.FRIEND_POINTS_PER_HEART * B.FRIEND_MAX_HEARTS;
+    return {
+      stats: growthStats6(),
+      bestFriends: growth.friendship.filter(p => p >= maxPoints).length,
+      trophies: growth.trophies.length,
+      cups: growth.contestLeague.reduce((a, b) => a + b, 0)
+        + CONTESTS.filter(c => growth.trophies.includes(`${c.name} ${legend} 우승`)).length,
+      champion: growth.trophies.includes('투기장 챔피언 격파'),
+      farmChapter: growth.farmQuest.chapter,
+      farmOrders: growth.farmQuest.ordersDone,
+      festGold: growth.festival.best.filter(b => b >= FS.GOLD_MEDAL).length,
+      musicXp: Math.max(0, ...growth.music.xp),
+      rivalTop: LR.topCount(growth.rivals),
+    };
+  }
+  /** 라이벌 네 명의 단계 코드 (0~4) */
+  function endingRv() { return growth.rivals.map(b => LR.code(b)); }
+  /** '수첩' 버튼에 금빛 점을 켤 것인가 (발표회를 열 수 있고 미뤄 두지 않았을 때) */
+  function albumAlert() { return LE.alert(endingDay(), growth.run); }
+  /**
+   * 발표회를 열 수 있게 된 것을 한 번만 알린다 (이미 300일을 넘긴 예전 저장도 여기서 알린다).
+   * 알리기만 하고, 아무것도 열거나 바꾸지 않는다.
+   */
+  function endingTick() {
+    if (growth.run.invited || !albumAlert() || arena.spectating) return;
+    // 다른 안내가 떠 있으면 그 안내가 사라진 뒤에 알린다.
+    if (!toastEl.classList.contains('hidden')) return;
+    growth.run.invited = true;
+    addChat(LE.UI.tabShort, LE.MSG_INVITE, true);
+    showToast(LE.MSG_INVITE, 6000);
+    saveProgress();
+  }
+  /** 앨범 탭의 '발표회 열기': 엔딩을 정해 앨범에 적는다. 처음 본 엔딩이면 벨과 스탬프를 준다. */
+  function endingHold() {
+    const day = endingDay();
+    if (!LE.ready(day, growth.run)) { journalTell(LE.MSG_NOT_READY, false); return null; }
+    const ending = LE.choose(endingInput());
+    const ex = LE.exFlags(LC.isComplete(journal.collection.state), bells);
+    const first = LE.hold(album, growth.run, day, ending, growthStats6(), endingRv(), ex);
+    if (first) {
+      bells += LE.FIRST_BELLS;
+      journal.stamps = LD.addStamps(journal.stamps, LE.FIRST_STAMPS);
+    }
+    pushDiary(LE.holdDiary(day, ending));
+    albumView = 1;
+    audio.playSfx('fanfare');
+    player.emote = { kind: 'sparkle', t: 4 };
+    if (!isIndoors) launchFireworks();
+    const msg = LE.holdToast(ending, first);
+    addChat(LE.UI.tabShort, msg, true);
+    // 엔딩은 정해진 자리에서 바로 저장한다 (창을 닫거나 새로고침해도 앨범에 남는다).
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
+    journalTell(msg, true);
+    return { ending, first };
+  }
+  /** 앨범 탭의 '나중에': 알림만 미룬다. */
+  function endingSnooze() {
+    const day = endingDay();
+    LE.snooze(growth.run, day);
+    audio.playSfx('pop');
+    saveProgress();
+    journalTell(LE.snoozeToast(day), true);
+  }
+  /** 앨범 탭의 보기를 바꾼다 (엔딩 장면과 확인 화면은 이번 세대에 발표회를 연 뒤에만). */
+  function endingSetView(view) {
+    audio.playSfx('pop');
+    journalFlash = null;
+    if (view > 0 && growth.run.ending < 0) { albumView = 0; journalTell(LE.MSG_NEED_ENDING, false); return; }
+    albumView = view === 1 || view === 2 ? view : 0;
+    refreshJournalModalIfOpen();
+  }
+  /** 엔딩 장면의 '이 섬에서 계속 지내기': 아무것도 바꾸지 않는다. */
+  function endingStay() {
+    albumView = 0;
+    audio.playSfx('pop');
+    journalTell(LE.MSG_STAY, true);
+  }
+  /** 확인 화면의 'n세대로 시작하기'. 확인 화면을 보고 있을 때만 실행된다. */
+  function endingNewGeneration() {
+    if (growth.run.ending < 0) { albumView = 0; journalTell(LE.MSG_NEED_ENDING, false); return false; }
+    if (albumView !== 2) { albumView = 2; refreshJournalModalIfOpen(); return false; }
+    resetGrowthState(true);
+    const msg = LE.genToast(album.gen);
+    addChat(LE.UI.tabShort, msg, true);
+    journalTell(msg, true);
+    return true;
+  }
+
+  /** 단계 보상을 준다 (벨 · 그 종목 주 능력치 · 3단계면 트로피). 안내 글의 목록을 돌려준다. */
+  function rivalGrant(k, due) {
+    const notes = [];
+    for (const st of due) {
+      const [giftBells, giftStat] = LR.gift(st);
+      bells += giftBells;
+      addStat(LR.PRIMARY[k], giftStat);
+      if (st >= 3) addTrophy(LR.RIVALS[k].trophy);
+      pushDiary(LR.stageDiary(k, growth.rivals[k], st));
+      notes.push(LR.stageToast(k, growth.rivals[k], st));
+    }
+    return notes;
+  }
+  /**
+   * 콘테스트가 끝난 뒤: 그 종목 라이벌과의 인연에 적고, 라이벌의 한마디를 채팅에 남긴다.
+   * 단계가 올라 보상을 받았으면 그 안내를 돌려준다 (없으면 빈 글). 승패·상금은 이미 정해진 뒤다.
+   */
+  function rivalAfterContest(k, won) {
+    const notes = rivalGrant(k, LR.afterMatch(growth.rivals[k], won));
+    rivalSay[k] = null;
+    addChat(LR.RIVALS[k].name, LR.line(k, growth.rivals[k]));
+    for (const n of notes) addChat(LR.UI.head, n, true);
+    return notes.length ? ` ${notes[notes.length - 1]}` : '';
+  }
+  /** 라이벌 띠의 답 버튼 (0 우정, 1 승부) */
+  function rivalReply(k, choice) {
+    const b = growth.rivals[k];
+    if (!b) return false;
+    const c = choice === 1 ? 1 : 0;
+    const due = LR.reply(b, c);
+    if (!due) return false;
+    const notes = rivalGrant(k, due);
+    const line = LR.replyLine(k, c);
+    rivalSay[k] = line;
+    addChat(LR.RIVALS[k].name, line);
+    for (const n of notes) addChat(LR.UI.head, n, true);
+    if (notes.length) { audio.playSfx('fanfare'); showToast(notes[notes.length - 1]); }
+    else audio.playSfx('chat');
+    saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
+    return true;
+  }
+  /** 라이벌의 겉모습 (캐릭터 그리기에 넘길 모양) */
+  function rivalLook(k) {
+    const r = LR.RIVALS[k];
+    return { bodyStyle: r.look[0], hat: r.look[1], facePart: r.look[2], backPart: r.look[3], scarfStyle: r.look[4] };
+  }
+  /** 도전 탭 종목 카드 안의 라이벌 띠: 얼굴 · 단계와 전적 · 예상 점수 · 한마디 · (답을 기다릴 때) 답 버튼 두 개 */
+  function rivalStripHtml(k, rivalBase) {
+    const b = growth.rivals[k];
+    const say = rivalSay[k] || LR.line(k, b);
+    return '<div class="rival-strip">'
+      + '<div class="rival-row">'
+      + `<canvas class="rival-face" width="38" height="46" data-rival="${k}"></canvas>`
+      + '<div class="rival-text">'
+      + `<b class="rival-head">${esc(LR.headLine(k, b))}</b>`
+      + `<div class="small-note">${esc(LR.rangeLine(rivalBase))} · ${esc(LR.bondLine(b))}</div>`
+      + `<div class="rival-say">"${esc(say)}"</div>`
+      + '</div></div>'
+      + (b.pending
+        ? '<div class="rival-replies">'
+          + `<button class="pill-btn small" data-rival-reply="${k}" data-choice="0">${esc(LR.UI.friendBtn)}</button>`
+          + `<button class="pill-btn small" data-rival-reply="${k}" data-choice="1">${esc(LR.UI.rivalBtn)}</button>`
+          + '</div>'
+        : '')
+      + '</div>';
+  }
+  /** 화면에 보이는 라이벌 얼굴 칸을 그린다 (매 프레임). */
+  function rivalDrawFaces() {
+    const modal = document.getElementById('modalGrowth');
+    if (!modal || modal.classList.contains('hidden') || growthTab !== 2 || typeof document.querySelectorAll !== 'function') return;
+    for (const cv of document.querySelectorAll('#growthPanelChallenge canvas.rival-face')) {
+      const k = Number(cv.dataset.rival);
+      if (!LR.RIVALS[k] || typeof cv.getContext !== 'function') continue;
+      const c = cv.getContext('2d');
+      c.clearRect(0, 0, cv.width, cv.height);
+      drawCharacterWithParts(c, cv.width / 2, cv.height - 3, rivalLook(k), 0.62, false);
+    }
+  }
+
+  function albumRenderKey() {
+    return [albumView, growth.day, growth.run, album.gen, album.seen, album.records.length, growth.rivals, bells >= LE.RICH_BELLS];
+  }
+  function albumRgb(c, keep) {
+    const mix = (v) => Math.round(255 - (255 - v) * keep);
+    return `rgb(${mix(c[0])},${mix(c[1])},${mix(c[2])})`;
+  }
+  /** 이번 세대의 엔딩 (엔딩 장면에 쓴다). 아직 발표회를 열지 않았으면 null */
+  function albumEnding() {
+    const run = growth.run;
+    if (run.ending < 0) return null;
+    const idx = Math.min(run.ending, LE.FALLBACK);
+    // 이번 세대의 발표회 기록 (앨범의 마지막 줄). 맞는 줄이 없으면 지금 상태로 보여 준다.
+    const last = album.records[album.records.length - 1];
+    const rec = last && last.ending === idx ? last : { gen: album.gen, day: run.heldDay, ending: idx, rv: endingRv(), ex: 0 };
+    const e = LE.ENDINGS[idx];
+    const epilogue = [0, 1, 2, 3].map(k => LR.epilogueLine(k, rec.rv[k])).filter(Boolean).concat(LE.extraLines(rec.ex));
+    return { idx, title: LE.endingTitle(idx), sub: LE.recordLine(rec), color: e.color, lines: e.lines, epilogue, legacyLine: LE.legacyLine(idx) };
+  }
+  function albumEndingHtml(e) {
+    const U = LE.UI;
+    return `<div class="album-scene" style="--ac:${albumRgb(e.color, 1)};--ac-soft:${albumRgb(e.color, 0.34)}">`
+      + `<div class="small-note">${esc(U.endingHead)}</div>`
+      + `<canvas id="albumCanvas" class="album-canvas" width="440" height="150" data-color="${e.color.join(',')}"></canvas>`
+      + `<h3 class="album-title">${esc(e.title)}</h3>`
+      + `<div class="small-note">${esc(e.sub)}</div>`
+      + `<div class="album-lines">${e.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>`
+      + (e.epilogue.length
+        ? `<h3 class="album-head">${esc(U.epilogueHead)}</h3><ul class="album-list">${e.epilogue.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
+        : '')
+      + `<div class="album-legacy">${esc(e.legacyLine)}</div>`
+      + '<div class="album-actions">'
+      + `<button class="pill-btn accent" data-journal="albumStay">${esc(U.stayBtn)}</button>`
+      + `<button class="pill-btn" data-journal="albumView" data-view="2">${esc(U.newGenBtn)}</button>`
+      + '</div>'
+      + `<div class="small-note">${esc(U.stayNote)}</div>`
+      + '</div>';
+  }
+  function albumConfirmHtml() {
+    const U = LE.UI;
+    const list = (cls, head, items) => `<div class="album-box ${cls}"><b>${esc(head)}</b><ul class="album-list">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+    return '<div class="album-confirm">'
+      + `<h3 class="album-title">${esc(U.confirmTitle)}</h3>`
+      + `<div class="small-note">${esc(U.confirmNote)}</div>`
+      + `<div class="album-two">${list('keep', U.keepHead, LE.KEEP)}${list('clear', U.clearHead, LE.CLEAR)}</div>`
+      + `<div class="album-legacy">${esc(LE.startLine(album.seen))}</div>`
+      + `<div class="small-note">${esc(U.legacyNote)}</div>`
+      + '<div class="album-actions">'
+      + `<button class="pill-btn album-go" data-journal="albumNewGen">${esc(LE.genButton(album.gen))}</button>`
+      + `<button class="pill-btn" data-journal="albumView" data-view="0">${esc(U.cancelBtn)}</button>`
+      + '</div>'
+      + '</div>';
+  }
+  /** 수첩의 앨범 탭: 발표회 초대장 · 엔딩 14칸 · 지난 기록 · 라이벌 요약, 그리고 엔딩 장면과 새 세대 확인 화면 */
+  function albumHtml() {
+    const U = LE.UI, run = growth.run, day = endingDay();
+    const ending = albumEnding();
+    const view = ending ? albumView : 0;
+    let html = journalFlash ? `<div class="quest-flash ${journalFlash.good ? 'good' : 'bad'}">${esc(journalFlash.text)}</div>` : '';
+    if (view === 1) return html + albumEndingHtml(ending);
+    if (view === 2) return html + albumConfirmHtml();
+    let btns = '';
+    if (LE.ready(day, run)) {
+      btns += `<button class="pill-btn accent" data-journal="albumHold">${esc(U.holdBtn)}</button>`;
+      if (LE.alert(day, run)) btns += `<button class="pill-btn" data-journal="albumLater">${esc(U.laterBtn)}</button>`;
+    }
+    if (ending) {
+      btns += `<button class="pill-btn" data-journal="albumView" data-view="1">${esc(U.viewBtn)}</button>`
+        + `<button class="pill-btn" data-journal="albumView" data-view="2">${esc(U.newGenBtn)}</button>`;
+    }
+    html += '<div class="album-invite">'
+      + `<h3>${esc(U.inviteTitle)}</h3>`
+      + `<div class="album-invite-line">${esc(LE.inviteLine(day, run))}</div>`
+      + (btns ? `<div class="album-actions">${btns}</div>` : '')
+      + `<div class="small-note">${esc(U.inviteNote)}</div>`
+      + '</div>'
+      + `<div class="album-gen"><b>${esc(LE.genLine(album.gen, album.seen))}</b><div class="small-note">${esc(U.legacyNote)}</div></div>`
+      + `<h3 class="album-head">${esc(U.gridHead)}</h3>`
+      + '<div class="album-grid">'
+      + LE.ENDINGS.map((e, i) => {
+        const seen = album.seen[i] > 0;
+        return `<div class="album-cell${seen ? ' seen' : ''}" style="--ac:${albumRgb(e.color, 1)};--ac-soft:${albumRgb(e.color, 0.22)}">`
+          + `<div class="album-cell-top"><span class="album-dot"></span><b>${esc(seen ? e.name : U.unknown)}</b>`
+          + (seen ? `<span class="small-note">${esc(LE.seenText(album.seen[i]))}</span>` : '')
+          + '</div>'
+          + `<div class="album-cell-sub">${esc(seen ? e.cond : e.hint)}</div>`
+          + '</div>';
+      }).join('')
+      + '</div>'
+      + `<h3 class="album-head">${esc(U.recordHead)}</h3>`
+      + (album.records.length
+        ? `<ul class="album-list">${album.records.slice().reverse().map(r => `<li>${esc(LE.recordLine(r))}</li>`).join('')}</ul>`
+        : `<div class="small-note">${esc(U.noRecord)}</div>`)
+      + `<h3 class="album-head">${esc(U.rivalHead)}</h3>`
+      + `<ul class="album-list">${growth.rivals.map((b, k) => `<li>${esc(LR.summaryLine(k, b))}</li>`).join('')}</ul>`;
+    return html;
+  }
+  /** 엔딩 장면의 그림: 엔딩 빛깔 바탕에 나뭇잎 훈장과 내 캐릭터 (매 프레임) */
+  function albumDrawScene() {
+    if (!journalModalOpen() || journalTab !== 3) return;
+    const cv = document.getElementById('albumCanvas');
+    if (!cv || typeof cv.getContext !== 'function') return;
+    const color = String((cv.dataset && cv.dataset.color) || '140,200,140').split(',').map(Number);
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const w = Math.max(200, cv.clientWidth || 440), h = 150;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    const main = albumRgb(color, 1);
+    c.fillStyle = albumRgb(color, 0.34);
+    c.fillRect(0, 0, w, h);
+    // 바닥의 언덕
+    c.fillStyle = albumRgb(color, 0.58);
+    c.beginPath(); c.arc(w / 2, h + 150, 210, 0, Math.PI * 2); c.fill();
+    // 나뭇잎 훈장: 리본 두 가닥 · 꽃잎 모양 테두리 · 둥근 판
+    const cx = w / 2, cy = 62;
+    [[-15, albumRgb(color, 0.86)], [15, main]].forEach(([dx, col]) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.moveTo(cx + dx - 11, cy + 22); c.lineTo(cx + dx + 11, cy + 22); c.lineTo(cx + dx * 1.9 + 9, cy + 74);
+      c.lineTo(cx + dx * 1.9, cy + 64); c.lineTo(cx + dx * 1.9 - 9, cy + 74);
+      c.closePath(); c.fill();
+    });
+    c.fillStyle = main;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + elapsed * 0.15;
+      c.beginPath(); c.arc(cx + Math.cos(a) * 40, cy + Math.sin(a) * 40, 11, 0, Math.PI * 2); c.fill();
+    }
+    c.beginPath(); c.arc(cx, cy, 40, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#fffaec';
+    c.beginPath(); c.arc(cx, cy, 31, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = albumRgb(color, 0.8); c.lineWidth = 1.6; c.stroke();
+    // 반짝이
+    c.fillStyle = 'rgba(255,255,255,0.82)';
+    for (let i = 0; i < 7; i++) {
+      const x = w * (0.08 + 0.14 * i), y = 22 + ((i * 37) % 60);
+      const r = 1.6 + (Math.sin(elapsed * 2.2 + i * 1.7) * 0.5 + 0.5) * 2.2;
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    }
+    drawCharacterWithParts(c, cx, h - 8, player, 1.5, false);
+  }
+
+  /** 점검용 장면에 쓰는 인연 (받을 보상은 이미 받은 것으로 둔다) */
+  function albumPresetBond(friend, rivalry, wins, losses, pending, lastWon) {
+    const b = { met: true, wins, losses, friend, rivalry, pending, lastWon, gift: 0 };
+    b.gift = LR.stage(b);
+    return b;
+  }
+  /** 300일차의 감성 집중 육성 기록 (데스크톱 버전 `preset_growth` 와 같은 값) */
+  function albumPresetGrowth() {
+    const g = defaultGrowth();
+    Object.assign(g, { day: 300, stamina: 240, intellect: 150, artistry: 962, charm: 610, social: 370, grace: 420, stress: 22 });
+    g.contestLeague = [2, 1, 0, 1];
+    g.trophies = [
+      '예술·음악 콩쿠르 새싹컵 우승', '예술·음악 콩쿠르 브론즈컵 우승', '매력·기품 콘테스트 새싹컵 우승', '현자 지식 퀴즈 대회 새싹컵 우승',
+      LR.RIVALS[0].trophy,
+    ];
+    g.rivals = [
+      albumPresetBond(18, 3, 5, 2, false, true), albumPresetBond(6, 3, 2, 1, false, false), LR.emptyBond(),
+      albumPresetBond(6, 12, 2, 4, false, false),
+    ];
+    g.run.invited = true;
+    return g;
+  }
+  /**
+   * 화면 점검용: 주소 끝에 ?open=album 을 적으면 수첩의 앨범 탭을 연 채로 시작한다.
+   * &at=new|ready|ending|confirm|full 을 덧붙이면 그 장면으로 꾸민다. ?open=rival 은 육성 창의 도전 탭에
+   * 라이벌 띠가 여러 상태로 보이게 꾸민다. 꾸민 장면에서는 저장하지 않으므로 실제 진행 상황은 그대로다.
+   */
+  function albumOpenAtStart(what, at) {
+    if (what === 'rival') {
+      saveDisabled = true;
+      growth = albumPresetGrowth();
+      growth.day = 46;
+      growth.contestTickets = 2;
+      growth.rivals[0] = albumPresetBond(6, 0, 2, 1, true, true);
+      growthTab = 2;
+      updateStatusHud();
+      openModal('modalGrowth');
+      return;
+    }
+    const preset = at || '';
+    if (preset) saveDisabled = true;
+    if (preset === 'new') {
+      album = LE.emptyAlbum();
+      growth = defaultGrowth();
+      growth.day = 37;
+    } else if (preset === 'ready') {
+      album = LE.emptyAlbum();
+      growth = albumPresetGrowth();
+    } else if (preset === 'ending' || preset === 'confirm') {
+      album = LE.emptyAlbum();
+      growth = albumPresetGrowth();
+      bells = 9000;
+      const first = LE.hold(album, growth.run, 300, LE.choose(endingInput()), growthStats6(), endingRv(), LE.exFlags(false, bells));
+      if (first) { bells += LE.FIRST_BELLS; journal.stamps = LD.addStamps(journal.stamps, LE.FIRST_STAMPS); }
+      albumView = preset === 'ending' ? 1 : 2;
+    } else if (preset === 'full') {
+      growth = albumPresetGrowth();
+      growth.day = 64;
+      const a = LE.emptyAlbum(), run = LE.emptyRun();
+      for (let i = 0; i < LE.COUNT; i++) {
+        a.gen = 1 + Math.floor(i / 3);
+        LE.hold(a, run, 300 + (i % 3) * 20, (i * 5) % LE.COUNT, [0, 0, 0, 0, 0, 0], [0, 0, 0, 0], 0);
+      }
+      a.gen = 5;
+      album = a;
+    }
+    journalTab = 3; journalSay = null; journalFlash = null;
+    updateStatusHud();
+    openModal('modalJournal');
     updateJournalHud();
   }
 
@@ -5465,6 +5894,8 @@
       if (e.code === 'KeyM' && !e.repeat && musicModalOpen()) { musicToggleModal(); return; }
       // T·B: 수첩 창이 열려 있으면 같은 탭의 키는 닫고, 다른 탭의 키는 그 탭으로 바꾼다.
       if ((e.code === 'KeyT' || e.code === 'KeyB') && !e.repeat && journalModalOpen()) { journalKey(e.code === 'KeyT' ? 0 : 1); return; }
+      // L: 수첩의 앨범 (T·B 와 같은 규칙)
+      if (e.code === 'KeyL' && !e.repeat && journalModalOpen()) { journalKey(3); return; }
       return;
     }
     keys[e.code] = true;
@@ -5476,6 +5907,8 @@
     if (e.code === 'KeyF' && !e.repeat) { festToggleModal(); return; }
     // T: 수첩의 오늘의 할 일, B: 수첩의 도감 (어디서든)
     if ((e.code === 'KeyT' || e.code === 'KeyB') && !e.repeat) { journalKey(e.code === 'KeyT' ? 0 : 1); return; }
+    // L: 수첩의 앨범 (어디서든)
+    if (e.code === 'KeyL' && !e.repeat) { journalKey(3); return; }
     if (!isIndoors && e.code === 'KeyV' && !e.repeat) { arenaToggleSpectate(); return; }
     if (!isIndoors && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); performAction(); }
     if (!isIndoors && e.code.startsWith('Digit')) {
@@ -5762,10 +6195,8 @@
         camX = player.x; camY = player.y;
         player.walkTarget = null; fishing = null; lastRegionId = reg.id;
         audio.playSfx('door'); updateStatusHud(); closeModals();
-        showToast(reg.id === 'west'
-          ? `${reg.name}으로 이동했어요! V 키나 "투기장 관전하기" 버튼으로 경기를 관전해 보세요!`
-          : reg.id === 'east' ? `${reg.name}으로 이동했어요!${FQ.arriveNote(farmQ().chapter)}`
-            : `${reg.name}으로 이동했어요!`);
+        // '섬 한 바퀴'를 이 안내에 함께 적는다 (따로 적으면 그 안내가 관전·농장 안내를 덮어쓴다).
+        showToast(regionTravelText(reg) + journalVisit());
       };
       card.appendChild(btn);
       list.appendChild(card);
@@ -6069,6 +6500,7 @@
         + `<div class="small-note">점수 = ${c.formula}</div>`
         + `<div>내 점수 약 ${Math.round(base * mult)} vs 라이벌 약 ${Math.round(lg.rival)} · 예상 승률 ${pct(chance)}%</div>`
         + `<div class="gold-text">우승 +${lg.prize}벨 · ${STAT_NAMES[pi]}+${B.CONTEST_WIN_PRIMARY} · 참가상 ${B.contestConsolation(lg.prize)}벨</div>`
+        + rivalStripHtml(k, lg.rival)
         + '</div>';
     }).join('');
 
@@ -6117,7 +6549,7 @@
       + `<div class="diary-box">${growth.diary.slice(-14).map(l => `<div>• ${esc(l)}</div>`).join('')}</div>`
       + '<div class="reset-row">'
       + `<button class="chip-btn${armed ? ' danger' : ''}" data-reset-growth>${armed ? '정말 처음부터 다시 할까요? (한 번 더 누르면 실행)' : '처음부터 다시 육성하기'}</button>`
-      + '<span class="small-note">능력치·리그·랭크·우정·농장 퀘스트·축제 기록·악기 숙련도·트로피·일기만 처음으로 돌아가요. 벨과 수집품, 가구, 산 악기는 그대로예요.</span>'
+      + `<span class="small-note">${esc(LE.UI.resetNote)}</span>`
       + '</div>';
     const box = document.querySelector('#growthPanelDiary .diary-box');
     if (box) box.scrollTop = box.scrollHeight;
@@ -6147,6 +6579,8 @@
   document.getElementById('growthPanelChallenge').addEventListener('click', (e) => {
     const f = e.target.closest ? e.target.closest('[data-fest-open]') : null;
     if (f) { festOpenModal(); return; }
+    const r = e.target.closest ? e.target.closest('[data-rival-reply]') : null;
+    if (r) { rivalReply(Number(r.dataset.rivalReply), Number(r.dataset.choice)); return; }
     const b = e.target.closest ? e.target.closest('[data-contest]') : null;
     if (b) enterContest(Number(b.dataset.contest));
   });
@@ -6162,10 +6596,26 @@
 
   /** 육성 기록만 처음으로 되돌린다 (벨·수집품·가구는 그대로). */
   function resetGrowth() {
+    resetGrowthState(false);
+    showToast('육성 기록을 처음부터 다시 시작했어요! (벨·수집품·가구·악기·수첩은 그대로예요)');
+  }
+  /**
+   * 육성 기록을 처음으로 돌리고 저장한다 (안내는 부른 쪽이 한다).
+   * newGen = 앨범의 '새 세대 시작' (세대 번호가 오른다). 어느 쪽이든 앨범의 유산이 시작 능력치에 더해진다.
+   */
+  function resetGrowthState(newGen) {
     // 벨로 산 악기는 가구처럼 그대로 둔다 (숙련도·최고 기록은 육성 기록이라 처음으로).
     const keepInstruments = growth.music.owned.slice();
+    if (newGen) album.gen = LE.nextGen(album.gen);
     growth = defaultGrowth();
     growth.music.owned = growth.music.owned.map((o, i) => o || keepInstruments[i] === true);
+    // 앨범의 유산을 시작 능력치에 더한다 (엔딩을 본 적 없으면 0).
+    const leg = LE.legacy(album.seen);
+    STAT_KEYS.forEach((k, i) => { growth[k] += leg[i]; });
+    if (newGen) growth.diary[0] = LE.genDiary(album.gen, album.seen);
+    else { const line = LE.legacyDiary(album.seen); if (line) pushDiary(line); }
+    albumView = 0;
+    rivalSay = [null, null, null, null];
     schedActiveSlot = -1;
     schedSlotTimer = 0;
     resetArmedUntil = 0;
@@ -6181,7 +6631,6 @@
     // 나뭇잎 수첩(도감·기증·스탬프·오늘의 할 일)은 재산이라 그대로 둔다. 이미 채운 박물관 세트의 트로피만 다시 단다.
     journalRestoreTrophies();
     saveProgress(); refreshGrowthModalIfOpen(); refreshJournalModalIfOpen();
-    showToast('육성 기록을 처음부터 다시 시작했어요! (벨·수집품·가구·악기·수첩은 그대로예요)');
   }
 
   /** 콘테스트 참가 (종목 번호 0~3). 참가권 1장을 쓰고, 종목별 현재 리그의 라이벌과 점수를 겨룬다. */
@@ -6231,7 +6680,9 @@
       addChat('콘테스트', msg, true);
       audio.playSfx('pop');
     }
-    showToast(msg + festRecord(FS.EV.CONTEST, 1) + journalEvent(LD.TASK.CONTEST, 1));
+    // 그 종목의 라이벌과의 인연에 적는다 (승패·상금은 위에서 이미 정해졌다).
+    const rivalNote = rivalAfterContest(k, score >= rival);
+    showToast(msg + festRecord(FS.EV.CONTEST, 1) + journalEvent(LD.TASK.CONTEST, 1) + rivalNote);
     saveProgress(); updateStatusHud(); refreshGrowthModalIfOpen();
   }
 
@@ -6508,6 +6959,7 @@
     festTick(dt);
     musicTick(dt);
     journalTick(dt);
+    endingTick();
     if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
     if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
@@ -6724,11 +7176,7 @@
     if (curReg.id !== lastRegionId) {
       lastRegionId = curReg.id;
       updateStatusHud();
-      const visitNote = journalVisit();
-      showToast((curReg.id === 'west'
-        ? `${curReg.name}에 도착했어요! V 키로 투기장 경기를 관전해 보세요!`
-        : curReg.id === 'east' ? `${curReg.name}에 도착했어요!${FQ.arriveNote(farmQ().chapter)}`
-          : `${curReg.name}에 도착했어요!`) + visitNote);
+      showToast(regionArriveText(curReg) + journalVisit());
     }
   }
 
@@ -7451,6 +7899,9 @@
     } else if (params.get('open') === 'journal' || params.get('open') === 'museum') {
       // ?open=journal (수첩 창), ?open=museum (박물관 앞), &at=new|mid|donate|full|shop|done (items · room 은 한정 물건 점검용)
       journalOpenAtStart(params.get('open') === 'journal', params.get('at'));
+    } else if (params.get('open') === 'album' || params.get('open') === 'rival') {
+      // ?open=album (수첩의 앨범 탭), &at=new|ready|ending|confirm|full, ?open=rival (도전 탭의 라이벌 띠)
+      albumOpenAtStart(params.get('open'), params.get('at'));
     } else if (journalSeeded >= 0) {
       // 수첩이 처음 생긴 날: 가방에 있던 수집품을 도감에 옮겨 적었다고 알린다.
       showToast(LC.seedToast(journalSeeded), 5200);
@@ -7521,6 +7972,14 @@
         teaser: journalTeaser, updateHud: updateJournalHud, renderModal: renderJournalModal, openAtStart: journalOpenAtStart,
         partLocked: journalPartLocked, queue: () => journalQueue, give: (name, n = 1) => { let note = ''; for (let i = 0; i < n; i++) note = addItem(name, ITEM_BASE_PRICE.get(name) || 0) || note; return note; },
       },
+      // 성장 엔딩·앨범 · 콘테스트 라이벌
+      LE, LR,
+      ending: {
+        album: () => album, setAlbum: (a) => { album = LE.normalizeAlbum(a); }, input: endingInput, rv: endingRv, alert: albumAlert,
+        tick: endingTick, hold: endingHold, snooze: endingSnooze, setView: endingSetView, view: () => albumView, stay: endingStay,
+        newGeneration: endingNewGeneration, html: albumHtml, openAtStart: albumOpenAtStart, normalizeGrowth,
+        rivalAfter: rivalAfterContest, rivalReply, rivalSay: () => rivalSay, rivalStrip: rivalStripHtml, setJournal: (patch) => { Object.assign(journal, patch); },
+      },
       // 투기장 관전 모드
       S,
       arena: {
@@ -7548,6 +8007,8 @@
     updateFestHud();
     updateMusicHud();
     updateJournalHud();
+    albumDrawScene();
+    rivalDrawFaces();
     const profEl = document.getElementById('modalProfile');
     if (profEl && !profEl.classList.contains('hidden')) {
       const pc = document.getElementById('portraitCanvas');
