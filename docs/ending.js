@@ -27,6 +27,8 @@
   const GEN_MAX = 999;
   const SEEN_MAX = 999;
   const DAY_MAX = 9999999;
+  /** 활동 횟수(acts) 한 칸의 최댓값. acts = 숫자 12개: 앞의 6개는 능력치별 수업 횟수, 뒤의 6개는 능력치별 아르바이트 횟수 */
+  const ACT_MAX = 999999;
   const COUNT = 14;
   const STAT_NAMES = ['체력', '지성', '감성', '매력', '사교', '기품'];
   /** 육성을 처음 시작할 때의 능력치 (체력·지성·감성·매력·사교·기품) */
@@ -136,15 +138,25 @@
   const CAREER_FROM = 7;
 
   // ---- 3. 판정 ----
-  /** 가장 높은 능력치의 번호. 같으면 앞쪽(체력 → 기품)이 이긴다. */
-  function topStat(stats) {
+  /**
+   * 가장 높은 능력치의 번호. 값이 같으면 이번 세대에 그 능력치의 수업을 더 많이 들은 쪽(acts 의 앞 6칸)이 이기고,
+   * 수업 횟수도 같으면 그 능력치의 아르바이트를 더 많이 한 쪽(acts 의 뒤 6칸)이 이긴다.
+   * 그것도 같거나 횟수 기록이 없으면(예전 저장) 앞쪽(체력 → 기품)이 이긴다.
+   */
+  function topStat(stats, acts) {
+    const a = Array.isArray(acts) ? acts : [];
+    const n = (i) => (isNum(a[i]) ? a[i] : 0);
+    const more = (i, b) => (n(i) !== n(b) ? n(i) > n(b) : n(i + 6) > n(b + 6));
     let best = 0;
-    for (let i = 1; i < 6; i++) if (stats[i] > stats[best]) best = i;
+    for (let i = 1; i < 6; i++) {
+      if (stats[i] > stats[best] || (stats[i] === stats[best] && more(i, best))) best = i;
+    }
     return best;
   }
   /**
    * 엔딩 번호(0~13)를 고른다. 표의 위에서부터 처음 맞는 것.
-   * input = { stats[6], bestFriends, trophies, cups, champion, farmChapter, farmOrders, festGold, musicXp, rivalTop }
+   * input = { stats[6], bestFriends, trophies, cups, champion, farmChapter, farmOrders, festGold, musicXp, rivalTop, acts[12] }
+   * acts = 이번 세대에 마친 능력치별 수업 횟수 6개 + 아르바이트 횟수 6개 (가장 높은 능력치가 같을 때만 쓴다. 없어도 된다)
    */
   function choose(input) {
     const s = input.stats;
@@ -156,7 +168,7 @@
     if (input.festGold >= FESTIVAL_GOLDS && s[3] >= ACTIVITY_STAT) return 4;
     if (input.farmOrders >= MERCHANT_ORDERS && s[4] >= ACTIVITY_STAT) return 5;
     if (input.farmChapter >= FARMER_CHAPTER && s[0] >= FARMER_STAT) return 6;
-    const top = topStat(s);
+    const top = topStat(s, input.acts);
     if (s[top] >= CAREER_STAT) return CAREER_FROM + top;
     return FALLBACK;
   }
@@ -219,6 +231,19 @@
     // 기록에 있는 엔딩은 적어도 한 번 본 것이다.
     for (const r of out.records) if (out.seen[r.ending] === 0) out.seen[r.ending] = 1;
     return out;
+  }
+  /** 활동 횟수의 빈 값: 수업 6칸 + 아르바이트 6칸 (각각 체력·지성·감성·매력·사교·기품) */
+  function emptyActs() { return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }
+  /** 저장된 활동 횟수를 다듬는다. 없거나 모양이 틀린 칸은 0 (0 이면 동점일 때 예전 순서대로 정해진다). */
+  function normalizeActs(raw) {
+    const a = arr(raw);
+    return emptyActs().map((_, i) => int(a[i], 0, 0, ACT_MAX));
+  }
+  /** 수업(job = false)이나 아르바이트(job = true) 한 번을 그 활동의 주 능력치(stat 0~5) 칸에 적는다. 휴식(stat < 0)은 적지 않는다. */
+  function countAct(acts, stat, job) {
+    const i = stat + (job ? 6 : 0);
+    if (stat >= 0 && stat < 6) acts[i] = Math.min(ACT_MAX, acts[i] + 1);
+    return acts;
   }
   /** 저장된 발표회 진행 상태를 다듬는다. */
   function normalizeRun(raw) {
@@ -313,6 +338,7 @@
     gridHead: '엔딩 앨범', recordHead: '지난 기록', rivalHead: '콘테스트 라이벌',
     unknown: '???',
     noRecord: '아직 기록이 없어요. 300일차에 첫 발표회를 열어 보세요!',
+    tieNote: '가장 높은 능력치가 둘 이상 같으면, 이번 세대에 그 능력치의 수업을 더 많이 들은 쪽의 엔딩이 돼요. 수업 횟수도 같으면 아르바이트를 더 많이 한 쪽이에요.',
     legacyNote: '유산은 발견한 엔딩마다 한 번, 능력치마다 최대 +4. 육성을 새로 시작할 때 시작 능력치에 더해져요.',
     resetNote: '능력치·리그·랭크·우정·농장 퀘스트·축제 기록·악기 숙련도·트로피·일기·라이벌 인연만 처음으로 돌아가요. 벨과 수집품, 가구, 산 악기, 수첩, 앨범은 그대로예요.',
   };
@@ -427,6 +453,34 @@
       const stats = [0, 1, 2, 3, 4, 5].map(() => next() % 1000);
       out.push(mk(stats, next() % 5, next() % 16, next() % 12, next() % 3 === 0, next() % 9, next() % 10, next() % 5, next() % 600, next() % 5));
     }
+    // 가장 높은 능력치가 같을 때: 수업을 더 많이 들은 쪽, 수업도 같으면 아르바이트를 더 많이 한 쪽, 그것도 같으면 앞쪽.
+    // 같지 않을 때는 횟수가 판정을 바꾸지 않는다.
+    const Z = [0, 0, 0, 0, 0, 0];
+    const tie = (stats, cls, job) => ({ ...mk(stats, 0, 0, 0, false, 0, 0, 0, 0, 0), acts: cls.concat(job) });
+    out.push(
+      tie([100, 100, 999, 999, 100, 100], Z, Z),
+      tie([100, 100, 999, 999, 100, 100], [0, 0, 120, 0, 0, 0], [0, 0, 0, 60, 0, 0]),
+      tie([100, 100, 999, 999, 100, 100], [0, 0, 60, 0, 0, 0], [0, 0, 0, 120, 0, 0]),
+      tie([100, 100, 999, 999, 100, 100], [0, 0, 1, 0, 0, 0], [0, 0, 0, 999, 0, 0]),
+      tie([100, 100, 999, 999, 100, 100], Z, [0, 0, 40, 120, 0, 0]),
+      tie([100, 100, 999, 999, 100, 100], Z, [0, 0, 80, 80, 0, 0]),
+      tie([100, 100, 999, 999, 100, 100], [0, 0, 7, 7, 0, 0], [0, 0, 3, 4, 0, 0]),
+      tie([100, 100, 999, 999, 100, 100], [500, 500, 0, 0, 500, 500], [500, 500, 10, 11, 500, 500]),
+      tie([100, 100, 100, 100, 999, 999], [0, 0, 0, 0, 0, 83], [0, 0, 0, 0, 115, 0]),
+      tie([100, 100, 100, 100, 999, 999], Z, [0, 0, 0, 0, 130, 0]),
+      tie([100, 100, 100, 100, 999, 999], Z, Z),
+      tie([999, 999, 999, 999, 999, 999], [1, 2, 3, 0, 0, 3], [0, 0, 0, 9, 9, 0]),
+      tie([999, 999, 999, 999, 999, 999], [5, 5, 5, 5, 5, 5], [5, 5, 5, 5, 5, 5]),
+      tie([999, 100, 999, 100, 999, 100], [3, 99, 3, 99, 0, 99], [1, 0, 2, 0, 9, 0]),
+      tie([100, 100, 998, 999, 100, 100], [0, 0, 300, 0, 0, 0], Z),
+      tie([100, 100, 850, 850, 100, 100], [0, 0, 1, 0, 0, 0], [0, 0, 0, 2, 0, 0]),
+      tie([100, 100, 849, 849, 100, 100], [0, 0, 1, 0, 0, 0], [0, 0, 0, 2, 0, 0]),
+      tie([700, 100, 100, 100, 100, 700], [0, 0, 0, 0, 0, 50], Z),
+      tie([450, 450, 450, 450, 450, 450], [0, 9, 0, 0, 0, 0], Z),
+    );
+    const champ = tie([999, 100, 100, 100, 100, 999], [0, 0, 0, 0, 0, 200], Z);
+    champ.champion = true;
+    out.push(champ);
     return out;
   }
   function parityDump() {
@@ -488,7 +542,20 @@
         title: endingTitle(i), legacyLine: legacyLine(i), toasts: [holdToast(i, true), holdToast(i, false)], diary: holdDiary(300, i),
       })),
       chosen: inputs.map(choose),
-      topStats: inputs.map(inp => topStat(inp.stats)),
+      topStats: inputs.map(inp => topStat(inp.stats, inp.acts)),
+      acts: {
+        max: ACT_MAX, empty: emptyActs(),
+        normalized: [null, 7, 'x', {}, [], [1, 2, 3], [1, 2, 3, 4, 5, 6, 7], [-1, 2.9, '3', null, true, 1e12], [999999, 1000000, 0, 0, 0, 0],
+          [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], [0, 0, 0, 0, 0, 0, -3, 'x', 1000000, 4.5, null, 6]].map(normalizeActs),
+        counted: (() => {
+          const a = emptyActs();
+          for (const [k, job] of [[2, false], [2, false], [3, true], [-1, false], [-1, true], [6, false], [6, true], [0, false], [0, true], [5, true], [5, true], [5, false]]) countAct(a, k, job);
+          const full = emptyActs().map((_, i) => (i === 0 || i === 6 ? ACT_MAX : 0));
+          countAct(full, 0, false);
+          countAct(full, 0, true);
+          return [a, full];
+        })(),
+      },
       legacies: seenSets.map(s => ({ legacy: legacy(s), start: startStats(s), count: seenCount(s), genLine: genLine(3, s), startLine: startLine(s), genDiary: genDiary(2, s), legacyDiary: legacyDiary(s) })),
       gates: runs.map(r => days.map(d => [ready(d, r), alert(d, r), nextDay(r), inviteLine(d, r)])),
       snoozed: [1, 100, 300, 9999990].map(d => ({ run: snooze(emptyRun(), d), toast: snoozeToast(d) })),
@@ -510,11 +577,11 @@
   }
 
   const api = {
-    ENDING_DAY, SNOOZE_DAYS, LEGACY_CAP, FIRST_BELLS, FIRST_STAMPS, RECORD_CAP, GEN_MAX, COUNT, FALLBACK, CAREER_FROM,
+    ENDING_DAY, SNOOZE_DAYS, LEGACY_CAP, FIRST_BELLS, FIRST_STAMPS, RECORD_CAP, GEN_MAX, ACT_MAX, COUNT, FALLBACK, CAREER_FROM,
     STAT_NAMES, BASE_STATS, RICH_BELLS, ENDINGS, KEEP, CLEAR, UI,
     MSG_INVITE, MSG_NOT_READY, MSG_NEED_ENDING, MSG_STAY,
     topStat, choose, legacy, startStats, seenCount,
-    emptyAlbum, emptyRun, normalizeAlbum, normalizeRun,
+    emptyAlbum, emptyRun, normalizeAlbum, normalizeRun, emptyActs, normalizeActs, countAct,
     nextDay, ready, alert, snooze, hold, nextGen, exFlags, extraLines,
     legacyText, inviteLine, genLine, startLine, legacyLine, endingTitle, recordLine, seenText,
     holdToast, holdDiary, snoozeToast, genButton, genToast, genDiary, legacyDiary,

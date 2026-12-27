@@ -2806,3 +2806,115 @@ body.music-playing .museum-teaser {
     font-size: 13px;
   }
 }
+
+/* ---- 저장 데이터 안내 (읽지 못한 저장의 원본 보관 · 되돌리기) ---- */
+.save-pill {
+  border: 1.5px solid #b0563e;
+  background: #fde3d6;
+  color: #8a2f1c;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.save-pill.hold {
+  background: #e2573c;
+  border-color: #a8331c;
+  color: #fff;
+}
+.save-box {
+  background: #fff8ea;
+  border: 1.5px solid #e2c078;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #4a3a28;
+}
+.save-box.hold {
+  background: #fff1ec;
+  border-color: #e2a092;
+}
+.save-box h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: #6a3a1c;
+}
+.save-box p {
+  margin: 3px 0;
+}
+.save-box .save-warn {
+  font-weight: 700;
+  color: #a03a26;
+}
+.save-box .save-good {
+  background: #eef7e4;
+  border: 1.5px solid #b9cc94;
+  border-radius: 9px;
+  padding: 4px 9px;
+  color: #3f5a2a;
+}
+.save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pill-btn.save-go {
+  background: #e2573c;
+  border-color: #a8331c;
+  color: #fff;
+}
+.save-head {
+  margin: 12px 0 3px;
+  font-size: 14px;
+  color: #4a3a28;
+}
+.save-list {
+  list-style: none;
+  margin: 5px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.save-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  background: #f6f4ee;
+  border: 1.5px solid #dcd6c6;
+  border-radius: 9px;
+  padding: 5px 9px;
+  font-size: 12.5px;
+  color: #4a3a28;
+}
+.save-list li span {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-top: 10px;
+  background: #f6f4ee;
+  border: 1.5px solid #dcd6c6;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: #4a3a28;
+}
+@media (max-width: 600px) {
+  .save-actions .pill-btn {
+    flex: 1 1 100%;
+    min-height: 40px;
+    white-space: normal;
+  }
+}

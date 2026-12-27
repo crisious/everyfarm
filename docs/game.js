@@ -6,6 +6,7 @@
 // 계절 축제 한마당(축제 도장판·축제 무대·축제 등급)의 규칙과 문구는 festival.js(LeafFestival)에 있다.
 // 남쪽 섬마을 음악당(악기 여섯 가지·자유 연주·곡 공연·숙련도)의 규칙과 문구는 music.js(LeafMusic)에 있다.
 // 나뭇잎 수첩(섬 도감·박물관 기증·오늘의 할 일·스탬프 교환)의 규칙과 문구는 collection.js(LeafCollection)와 daily.js(LeafDaily)에 있다.
+// 읽지 못한 저장의 원본 보관·지난 정상 저장·되돌리기의 판단과 문구는 save_guard.js(LeafSave)에 있다.
 (() => {
   const B = window.LeafBalance;
   const S = window.LeafArenaShow;
@@ -17,6 +18,7 @@
   const LD = window.LeafDaily;
   const LE = window.LeafEnding;
   const LR = window.LeafRival;
+  const LS = window.LeafSave;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -413,12 +415,15 @@
 
   // Saved State + House Interior
   const localId = 'u_' + Math.random().toString(36).slice(2, 9);
-  const saved = (() => {
-    try {
-      const parsed = JSON.parse(localStorage.getItem('leaf_island_save_v2') || 'null');
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
-    } catch (_) { return null; }
-  })();
+  // 저장을 읽는다. 전체나 일부를 그대로 읽지 못하면, 무엇이든 덮어쓰기 전에 원본을 따로 보관한다 (save_guard.js).
+  // 문제가 없는 저장은 예전과 똑같이 읽힌다.
+  const saveStore = (() => { try { return window.localStorage || localStorage; } catch (_) { return null; } })();
+  const saveInfo = LS.load(saveStore || { getItem() { throw new Error('no storage'); } }, Date.now());
+  const saved = saveInfo.saved;
+  // 읽지 못한 원본을 보관하지 못했으면, 플레이어가 안내 창에서 정할 때까지 저장을 멈춘다 (원본을 덮어쓰지 않게).
+  let saveHold = saveInfo.hold;
+  // 아직 확인하지 않은 저장 안내가 있는가
+  let saveNotice = saveInfo.notice;
 
   // 나뭇잎 수첩 (섬 도감·박물관·오늘의 할 일·스탬프). 규칙은 collection.js / daily.js 에 있고 여기서는 상태만 든다.
   let journalTzOverride = null; // 시험용: 현지 시각 − UTC (분)
@@ -428,14 +433,7 @@
   }
   function journalTodayNo() { return LD.clampDay(LD.dayNo(Date.now(), journalTzMin())); }
   function normalizeJournal(raw) {
-    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-    return {
-      ver: 1,
-      stamps: LD.normalizeStamps(src.stamps),
-      unlocks: LD.normalizeUnlocks(src.unlocks),
-      collection: LC.normalize(src.collection),
-      daily: LD.normalize(src.daily, journalTodayNo()),
-    };
+    return LS.normalizeJournal(raw, journalTodayNo());
   }
   let journal = normalizeJournal(saved?.journal);
   /** 저장된 파츠 번호: 범위를 벗어났거나 아직 풀지 않은 한정 파츠면 기본(0)으로 돌린다. slot: 0 머리, 1 얼굴, 2 등, 3 목도리 */
@@ -760,6 +758,8 @@
       run: LE.emptyRun(),
       // 콘테스트 종목별 라이벌과의 인연
       rivals: LR.normalize(null),
+      // 이번 세대에 능력치별로 그 수업·아르바이트를 마친 횟수 (엔딩에서 가장 높은 능력치가 같을 때 쓴다. 예전 저장에는 없다)
+      acts: LE.emptyActs(),
       balanceVer: BALANCE_VER,
     };
   }
@@ -815,6 +815,7 @@
     // 발표회 진행 상태와 라이벌 인연: 없거나 모양이 틀리면 그 부분만 새것으로 읽는다.
     out.run = LE.normalizeRun(g.run);
     out.rivals = LR.normalize(g.rivals);
+    out.acts = LE.normalizeActs(g.acts);
     out.balanceVer = g.balanceVer;
     return out;
   }
@@ -1006,8 +1007,9 @@
 
   // 점검용으로 꾸민 장면(?open=quest&at=...)에서는 실제 진행 상황을 덮어쓰지 않는다.
   let saveDisabled = false;
+  let saveFailTold = false;
   function saveProgress() {
-    if (saveDisabled) return;
+    if (saveDisabled || saveHold) return;
     try {
       // 아직 다시 자라는 중인 밭과 나무만 적어 둔다.
       const now = Date.now();
@@ -1029,7 +1031,13 @@
         profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
         placedFurniture, plantedFlowers, journal, album,
       }));
-    } catch (_) {}
+    } catch (_) {
+      // 저장하지 못한 것을 한 번은 알린다 (저장 공간이 꽉 찼거나 막혀 있을 때).
+      if (!saveFailTold) {
+        saveFailTold = true;
+        try { showToast(LS.UI.saveFail, 6000); } catch (__) { /* 화면이 준비되기 전이면 넘어간다 */ }
+      }
+    }
   }
 
   let lastRegionId = 'village';
@@ -3338,6 +3346,7 @@
       festGold: growth.festival.best.filter(b => b >= FS.GOLD_MEDAL).length,
       musicXp: Math.max(0, ...growth.music.xp),
       rivalTop: LR.topCount(growth.rivals),
+      acts: growth.acts.slice(),
     };
   }
   /** 라이벌 네 명의 단계 코드 (0~4) */
@@ -3581,6 +3590,7 @@
           + '</div>';
       }).join('')
       + '</div>'
+      + `<div class="small-note album-tie">${esc(U.tieNote)}</div>`
       + `<h3 class="album-head">${esc(U.recordHead)}</h3>`
       + (album.records.length
         ? `<ul class="album-list">${album.records.slice().reverse().map(r => `<li>${esc(LE.recordLine(r))}</li>`).join('')}</ul>`
@@ -6103,6 +6113,196 @@
     if (id === 'modalQuest') renderQuestModal();
     if (id === 'modalMusic') renderMusicModal();
     if (id === 'modalJournal') renderJournalModal();
+    if (id === 'modalSave') renderSaveModal();
+  }
+
+  // ---- 저장 데이터 안내 창: 읽지 못한 저장의 원본 내려받기 · 지난 정상 저장으로 되돌리기 · 이어서 하기 ----
+  // saveView: 0 안내와 보관함, 1 되돌리기 확인, 2 원본 없이 이어서 하기 확인
+  let saveView = 0;
+  let saveFlash = null;
+  function saveModalOpen() {
+    const m = document.getElementById('modalSave');
+    return !!m && !m.classList.contains('hidden');
+  }
+  /** 지금 진행 중인 내용의 요약 (되돌리기 확인 화면에 쓴다) */
+  function saveCurrentSummary() { return { name: player.name, day: growth.day, bells }; }
+  /** 왼쪽 위의 저장 안내 단추: 확인하지 않은 안내가 있거나 저장이 멈춰 있을 때만 보인다. */
+  function updateSavePill() {
+    const pill = document.getElementById('saveBanner');
+    if (!pill) return;
+    pill.classList.toggle('hidden', !(saveNotice || saveHold));
+    pill.classList.toggle('hold', saveHold);
+    pill.textContent = saveHold ? LS.UI.pillHold : LS.UI.pill;
+  }
+  function saveKeptList() { return saveStore ? LS.listKept(saveStore) : []; }
+  function renderSaveModal() {
+    const body = document.getElementById('saveBody');
+    if (!body) return;
+    const U = LS.UI;
+    const flash = saveFlash ? `<div class="quest-flash ${saveFlash.good ? 'good' : 'bad'}">${esc(saveFlash.text)}</div>` : '';
+    const active = saveNotice || saveHold;
+    if (saveView === 1 && active && saveInfo.good) {
+      body.innerHTML = flash + '<div class="save-box">'
+        + `<h3>${esc(U.restoreTitle)}</h3>`
+        + `<p>${esc(LS.restoreNote(saveInfo, saveCurrentSummary()))}</p>`
+        + '<div class="save-actions">'
+        + `<button class="pill-btn save-go" data-save="restoreGo">${esc(U.restoreGo)}</button>`
+        + `<button class="pill-btn" data-save="back">${esc(U.back)}</button>`
+        + '</div></div>';
+      return;
+    }
+    if (saveView === 2 && saveHold) {
+      body.innerHTML = flash + '<div class="save-box">'
+        + `<h3>${esc(U.overwriteTitle)}</h3>`
+        + `<p>${esc(U.overwriteNote)}</p>`
+        + '<div class="save-actions">'
+        + `<button class="pill-btn" data-save="download">${esc(U.downloadBtn)}</button>`
+        + `<button class="pill-btn save-go" data-save="overwriteGo">${esc(U.overwriteGo)}</button>`
+        + `<button class="pill-btn" data-save="back">${esc(U.back)}</button>`
+        + '</div></div>';
+      return;
+    }
+    saveView = 0;
+    let html = flash;
+    if (active) {
+      const n = LS.notice(saveInfo);
+      html += `<div class="save-box${saveHold ? ' hold' : ''}">`
+        + `<h3>${esc(n.head)}</h3>`
+        + n.lines.map(l => `<p>${esc(l)}</p>`).join('')
+        + (n.warn ? `<p class="save-warn">${esc(n.warn)}</p>` : '')
+        + (n.good ? `<p class="save-good">${esc(n.good)}</p>` : '')
+        + '<div class="save-actions">'
+        + (saveHold
+          ? `<button class="pill-btn accent" data-save="download">${esc(U.downloadBtn)}</button>`
+            + `<button class="pill-btn" data-save="copy">${esc(U.copyBtn)}</button>`
+          : '')
+        + (saveInfo.good ? `<button class="pill-btn" data-save="restore">${esc(U.restoreBtn)}</button>` : '')
+        + (saveHold
+          ? `<button class="pill-btn" data-save="overwrite">${esc(U.overwriteBtn)}</button>`
+          : `<button class="pill-btn accent" data-save="continue">${esc(n.whole && !saveInfo.earlier ? U.newBtn : U.continueBtn)}</button>`)
+        + '</div></div>';
+    }
+    const list = saveKeptList();
+    html += `<h3 class="save-head">${esc(U.archiveHead)}</h3>`;
+    if (list.length) {
+      html += `<div class="small-note">${esc(U.archiveNote)}</div><ul class="save-list">`
+        + list.slice().reverse().map(e => '<li>'
+          + `<span>${esc(LS.entryLine(e))}</span>`
+          + `<button class="pill-btn small" data-save="entry" data-id="${e.id}">${esc(U.archiveBtn)}</button>`
+          + `<button class="pill-btn small" data-save="entryCopy" data-id="${e.id}">${esc(U.copyBtn)}</button>`
+          + '</li>').join('')
+        + '</ul>';
+    } else {
+      html += `<div class="small-note">${esc(U.archiveEmpty)}</div>`;
+    }
+    body.innerHTML = html;
+  }
+  function saveTell(text, good) {
+    saveFlash = { text, good };
+    if (saveModalOpen()) renderSaveModal(); else showToast(text, 5200);
+  }
+  /** 원본 글을 파일로 내려받는다. */
+  function saveDownload(text, at) {
+    try {
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = LS.fileName(at);
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) { /* 이미 치워졌다 */ } }, 5000);
+      saveTell(LS.UI.downloaded, true);
+      return true;
+    } catch (_) {
+      saveTell(LS.UI.downloadFail, false);
+      return false;
+    }
+  }
+  /** 원본 글을 클립보드에 복사한다. */
+  function saveCopy(text) {
+    try {
+      navigator.clipboard.writeText(text).then(() => saveTell(LS.UI.copied, true), () => saveTell(LS.UI.copyFail, false));
+    } catch (_) { saveTell(LS.UI.copyFail, false); }
+  }
+  /** 이번에 읽지 못한 원본의 글: 저장이 멈춰 있으면 아직 그대로인 저장 그 자체, 아니면 보관함의 가장 최근 것 */
+  function saveOriginal() {
+    if (saveHold && saveInfo.raw !== null) return { text: saveInfo.raw, at: Date.now() };
+    const list = saveKeptList();
+    const e = list[list.length - 1];
+    return e ? { text: LS.exportText(saveStore, e.id), at: e.at } : null;
+  }
+  function saveAction(what, id) {
+    saveFlash = null;
+    audio.playSfx('pop');
+    if (what === 'download' || what === 'copy') {
+      const o = saveOriginal();
+      if (!o || o.text === null) { saveTell(LS.UI.downloadFail, false); return; }
+      if (what === 'download') saveDownload(o.text, o.at); else saveCopy(o.text);
+    } else if (what === 'entry' || what === 'entryCopy') {
+      const e = saveKeptList().find(x => x.id === id);
+      const text = e ? LS.exportText(saveStore, e.id) : null;
+      if (text === null) { saveTell(LS.UI.downloadFail, false); return; }
+      if (what === 'entry') saveDownload(text, e.at); else saveCopy(text);
+    } else if (what === 'restore') {
+      saveView = saveInfo.good ? 1 : 0;
+      renderSaveModal();
+    } else if (what === 'overwrite') {
+      saveView = saveHold ? 2 : 0;
+      renderSaveModal();
+    } else if (what === 'back') {
+      saveView = 0;
+      renderSaveModal();
+    } else if (what === 'continue') {
+      // 확인만 한다: 지금 진행 중인 내용도, 보관한 원본도 바뀌지 않는다.
+      if (saveHold) return;
+      if (saveStore) LS.acknowledge(saveStore);
+      saveNotice = false;
+      updateSavePill();
+      closeModals();
+      showToast(LS.UI.continued, 5200);
+    } else if (what === 'overwriteGo') {
+      // 확인 화면을 보고 있을 때만: 저장을 다시 시작한다 (보관하지 못한 원본은 다음 저장에 덮어써진다).
+      if (!saveHold || saveView !== 2) return;
+      saveHold = false;
+      saveNotice = false;
+      saveView = 0;
+      if (saveStore) LS.acknowledge(saveStore);
+      saveProgress();
+      updateSavePill();
+      closeModals();
+      showToast(LS.UI.overwritten, 4200);
+    } else if (what === 'restoreGo') {
+      // 확인 화면을 보고 있을 때만: 지난 정상 저장을 저장 자리에 옮겨 놓고 화면을 새로 불러온다.
+      if (saveView !== 1 || !saveInfo.good || !saveStore) return;
+      if (!LS.restoreGood(saveStore, Date.now())) { saveView = 0; saveTell(LS.UI.restoreFail, false); return; }
+      // 새로 불러오기 전에 지금의 내용이 되돌린 저장을 다시 덮어쓰지 않게 한다.
+      saveDisabled = true;
+      saveHold = false;
+      saveNotice = false;
+      try { window.location.reload(); } catch (_) { /* 점검 환경에는 새로고침이 없다 */ }
+    }
+  }
+  /** 저장 안내 창을 연다 (왼쪽 위의 저장 안내 단추, 프로필 창의 저장 보관함). */
+  function saveOpenModal() {
+    saveView = 0;
+    saveFlash = null;
+    openModal('modalSave');
+  }
+  {
+    const body = document.getElementById('saveBody');
+    if (body) {
+      body.addEventListener('click', (e) => {
+        const b = e.target.closest ? e.target.closest('[data-save]') : null;
+        if (b) saveAction(b.dataset.save, Number(b.dataset.id));
+      });
+    }
+    const pill = document.getElementById('saveBanner');
+    if (pill) pill.addEventListener('click', (e) => { saveOpenModal(); if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); });
+    const row = document.getElementById('btnSaveArchive');
+    if (row) row.addEventListener('click', saveOpenModal);
   }
   document.getElementById('btnBag').addEventListener('click', () => openModal('modalBag'));
   // 위쪽 '퀘스트' 버튼과 농장 안내 줄의 '퀘스트 보기': 누른 뒤에는 초점을 풀어서,
@@ -6241,6 +6441,13 @@
     document.getElementById('passportBio').textContent = `"${profile.bio}"`;
     document.getElementById('passportHobby').textContent = `좋아하는 활동: ${profile.hobby}`;
     document.getElementById('passportStats').textContent = `나뭇잎 섬 ${growth.day}일차 · ${bells.toLocaleString()} 벨 · 트로피 ${growth.trophies.length}개`;
+    // 저장 보관함: 읽지 못한 저장의 원본을 보관해 둔 적이 있을 때만 보인다.
+    const archiveRow = document.getElementById('saveArchiveRow');
+    if (archiveRow) {
+      const kept = saveKeptList().length;
+      archiveRow.classList.toggle('hidden', kept === 0);
+      document.getElementById('saveArchiveText').textContent = LS.rowText(kept);
+    }
 
     document.getElementById('tabParts').classList.toggle('active', profileTab === 0);
     document.getElementById('tabCard').classList.toggle('active', profileTab === 1);
@@ -6722,6 +6929,8 @@
     }
     bells = Math.max(0, bells + pv.bells);
     applyGain(pv.deltas);
+    // 끝까지 마친 수업·아르바이트만 그 주 능력치의 수업 횟수·아르바이트 횟수에 적는다 (쉬었거나 집중하지 못한 교시는 세지 않는다).
+    LE.countAct(growth.acts, STAT_KEYS.indexOf(act.key), act.kind === 'job');
     const tierTxt = pv.tier !== null ? ` ${B.CLASS_TIER_NAMES[pv.tier]}` : '';
     return `${growth.day}일차 [${i + 1}교시] ${act.name}${tierTxt} 완료! (${previewSummary(pv)})`;
   }
@@ -7902,10 +8111,14 @@
     } else if (params.get('open') === 'album' || params.get('open') === 'rival') {
       // ?open=album (수첩의 앨범 탭), &at=new|ready|ending|confirm|full, ?open=rival (도전 탭의 라이벌 띠)
       albumOpenAtStart(params.get('open'), params.get('at'));
+    } else if (saveNotice) {
+      // 저장을 읽지 못했거나 일부를 고쳐 읽었으면: 무슨 일이 있었고 원본을 어디에 두었는지 먼저 알린다.
+      saveOpenModal();
     } else if (journalSeeded >= 0) {
       // 수첩이 처음 생긴 날: 가방에 있던 수집품을 도감에 옮겨 적었다고 알린다.
       showToast(LC.seedToast(journalSeeded), 5200);
     }
+    updateSavePill();
   }
 
   // 화면 구석에 지금 버전을 적어 둔다 (새 버전이 반영됐는지 눈으로 확인하는 용도).
@@ -7971,6 +8184,12 @@
         buy: journalBuy, open: journalOpenModal, key: journalKey, setTab: journalSetTab, tab: () => journalTab, isOpen: journalModalOpen,
         teaser: journalTeaser, updateHud: updateJournalHud, renderModal: renderJournalModal, openAtStart: journalOpenAtStart,
         partLocked: journalPartLocked, queue: () => journalQueue, give: (name, n = 1) => { let note = ''; for (let i = 0; i < n; i++) note = addItem(name, ITEM_BASE_PRICE.get(name) || 0) || note; return note; },
+      },
+      // 저장 지킴이 (읽지 못한 저장의 원본 보관 · 지난 정상 저장 · 되돌리기)
+      LS,
+      save: {
+        info: () => saveInfo, hold: () => saveHold, notice: () => saveNotice, view: () => saveView, flash: () => saveFlash,
+        open: saveOpenModal, isOpen: saveModalOpen, action: saveAction, render: renderSaveModal, kept: saveKeptList,
       },
       // 성장 엔딩·앨범 · 콘테스트 라이벌
       LE, LR,

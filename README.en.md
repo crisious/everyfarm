@@ -22,13 +22,16 @@ A cozy web game where you mingle with villagers in a warm island town and craft 
 - **Seasonal Festival Grounds (`F`)**: Switch freely between the Spring Cherry Blossom Festival, Summer Fireworks Festival, Autumn Maple Harvest, and Winter Snowflake Festival at any time. Complete at least 3 of the 5 seasonal stamp-card missions to take the stage for medals and festival fame.
 - **West Desert Arena Spectate & Sparring (`V`)**: Visit the West Desert Arena to watch exhibition bouts every 28 seconds with live commentary, a follow camera (`C`), winner predictions (`A`/`D`), and cheering (`Space`), or enter a sparring match yourself. Spectating can only start while you are inside the arena; elsewhere, the top `Arena Spectate` button appears dimmed and explains how to reach the arena when clicked.
 - **South Island Music Hall (`M`)**: At the music hall at the end of the pier in the South Archipelago, buy and learn six instruments from the musician Sora: djembe, xylophone, ukulele, ocarina, handbells, and harp. Press the `1`–`5` keys or the on-screen pads as falling notes reach the line to play six songs and earn audience tips, stats, and skill based on your grade. Each instrument draws on one stat (Stamina, Intellect, Sensitivity, Charm, Sociability, or Grace) that widens its timing window, and there is also free play without a beat plus a jam bonus when you play together with friends.
+- **Leaf Journal (`T` Today's Tasks · `B` Collection)**: Open it with the `Journal` (`수첩`) button at the top. Five new tasks appear every day at 5 a.m.; each one you finish earns 1 Leaf Stamp, and finishing all five adds 2 bonus stamps. The collection has 36 entries—12 fish, 8 butterflies, 12 crops, and 4 fruits and flowers—and donating them to the curator Sol at the Leaf Museum in the Northern Snow Mountains fills the exhibits, with a reward each time you complete a set. Spend your stamps in the `Stamp Exchange` (`스탬프 교환`) tab on 4 limited furniture items and 4 cosmetic parts.
+- **The 300-Day Recital and Ending Album (`L`)**: From day 300 of training you can hold your recital, and it is up to you whether to hold it now or put it off. Depending on the stats you have raised and what you have done, you reach one of 14 endings—Leaf Island Village Chief, Arena Master, Forest Atelier Painter, and more—and the endings you have seen and your past records stay in the journal's `Album` (`앨범`) tab across generations. Discovering a new ending earns bells and stamps, and when you start a new generation, the endings you have found add a legacy bonus to your starting stats. You can also keep living on the same island after the recital.
+- **Contest Rivals**: Each of the four contests (Art & Music, Charm & Grace, Stamina & Martial Arts, Knowledge Quiz) has its own named rival: Arin, Sei, Danu, and Rumi. The reply you give after a match (friendship or rivalry) builds your bond, from strangers all the way to best friends or lifelong rivals, and each new bond stage brings a gift of bells and stats. You never lose anything by losing a match.
 - **Built-in Audio**: Includes synthesized background music and sound effects that adapt to seasons as well as indoor and outdoor spaces, plus the sounds of six instruments.
 
 | Category | Controls |
 | --- | --- |
 | Move / Action | `WASD` or click on screen/minimap to move · `Space` / `E` to interact |
 | Tool Slots | `1` Hand/Talk · `2` Fishing Rod · `3` Bug Net · `4` Watering Can · `5` Plant Flowers · `6` Place Furniture |
-| Menu Shortcuts | `Q` Farm Quests · `F` Seasonal Festival · `V` Arena Spectate (in arena only, `C` toggle camera) · `M` Island Music Hall (in the South Archipelago; `1`–`5` pads while playing, `Esc` to stop) |
+| Menu Shortcuts | `Q` Farm Quests · `F` Seasonal Festival · `V` Arena Spectate (in arena only, `C` toggle camera) · `M` Island Music Hall (in the South Archipelago; `1`–`5` pads while playing, `Esc` to stop) · `T` Today's Tasks · `B` Collection · `L` Album (Leaf Journal) |
 
 ## Local Setup and Structure
 
@@ -43,4 +46,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory docs
 - [`docs/multiplayer.js`](docs/multiplayer.js): Invite-code-based real-time multiplayer synchronization
 - [`docs/farm_quest.js`](docs/farm_quest.js) · [`docs/festival.js`](docs/festival.js): East Farm 8-chapter quest/delivery system and four-season festival stage
 - [`docs/music.js`](docs/music.js): South island music hall instruments, songs, timing judgement, and rewards
+- [`docs/collection.js`](docs/collection.js) · [`docs/daily.js`](docs/daily.js): Leaf Journal collection and museum, daily tasks, and stamp exchange
+- [`docs/ending.js`](docs/ending.js) · [`docs/rival.js`](docs/rival.js): The 300-day recital's 14 endings, album, and legacy bonus, plus contest rival bonds
+- [`docs/save_guard.js`](docs/save_guard.js): Keeps the original of a save that cannot be read, tells the player, and restores the last good save
 - [`docs/arena_view.js`](docs/arena_view.js) · [`docs/arena_show.js`](docs/arena_show.js) · [`docs/audio.js`](docs/audio.js): Arena spectate/sparring presentation and synthesized BGM/SFX and instrument sounds
