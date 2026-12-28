@@ -3338,3 +3338,381 @@ body.music-playing .museum-teaser {
     padding: 3px 11px;
   }
 }
+
+/* ==========================================================================
+   좁은 화면(휴대폰 · 좁은 창, 920px 이하)의 접는 화면 요소
+   게임 화면이 주인공이 되도록 위쪽 버튼 12개는 '메뉴' 단추 하나로(자주 쓰는 육성 · 가방 · 수첩은 옆에 따로),
+   채팅은 안 읽은 말 수를 보여 주는 작은 단추로, 감정표현은 단추 하나로 접는다. 누르는 것은 모두 40px 이상이다.
+   넓은 화면(921px 이상)에서는 아래 단추들이 없고 배치가 예전 그대로다.
+   ========================================================================== */
+.quick-row,
+.hud-side,
+.dock-hint,
+.menu-shade {
+  display: none;
+}
+.unread-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #e8563a;
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  text-align: center;
+  border: 1px solid #fffaec;
+}
+.pill-btn.menu-btn {
+  position: relative;
+}
+.pill-btn.menu-btn.notify::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffc21e;
+  border: 2px solid #fffaec;
+  box-shadow: 0 0 0 1px #a8701a;
+  animation: quest-dot 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill-btn.menu-btn.notify::after {
+    animation: none;
+  }
+}
+
+@media (max-width: 920px) {
+  /* ---- 위: 상태 카드 한 장 (첫 줄은 시간 · 벨 · 컨디션 · 접속, 둘째 줄은 지도 단추 + 바로가기 + 메뉴) ---- */
+  .top-hud {
+    align-items: flex-start;
+  }
+  .top-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 6px 8px;
+    width: 100%;
+    max-width: 430px;
+    box-sizing: border-box;
+  }
+  .top-left .leaf-emblem,
+  .top-left .island-title,
+  .top-left .festival-pill,
+  .top-left .sep {
+    display: none;
+  }
+  .top-left .status-info,
+  .top-left .status-row,
+  .top-left .status-sub,
+  .top-left .quick-row {
+    display: contents;
+  }
+  .top-left #timeLabel {
+    order: 1;
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--brown-soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top-left .bells-label {
+    order: 2;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .top-left .cond-chip {
+    order: 3;
+  }
+  .top-left .online-pill {
+    order: 4;
+    padding: 1px 7px;
+  }
+  .top-left .update-pill,
+  .top-left .save-pill {
+    order: 5;
+    min-height: 40px;
+  }
+  /* 둘째 줄을 여기서 시작한다 */
+  .top-left::before {
+    content: '';
+    order: 9;
+    flex-basis: 100%;
+    height: 0;
+  }
+  /* 좁은 화면에는 미니맵이 없어서 이 지역 이름표가 세계 지도를 여는 하나뿐인 단추다: '지도'라고 적어 단추인 줄 알게 하고, 누르기 좋게 키운다. */
+  .top-left .region-pill {
+    order: 10;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    margin: 0;
+    padding: 4px 8px;
+    font-size: 12px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top-left .region-pill::after {
+    content: none;
+  }
+  .top-left .region-pill::before {
+    content: '지도';
+    margin-right: 5px;
+    padding: 1px 5px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.75);
+    font-size: 11px;
+  }
+  .top-left .quick-row .pill-btn {
+    order: 11;
+    flex: 0 0 auto;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 4px 7px;
+    font-size: 12.5px;
+  }
+  .top-left .quick-row .menu-btn {
+    min-width: 46px;
+    background: var(--green);
+    color: #fff;
+    border-color: #3e9360;
+  }
+  body.menu-open .top-left .quick-row .menu-btn {
+    background: var(--green-dark);
+  }
+
+  /* ---- 메뉴: 접어 둔 버튼 12개 (메뉴 단추를 눌렀을 때만 상태 카드 아래에 펼쳐진다) ---- */
+  .top-hud > .top-right {
+    display: none;
+  }
+  body.menu-open .top-hud > .top-right {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px;
+    width: 100%;
+    max-width: 430px;
+    box-sizing: border-box;
+  }
+  body.spectating .top-hud > .top-right {
+    display: none;
+  }
+  .top-right .pill-btn {
+    min-height: 44px;
+    padding: 4px 6px;
+    font-size: 13px;
+  }
+  body.menu-open .menu-shade {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    background: rgba(46, 34, 22, 0.16);
+  }
+
+  /* ---- 아래: 접은 채팅 · 감정표현 단추(양쪽 구석) 위에 도구 줄 ---- */
+  .bottom-hud {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "chat chat chat"
+      "cbtn . ebtn"
+      "dock dock dock";
+    align-items: end;
+    gap: 6px;
+  }
+  .hud-side {
+    display: contents;
+  }
+  .hud-side.hidden > .side-btn,
+  body.spectating .side-btn,
+  body.music-playing #btnEmoteToggle {
+    display: none;
+  }
+  .side-btn {
+    position: relative;
+    pointer-events: auto;
+    min-width: 48px;
+    min-height: 40px;
+    padding: 4px 10px;
+    font-size: 12.5px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+  }
+  #btnChatToggle {
+    grid-area: cbtn;
+  }
+  #btnEmoteToggle {
+    grid-area: ebtn;
+  }
+  body.chat-open #btnChatToggle,
+  body.emote-open #btnEmoteToggle {
+    background: var(--green);
+    color: #fff;
+    border-color: #3e9360;
+  }
+  .bottom-hud > .chat-panel {
+    grid-area: chat;
+    display: none;
+    justify-self: start;
+    width: min(100%, 340px);
+    box-sizing: border-box;
+    padding: 8px 10px;
+  }
+  body.chat-open .bottom-hud > .chat-panel {
+    display: block;
+  }
+  /* 줄 높이의 배수로 맞춰 첫 줄이 반쯤 잘려 보이지 않게 한다 (다섯 줄) */
+  .chat-log {
+    max-height: 90px;
+    line-height: 18px;
+    margin-bottom: 6px;
+  }
+  .chat-form input {
+    min-height: 40px;
+    box-sizing: border-box;
+  }
+  .chat-form .pill-btn {
+    min-height: 40px;
+    min-width: 48px;
+  }
+  .bottom-hud > .tool-dock {
+    grid-area: dock;
+    justify-self: center;
+    width: 100%;
+    max-width: 460px;
+    box-sizing: border-box;
+    padding: 6px;
+    gap: 4px;
+  }
+  /* 도구 여섯 개를 한 줄에: 짧은 이름으로 적는다 (읽어 주는 이름은 aria-label 에 있다) */
+  #toolButtons {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+  }
+  #toolButtons .pill-btn {
+    min-height: 40px;
+    padding: 4px 1px;
+    font-size: 0;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  #toolButtons .pill-btn::after {
+    content: attr(data-short);
+    font-size: 12px;
+  }
+  /* 감정표현: 단추를 눌렀을 때만 도구 줄 아래에 펼쳐진다 */
+  .tool-dock .emote-row {
+    display: none;
+  }
+  body.emote-open .tool-dock .emote-row {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+  }
+  .tool-dock .emote-row .hint-text {
+    display: none;
+  }
+  .emote-row .chip-btn {
+    min-height: 40px;
+    padding: 4px 2px;
+    font-size: 12.5px;
+  }
+  .dock-hint {
+    display: block;
+    text-align: center;
+    line-height: 14px;
+  }
+  .dock-hint .hint-text {
+    font-size: 11px;
+  }
+  .dock-hint .finger-only,
+  body.finger .dock-hint .keys-only {
+    display: none;
+  }
+  body.finger .dock-hint .finger-only {
+    display: inline;
+  }
+  body.music-playing .dock-hint {
+    display: none;
+  }
+  /* 안내 줄의 버튼과 집 안의 꾸미기 줄도 손가락으로 누르기 좋은 크기로 */
+  .tool-dock .pill-btn.small,
+  #indoorDock .pill-btn,
+  #indoorDock .chip-btn {
+    min-height: 40px;
+  }
+  .context-hint {
+    padding: 2px 10px;
+    font-size: 11.5px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  /* 창 안의 버튼 · 닫기 단추 · 입력 칸 (가로로 눕힌 휴대폰 포함) */
+  .modal-card .pill-btn,
+  .modal-card .chip-btn,
+  .modal-card select,
+  .modal-card input[type="text"] {
+    min-height: 40px;
+    box-sizing: border-box;
+  }
+  .modal-card .toggle-row {
+    min-height: 40px;
+    align-items: center;
+  }
+  .close-btn {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+  }
+  .sp-buttons .pill-btn,
+  .journal-cat {
+    min-height: 40px;
+  }
+}
+
+/* 가로로 눕힌 휴대폰처럼 낮은 화면: 상태 카드와 메뉴를 나란히, 도구 줄은 가운데에 두고 채팅 · 감정표현 단추는 그 양옆 구석에 둔다. */
+@media (max-width: 920px) and (max-height: 520px) {
+  .top-left {
+    flex: 0 1 430px;
+    max-width: 430px;
+  }
+  body.menu-open .top-hud > .top-right {
+    flex: 0 1 400px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    justify-content: stretch;
+  }
+  .bottom-hud {
+    grid-template-areas:
+      "chat chat chat"
+      "cbtn dock ebtn";
+  }
+  .bottom-hud > .chat-panel {
+    width: 300px;
+  }
+  .chat-log {
+    max-height: 54px; /* 세 줄 */
+    margin-bottom: 4px;
+  }
+  .chat-entry {
+    white-space: normal;
+  }
+  .bottom-hud > .tool-dock {
+    flex: none;
+  }
+}

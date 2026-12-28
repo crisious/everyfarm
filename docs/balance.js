@@ -95,24 +95,50 @@
   const FISH_RARITY_K = [0.0, 1.0, 2.5, 4.0];
   const FISH = [
     [
-      { name: '붕어', price: 40, rarity: 0, weight: 56 },
-      { name: '은어', price: 110, rarity: 1, weight: 28 },
-      { name: '비단잉어', price: 320, rarity: 2, weight: 12 },
-      { name: '황금송어', price: 900, rarity: 3, weight: 4 },
+      { name: '붕어', price: 20, rarity: 0, weight: 56 },
+      { name: '은어', price: 55, rarity: 1, weight: 28 },
+      { name: '비단잉어', price: 160, rarity: 2, weight: 12 },
+      { name: '황금송어', price: 450, rarity: 3, weight: 4 },
     ],
     [
-      { name: '농어', price: 55, rarity: 0, weight: 56 },
-      { name: '흰동가리', price: 140, rarity: 1, weight: 28 },
-      { name: '참돔', price: 380, rarity: 2, weight: 12 },
-      { name: '황금도미', price: 1000, rarity: 3, weight: 4 },
+      { name: '농어', price: 25, rarity: 0, weight: 56 },
+      { name: '흰동가리', price: 60, rarity: 1, weight: 28 },
+      { name: '참돔', price: 165, rarity: 2, weight: 12 },
+      { name: '황금도미', price: 460, rarity: 3, weight: 4 },
     ],
     [
-      { name: '별빛 해마', price: 100, rarity: 0, weight: 62 },
-      { name: '무지개 산호돔', price: 240, rarity: 1, weight: 26 },
-      { name: '남국 청새치', price: 600, rarity: 2, weight: 9 },
-      { name: '전설의 황금 참치', price: 1500, rarity: 3, weight: 3 },
+      { name: '별빛 해마', price: 36, rarity: 0, weight: 62 },
+      { name: '무지개 산호돔', price: 90, rarity: 1, weight: 26 },
+      { name: '남국 청새치', price: 240, rarity: 2, weight: 9 },
+      { name: '전설의 황금 참치', price: 660, rarity: 3, weight: 3 },
     ],
   ];
+  /**
+   * 2026-12-28 에 낚시 벌이를 낮추기 전의 판매가 (FISH 와 같은 차례).
+   * 그 전에 낚아 가방에 넣어 둔 물고기는 이 값 그대로 팔린다: 플레이어가 이미 가진 것의 값은 바꾸지 않는다.
+   */
+  const FISH_OLD_PRICES = [[40, 110, 320, 900], [55, 140, 380, 1000], [100, 240, 600, 1500]];
+  /**
+   * 같은 날 값을 내린 나비와 내리기 전의 판매가 ([이름, 예전 값]). 그 전에 잡아 둔 것은 물고기처럼 이 값 그대로 팔린다.
+   */
+  const BUG_OLD_PRICES = [['모르포나비', 480]];
+  /**
+   * 저장에서 읽은 수집품 한 줄의 판매가: 값이 내리기 전에 얻은 물고기 · 나비면 내리기 전의 값을, 아니면 -1 을 돌려준다
+   * (-1 이면 지금의 표 값을 쓴다).
+   * 지금의 표 값과 다른 값이 적힌 것은 모두 값이 내리기 전에 얻은 것이다 (그보다 더 예전 값이 적힌 저장도
+   * 바로 앞 버전이 내리기 전의 값으로 읽어 주었으므로 똑같이 읽는다).
+   */
+  function keptPrice(name, stored) {
+    for (let s = 0; s < FISH.length; s++) {
+      for (let i = 0; i < FISH[s].length; i++) {
+        if (FISH[s][i].name === name) return stored !== FISH[s][i].price ? FISH_OLD_PRICES[s][i] : -1;
+      }
+    }
+    for (const [bug, old] of BUG_OLD_PRICES) {
+      if (bug === name) return BUGS.some(b => b.name === name && b.price === stored) ? -1 : old;
+    }
+    return -1;
+  }
   const FISH_WAIT_MIN = 2.2;
   const FISH_WAIT_MAX = 4.6;
   const BITE_WINDOW_BASE = [2.4, 2.0, 1.6];
@@ -158,7 +184,7 @@
   /** 월드에 배치되는 순서와 같다 (마을 4종, 농장 2종, 다도해 2종). */
   const BUGS = [
     { name: '노랑나비', price: 90, rarity: 0 },
-    { name: '모르포나비', price: 480, rarity: 2 },
+    { name: '모르포나비', price: 270, rarity: 2 },
     { name: '분홍호랑나비', price: 200, rarity: 1 },
     { name: '배추흰나비', price: 80, rarity: 0 },
     { name: '황금농장나비', price: 240, rarity: 1 },
@@ -386,7 +412,7 @@
         meditationRelief: meditationRelief(s),
         friendshipGain: friendshipGain(s),
         hearts,
-        sellPrice: [sellPrice(40, s), sellPrice(110, s), sellPrice(900, s), sellPrice(1500, s)],
+        sellPrice: [sellPrice(20, s), sellPrice(55, s), sellPrice(450, s), sellPrice(560, s)],
         buyPrice: [buyPrice(150, s), buyPrice(250, s), buyPrice(450, s)],
       };
     });
@@ -462,6 +488,9 @@
         classTierNames: CLASS_TIER_NAMES,
         tuitionMult: TUITION_MULT,
         fish: FISH.map(pool => pool.map(f => [f.name, f.price, f.rarity, f.weight])),
+        fishOld: FISH_OLD_PRICES,
+        bugOld: BUG_OLD_PRICES,
+        keptPrice: [['붕어', 40], ['붕어', 20], ['붕어', 41], ['전설의 황금 참치', 1500], ['전설의 황금 참치', 660], ['모르포나비', 480], ['모르포나비', 270], ['모르포나비', 1], ['노랑나비', 90], ['사과', 40], ['없는 것', 40]].map(([n, p]) => keptPrice(n, p)),
         bugs: BUGS.map(b => [b.name, b.price, b.rarity]),
         crops,
         fruitPrices: FRUIT_PRICES,
@@ -518,7 +547,7 @@
     CONDITION_MULT, CONDITION_NAMES, condition, conditionMult, conditionName, luck,
     GRADE_MIN, GRADE_NAMES, CLASS_TIER_NAMES, TUITION_MULT, grade, nextGradeAt,
     tuition, learnMult, scaledGain, jobPay, stressResist, stressGain, eventChance, eventBells,
-    FISH_SPOT_NAMES, RARITY_NAMES, FISH_RARITY_K, FISH, FISH_WAIT_MIN, FISH_WAIT_MAX, BITE_WINDOW_BASE,
+    FISH_SPOT_NAMES, RARITY_NAMES, FISH_RARITY_K, FISH, FISH_OLD_PRICES, BUG_OLD_PRICES, keptPrice, FISH_WAIT_MIN, FISH_WAIT_MAX, BITE_WINDOW_BASE,
     fishWeights, pickWeighted, fishRareChance, fishExpectedPrice, biteWindow,
     BUGS, BUG_BASE_CATCH, BUG_RESPAWN_SECS, BUG_FLEE_SECS, bugCatchChance,
     CROPS, QUALITY_PREFIX, QUALITY_MULT, QUALITY_WEIGHT, QUALITY_K, FARM_REGROW_SECS,

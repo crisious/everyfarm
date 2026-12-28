@@ -479,6 +479,7 @@
   let profile = normalizeProfile(saved?.profile);
 
   // 수집품의 기준 판매가는 밸런스 표가 기준이다 (예전 저장 데이터의 가격도 새 표에 맞춘다).
+  // 다만 값이 내리기 전에 낚아 둔 물고기는 그때 값 그대로 둔다 (B.keptPrice): 플레이어가 이미 가진 것의 값은 바꾸지 않는다.
   const FRUIT_INFO = {
     apple: ['사과', B.FRUIT_PRICES[0]], peach: ['복숭아', B.FRUIT_PRICES[1]], orange: ['오렌지', B.FRUIT_PRICES[2]],
   };
@@ -495,7 +496,51 @@
   let bells = Math.max(0, Math.floor(Number(saved?.bells ?? 1250)) || 0);
   let inventory = (Array.isArray(saved?.inventory) ? saved.inventory : [{ name: '사과', count: 3 }, { name: '복숭아', count: 2 }])
     .filter(i => i && typeof i.name === 'string' && i.count > 0)
-    .map(i => ({ name: i.name, count: Math.floor(i.count), price: ITEM_BASE_PRICE.get(i.name) ?? Math.max(0, Math.floor(Number(i.price)) || 0) }));
+    .map(i => ({ name: i.name, count: Math.floor(i.count), price: itemLoadPrice(i.name, i.price) }));
+  /** 저장에서 읽은 한 줄의 판매가: 값이 바뀌기 전에 얻은 물고기는 그 값, 표에 있는 것은 표 값, 표에 없는 것은 적힌 값 */
+  function itemLoadPrice(name, stored) {
+    const s = Math.max(0, Math.floor(Number(stored)) || 0);
+    const kept = B.keptPrice(name, s);
+    return kept >= 0 ? kept : (ITEM_BASE_PRICE.get(name) ?? s);
+  }
+  /** 이름은 같고 값이 다른 줄(값이 내리기 전에 낚아 둔 물고기)이 따로 있을 수 있다. 가방에 든 그 이름의 것을 모두 센다. */
+  function bagCount(name) {
+    let n = 0;
+    for (const it of inventory) if (it.name === name) n += it.count;
+    return n;
+  }
+  /** 가방에서 그 이름의 것을 n개 꺼낸다 (값싼 줄부터: 비싼 것이 남는다). 모자라면 아무것도 꺼내지 않고 false. */
+  function bagTake(name, n) {
+    if (n <= 0) return true;
+    if (bagCount(name) < n) return false;
+    const rows = inventory.filter(it => it.name === name).sort((p, q) => p.price - q.price);
+    for (const r of rows) { const k = Math.min(n, r.count); r.count -= k; n -= k; if (n <= 0) break; }
+    inventory = inventory.filter(it => it.count > 0);
+    return true;
+  }
+  /** 그 줄이 값이 내리기 전에 얻어 예전 값 그대로인 줄인가 (가방과 상점에서 따로 알려 준다) */
+  function bagOldPriced(it) { return B.keptPrice(it.name, it.price) === it.price; }
+  /**
+   * '모두 팔기'에서 줄마다 남길 개수 (박물관에 줄 새 수집품 하나). 같은 이름의 줄이 둘이면 값싼 줄에서 하나만 남긴다.
+   */
+  function bagSellKeep(keepNew) {
+    const keep = inventory.map(() => 0);
+    const left = new Map();
+    const order = inventory.map((_, k) => k).sort((p, q) => inventory[p].price - inventory[q].price);
+    for (const k of order) {
+      const it = inventory[k], idx = LC.entryIndex(it.name);
+      if (idx < 0) continue;
+      if (!left.has(it.name)) left.set(it.name, LC.keepOnSell(journal.collection.state[idx], keepNew));
+      const n = Math.min(it.count, left.get(it.name));
+      keep[k] = n; left.set(it.name, left.get(it.name) - n);
+    }
+    return keep;
+  }
+  { // 같은 이름 · 같은 값의 줄은 하나로 모은다
+    const merged = [];
+    for (const it of inventory) { const ex = merged.find(m => m.name === it.name && m.price === it.price); if (ex) ex.count += it.count; else merged.push(it); }
+    inventory = merged;
+  }
   const VALID_FLOWER_IDS = new Set(FLOWERS.map(f => f.id));
   const VALID_FURN_IDS = new Set(FURNITURE_TYPES.map(f => f.id));
   const VALID_INDOOR_IDS = new Set(INDOOR_TYPES.map(f => f.id));
@@ -1067,6 +1112,264 @@
     bubble: null, emote: { kind: 'sparkle', t: 8 }, simulated: true, wait: 5,
   });
 
+  // ---- 말풍선 차례 ----
+  // 동물 주민과 데모 방문객의 말풍선은 한 번에 둘까지만 보이고, 나머지 혼잣말은 차례를 기다린다.
+  // 내 채팅과 함께 노는 친구의 말은 여기에 들지 않아 늦어지거나 빠지지 않고, 내가 말을 걸어 나온 대답은 바로 보인다(자리가 없으면 혼잣말 하나를 거둔다).
+  const NPC_BUBBLE_MAX = 2;
+  const BUBBLE_WAIT_SECS = 20; // 이보다 오래 기다린 혼잣말은 버린다
+  /** 말풍선 차례를 함께 쓰는 이들: 동물 주민 넷과 (보이는) 데모 방문객 */
+  function npcSpeakers() {
+    const list = villagers.slice();
+    if (showDemoVisitors) for (const r of remotes.values()) if (r.simulated) list.push(r);
+    return list;
+  }
+  function npcBubbleCount() { return npcSpeakers().reduce((n, e) => n + (e.bubble ? 1 : 0), 0); }
+  /** 혼잣말: 자리가 있으면 바로, 없으면 차례를 기다린다. */
+  function sayAmbient(ent, text, t) {
+    if (ent.bubble) return;
+    if (npcBubbleCount() < NPC_BUBBLE_MAX) { ent.bubble = { text, t, ambient: true }; ent.waitBubble = null; }
+    else ent.waitBubble = { text, t, left: BUBBLE_WAIT_SECS };
+  }
+  /** 내가 말을 걸어 나온 대답: 기다리지 않는다. 둘이 이미 떠 있으면 가장 곧 사라질 혼잣말(없으면 가장 오래된 대답)을 거둔다. */
+  function sayReply(ent, text, t) {
+    ent.bubble = null; ent.waitBubble = null;
+    while (npcBubbleCount() >= NPC_BUBBLE_MAX) {
+      const shown = npcSpeakers().filter(e => e.bubble);
+      const pool = shown.some(e => e.bubble.ambient) ? shown.filter(e => e.bubble.ambient) : shown;
+      pool.reduce((a, e) => (e.bubble.t < a.bubble.t ? e : a)).bubble = null;
+    }
+    ent.bubble = { text, t };
+  }
+  /** 매 프레임: 기다리는 혼잣말의 시간을 흘리고, 자리가 나면 차례대로 띄운다. 둘을 넘겨 떠 있으면(게임을 막 켰을 때) 뒤쪽을 차례로 돌린다. */
+  function bubbleTurns(dt) {
+    const list = npcSpeakers();
+    let shown = 0;
+    for (const e of list) {
+      if (!e.bubble) continue;
+      if (++shown > NPC_BUBBLE_MAX) { e.waitBubble = { text: e.bubble.text, t: e.bubble.t, left: BUBBLE_WAIT_SECS }; e.bubble = null; shown--; }
+    }
+    for (const e of list) {
+      if (!e.waitBubble) continue;
+      if (e.bubble) { e.waitBubble = null; continue; }
+      e.waitBubble.left -= dt;
+      if (e.waitBubble.left <= 0) { e.waitBubble = null; continue; }
+      if (shown < NPC_BUBBLE_MAX) { e.bubble = { text: e.waitBubble.text, t: e.waitBubble.t, ambient: true }; e.waitBubble = null; shown++; }
+    }
+  }
+  /**
+   * 말풍선 자리 잡기 (그리는 순서대로: 앞의 것이 먼저 자리를 잡는다). boxes 와 avoid 는 { l, t, r, b } 네모.
+   * 먼저 놓인 말풍선이나 avoid(내 캐릭터)와 겹치면 위로 한 칸·두 칸, 발밑, 위로 세 칸 순서로 옮겨 보고,
+   * 어디에도 빈자리가 없으면 가장 덜 겹치는 자리에 둔다. 돌려주는 값은 말풍선마다 세로로 옮길 거리.
+   */
+  function bubblePlace(boxes, avoid) {
+    const placed = [];
+    const over = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+    return boxes.map((box, i) => {
+      const h = box.b - box.t, step = h + 6;
+      const tries = [0, -step, -2 * step, (box.below ?? 110) + h, -3 * step];
+      let best = 0, bestCost = Infinity;
+      for (const dy of tries) {
+        const at = { l: box.l, r: box.r, t: box.t + dy, b: box.b + dy };
+        let cost = 0;
+        for (const p of placed) cost += over(at, p);
+        if (!box.own) for (const a of avoid) cost += over(at, a);
+        if (cost < bestCost) { best = dy; bestCost = cost; }
+        if (cost === 0) break;
+      }
+      placed.push({ l: box.l, r: box.r, t: box.t + best, b: box.b + best });
+      return best;
+    });
+  }
+  let bubbleRects = []; // 방금 그린 말풍선들의 자리 (점검용)
+
+  /**
+   * 손가락으로 하는 화면인가 (안내의 'Space/E' 와 키 이름을 누르는 법으로 바꿔 적는 화면).
+   * 주로 쓰는 입력이 손가락이면 그렇고, 마우스면(좁은 PC 창처럼 자판이 있는 화면) 아니다. 어느 쪽인지 알 수 없는 브라우저에서는 좁은 화면이면 그렇다고 본다.
+   */
+  function touchUi() {
+    if (typeof window.matchMedia !== 'function') return false;
+    if (window.matchMedia('(pointer: coarse)').matches) return true;
+    if (window.matchMedia('(pointer: fine)').matches) return false;
+    return window.matchMedia('(max-width: 920px)').matches;
+  }
+  /** 손가락 화면에서 바꿔 적을 말: 위에서부터 차례로 바꾼다 (맨 끝은 '(V 키)' · '(Esc)' 같은 괄호 속 키 이름을 지우는 규칙). */
+  const FINGER_RULES = [
+    [/Space\/E ?로/g, '내 캐릭터를 톡 눌러'],
+    [/Space\/E/g, '내 캐릭터를 톡'],
+    [/Space를 (눌러|누르세요)/g, '내 캐릭터를 톡 $1'],
+    [/Space 또는 클릭/g, '내 캐릭터를 톡'],
+    [/관전 모드! C 카메라 · Space 응원 · A\/D 승부 예측 · Esc 나가기/g, '관전 모드! 아래 버튼으로 카메라 · 응원 · 승부 예측 · 나가기를 골라요'],
+    [/\(Space: 결과 바로 보기\)/g, "('결과 바로 보기' 버튼으로 건너뛸 수 있어요)"],
+    [/V 키로 투기장 경기를 관전해/g, "아래쪽 '투기장 관전하기' 버튼으로 경기를 관전해"],
+    [/V 키나 /g, ''],
+    [/버튼이나 V 키를 누르면/g, '버튼을 누르면'],
+    [/Q 키로 /g, "메뉴의 '퀘스트'에서 "],
+    [/1~5 키나 패드/g, '패드'],
+    [/ · Esc 끝내기/g, " · '끝내기' 버튼으로 마쳐요"],
+    [/수첩의 앨범\(L\)/g, '수첩의 앨범 탭'],
+    [/이동: WASD\/클릭 · 행동: 내 캐릭터를 톡/g, '이동: 땅을 톡 · 행동: 내 캐릭터를 톡'],
+    [/\s*\((?:[A-Z]|Esc|Space|Enter)(?:\s*[·\/]\s*(?:[A-Z]|Esc|Space|Enter))*(?: 키)?\)/g, ''],
+  ];
+  /** 바꿀 것이 있을 만한 글인지 먼저 가려내는 식 (매 글자마다 규칙을 다 돌리지 않으려고) */
+  const FINGER_SNIFF = /Space|Esc|WASD|[A-Z1-9] ?키|\((?:[A-Z]|Enter)[)\s·\/]/;
+  /** 안내 줄의 'Space/E' 와 키 이름을 손가락 화면에서는 누르는 법으로 바꿔 적는다 (자판이 없는 휴대폰에서 다음에 할 일을 알 수 있게). */
+  function hintForDevice(hint, touch) {
+    if (!hint || !touch) return hint;
+    let out = hint;
+    for (const [from, to] of FINGER_RULES) out = out.replace(from, to);
+    return out;
+  }
+
+  // ---- 좁은 화면(휴대폰·좁은 창)의 접는 화면 요소: 메뉴 · 채팅 · 감정표현 ----
+  // 넓은 화면(921px 이상)에서는 이 단추들이 보이지 않고 배치도 예전 그대로다.
+  // 좁은 화면에서는 위쪽 버튼 12개가 '메뉴' 단추 하나로 접히고(자주 쓰는 육성·가방·수첩은 옆에 따로 둔다),
+  // 채팅은 안 읽은 말 수를 보여 주는 작은 단추로, 감정표현은 단추 하나로 접힌다. 모든 기능은 두 번 안에 닿는다.
+  const foldEl = (id) => (typeof document.getElementById === 'function' ? document.getElementById(id) : null);
+  const mediaIs = (q) => typeof window.matchMedia === 'function' && !!window.matchMedia(q).matches;
+  /** 화면 요소를 접어 두는 좁은 화면인가 */
+  function compactUi() { return mediaIs('(max-width: 920px)'); }
+  let chatUnread = 0;
+  const foldOpen = (name) => !!document.body && document.body.classList.contains(`${name}-open`);
+  function foldSet(name, btnId, open, labels) {
+    if (!document.body) return;
+    document.body.classList.toggle(`${name}-open`, open);
+    const b = foldEl(btnId);
+    if (b && typeof b.setAttribute === 'function') {
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      b.setAttribute('aria-label', open ? labels[1] : labels[0]);
+    }
+  }
+  function foldUnreadShow() {
+    const badge = foldEl('chatUnread'), b = foldEl('btnChatToggle');
+    if (badge) { badge.textContent = chatUnread > 9 ? '9+' : String(chatUnread); badge.classList.toggle('hidden', chatUnread <= 0); }
+    if (b && typeof b.setAttribute === 'function' && !foldOpen('chat')) b.setAttribute('aria-label', chatUnread > 0 ? `채팅 열기 (안 읽은 말 ${chatUnread}개)` : '채팅 열기');
+  }
+  /** 메뉴를 열고 닫는다. byKey = 자판으로 눌렀는가 (그러면 초점을 메뉴 안팎으로 옮긴다). */
+  function foldMenu(open, byKey = false) {
+    if (open === foldOpen('menu')) return;
+    if (open) { foldChat(false); foldEmote(false); clearHeldKeys(); player.walkTarget = null; }
+    foldSet('menu', 'btnMenu', open, ['메뉴 열기', '메뉴 닫기']);
+    foldDots();
+    if (byKey) {
+      const to = open ? (typeof document.querySelector === 'function' ? document.querySelector('#topMenu .pill-btn') : null) : foldEl('btnMenu');
+      if (to && typeof to.focus === 'function') to.focus();
+    }
+    placeToast();
+  }
+  function foldChat(open, byKey = false) {
+    if (open === foldOpen('chat')) return;
+    if (open) { foldMenu(false); foldEmote(false); chatUnread = 0; }
+    foldSet('chat', 'btnChatToggle', open, ['채팅 열기', '채팅 닫기']);
+    foldUnreadShow();
+    if (open) {
+      chatLogEl.scrollTop = chatLogEl.scrollHeight;
+      // 자판이 있는 좁은 창에서는 바로 쓸 수 있게 입력 칸에 초점을 둔다 (휴대폰에서는 화면 자판이 불쑥 올라오지 않게 그대로 둔다).
+      const inp = foldEl('chatInput');
+      if ((byKey || !touchUi()) && inp && typeof inp.focus === 'function') inp.focus();
+    } else if (byKey) {
+      const b = foldEl('btnChatToggle');
+      if (b && typeof b.focus === 'function') b.focus();
+    }
+  }
+  function foldEmote(open) {
+    if (open === foldOpen('emote')) return;
+    if (open) { foldMenu(false); foldChat(false); }
+    foldSet('emote', 'btnEmoteToggle', open, ['감정표현 고르기', '감정표현 닫기']);
+  }
+  /** 열려 있는 접힌 요소를 모두 닫는다 (창을 열 때 · 집에 드나들 때 · 관전을 시작할 때). 닫은 것이 있으면 true. */
+  function foldCloseAll() {
+    const any = foldOpen('menu') || foldOpen('chat') || foldOpen('emote');
+    foldMenu(false); foldChat(false); foldEmote(false);
+    return any;
+  }
+  /** 새 채팅 줄이 왔을 때: 채팅이 접혀 있으면 안 읽은 말 수를 올린다. */
+  function foldChatArrived() {
+    if (!compactUi() || foldOpen('chat')) return;
+    chatUnread = Math.min(99, chatUnread + 1);
+    foldUnreadShow();
+  }
+  /** 접힌 메뉴 안의 알림 점을 밖에서도 보이게 한다: 바로가기 단추는 짝 버튼의 점을 따라가고, 메뉴 단추는 나머지 버튼 가운데 하나라도 점이 있으면 켠다. */
+  function foldDots() {
+    if (typeof document.querySelectorAll !== 'function') return;
+    const twins = new Set();
+    for (const q of document.querySelectorAll('#quickRow .quick-btn')) {
+      const src = foldEl(q.dataset.for);
+      twins.add(q.dataset.for);
+      q.classList.toggle('notify', !!src && src.classList.contains('notify'));
+    }
+    let dot = false;
+    for (const b of document.querySelectorAll('#topMenu .pill-btn')) if (b.classList.contains('notify') && !twins.has(b.id)) dot = true;
+    const m = foldEl('btnMenu');
+    if (!m) return;
+    m.classList.toggle('notify', dot);
+    if (typeof m.setAttribute === 'function' && !foldOpen('menu')) m.setAttribute('aria-label', dot ? '메뉴 열기 (새 알림이 있어요)' : '메뉴 열기');
+  }
+  /** 손가락 화면인지에 따라 몸통에 표시를 달아(움직이는 법 안내가 바뀐다) 화면의 키 이름을 누르는 법으로 바꾼다. 넓어지면 접힌 것을 편다. */
+  function foldDevice() {
+    if (!document.body) return;
+    const finger = touchUi();
+    document.body.classList.toggle('finger', finger);
+    if (finger) fingerizeTree(document.body);
+    if (!compactUi()) { foldCloseAll(); chatUnread = 0; foldUnreadShow(); }
+  }
+  /** 손가락 화면: 그 요소 아래에 적힌 키 이름을 누르는 법으로 바꿔 적는다 (사람이 쓴 채팅은 건드리지 않는다). */
+  function fingerizeTree(root) {
+    if (!root || typeof document.createTreeWalker !== 'function') return;
+    const fix = (n) => {
+      const p = n.parentElement;
+      if (!p || (typeof p.closest === 'function' && p.closest('.chat-log, script, style'))) return;
+      const v = n.nodeValue;
+      if (!v || !FINGER_SNIFF.test(v)) return;
+      const w = hintForDevice(v, true);
+      if (w !== v) n.nodeValue = w;
+    };
+    if (root.nodeType === 3) { fix(root); return; }
+    if (root.nodeType !== 1) return;
+    const walker = document.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) fix(n);
+  }
+  function foldInit() {
+    const on = (id, fn) => { const el = foldEl(id); if (el && typeof el.addEventListener === 'function') el.addEventListener('click', fn); };
+    // e.detail === 0 이면 자판(Enter·Space)으로 누른 것이다.
+    // 손가락 · 마우스로 눌렀으면 초점을 게임으로 돌려준다 (그래야 좁은 PC 창에서 곧바로 Space 가 단추가 아니라 게임의 행동으로 간다).
+    const letGo = (e) => { const b = e && e.detail !== 0 && e.target && typeof e.target.closest === 'function' ? e.target.closest('button') : null; if (b && typeof b.blur === 'function') b.blur(); };
+    on('btnMenu', (e) => { foldMenu(!foldOpen('menu'), !!e && e.detail === 0); letGo(e); });
+    on('menuShade', () => foldMenu(false));
+    on('btnChatToggle', (e) => { const inp = foldEl('chatInput'); foldChat(!foldOpen('chat'), !!e && e.detail === 0); if (!foldOpen('chat') || (typeof document !== 'undefined' && document.activeElement !== inp)) letGo(e); });
+    on('btnEmoteToggle', (e) => { foldEmote(!foldOpen('emote')); letGo(e); });
+    // 메뉴 안의 버튼을 누르면 메뉴가 닫힌다 ('시간'과 '소리'는 켜고 끄는 단추라 결과가 보이게 열어 둔다).
+    on('topMenu', (e) => {
+      const b = e && e.target && typeof e.target.closest === 'function' ? e.target.closest('.pill-btn') : null;
+      if (b && b.id !== 'btnTime' && b.id !== 'btnSound') foldMenu(false);
+      if (compactUi()) letGo(e);
+    });
+    if (typeof document.querySelectorAll === 'function') {
+      for (const q of document.querySelectorAll('#quickRow .quick-btn')) {
+        if (typeof q.addEventListener === 'function') q.addEventListener('click', () => { const src = foldEl(q.dataset.for); if (src && typeof src.click === 'function') src.click(); if (typeof q.blur === 'function') q.blur(); });
+      }
+      for (const c of document.querySelectorAll('.chip-btn[data-emote]')) if (typeof c.addEventListener === 'function') c.addEventListener('click', () => foldEmote(false));
+    }
+    if (typeof window.matchMedia === 'function') {
+      for (const q of ['(max-width: 920px)', '(pointer: coarse)']) {
+        const m = window.matchMedia(q);
+        if (m && typeof m.addEventListener === 'function') m.addEventListener('change', foldDevice);
+      }
+    }
+    // 나중에 그려지는 글(창 · 안내 줄 · 버튼)도 손가락 화면에서는 키 이름 대신 누르는 법으로 적히게 지켜본다.
+    if (typeof window.MutationObserver === 'function' && document.body) {
+      new window.MutationObserver((list) => {
+        if (!document.body.classList.contains('finger')) return;
+        for (const m of list) {
+          if (m.type === 'characterData') fingerizeTree(m.target);
+          else for (const n of m.addedNodes) fingerizeTree(n);
+        }
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    }
+    foldDevice();
+    foldUnreadShow();
+    foldDots();
+  }
+
   // UI Helpers
   const toastEl = document.getElementById('toast');
   let toastTimer = null;
@@ -1101,10 +1404,12 @@
   function addChat(sender, text, isSys = false) {
     const div = document.createElement('div');
     div.className = 'chat-entry' + (isSys ? ' sys' : '');
-    div.textContent = `[${sender}] ${text}`;
+    // 게임이 적는 알림 줄만 손가락 화면의 말로 바꾼다 (사람이 쓴 말은 그대로 둔다).
+    div.textContent = `[${sender}] ${isSys ? hintForDevice(text, touchUi()) : text}`;
     chatLogEl.appendChild(div);
     while (chatLogEl.children.length > 30) chatLogEl.removeChild(chatLogEl.firstChild);
     chatLogEl.scrollTop = chatLogEl.scrollHeight;
+    foldChatArrived();
   }
   addChat('축제', '봄 벚꽃 축제가 열렸어요! 내 집 꾸미기도 해 보세요!', true);
   addChat('하늘', '벚꽃 축제 정말 예쁘다! 같이 폭죽 볼래?');
@@ -1137,6 +1442,8 @@
     document.getElementById('outdoorDock').classList.toggle('hidden', isIndoors);
     document.getElementById('indoorDock').classList.toggle('hidden', !isIndoors);
     document.querySelector('.chat-panel').classList.toggle('hidden', isIndoors);
+    const side = document.getElementById('hudSide');
+    if (side) side.classList.toggle('hidden', isIndoors);
     document.querySelector('.minimap-wrap').classList.toggle('hidden', isIndoors);
   }
 
@@ -1183,6 +1490,7 @@
   }
 
   function toggleHouse() {
+    foldCloseAll();
     isIndoors = !isIndoors;
     fishing = null;
     player.walkTarget = null;
@@ -1398,8 +1706,13 @@
   }
   /** 수집품을 가방에 넣는다. 도감에 처음 적힌 물건이면 그 행동의 안내 끝에 붙일 말을 돌려준다 (아니면 빈 글). */
   function addItem(name, price) {
-    const ex = inventory.find(i => i.name === name);
-    if (ex) ex.count++; else inventory.push({ name, count: 1, price });
+    // 값이 같은 줄에만 보탠다. 예전 값으로 남아 있는 줄(값이 내리기 전에 낚아 둔 물고기)이 있으면 그 앞에 새 줄을 만든다.
+    const ex = inventory.find(i => i.name === name && i.price === price);
+    if (ex) ex.count++;
+    else {
+      const at = inventory.findIndex(i => i.name === name);
+      if (at >= 0) inventory.splice(at, 0, { name, count: 1, price }); else inventory.push({ name, count: 1, price });
+    }
     const note = journalDiscover(name);
     saveProgress();
     return note;
@@ -1444,7 +1757,7 @@
   function talkToVillager(idx) {
     const v = villagers[idx];
     const line = v.lines[Math.floor(Math.random() * v.lines.length)];
-    v.bubble = { text: line, t: 6.5 };
+    sayReply(v, line, 6.5);
     audio.playSfx('chat');
     addChat(v.name, line);
     // 같은 주민과는 25초에 한 번만 우정이 오른다.
@@ -2881,11 +3194,7 @@
 
   /** 가방에서 그 수집품 1개를 꺼낸다. */
   function journalTakeFromBag(i) {
-    const it = inventory.find(x => x.name === LC.ENTRIES[i].name);
-    if (!it || it.count <= 0) return false;
-    it.count -= 1;
-    inventory = inventory.filter(x => x.count > 0);
-    return true;
+    return bagTake(LC.ENTRIES[i].name, 1);
   }
   /**
    * 칸을 다 채웠는데 아직 보상을 받지 않은 세트의 보상을 준다 (세트마다 한 번).
@@ -3273,7 +3582,7 @@
       inventory = [{ name: '사과', count: 3, price: ITEM_BASE_PRICE.get('사과') }, { name: '복숭아', count: 2, price: ITEM_BASE_PRICE.get('복숭아') }];
       const give = (i, n) => {
         const e = LC.ENTRIES[i];
-        const ex = inventory.find(x => x.name === e.name);
+        const ex = inventory.find(x => x.name === e.name && x.price === e.price);
         if (ex) ex.count += n; else inventory.push({ name: e.name, count: n, price: e.price });
       };
       const mark = (list, st) => list.forEach(i => { c.state[i] = st; c.count[i] = 1 + (i * 5) % 12; });
@@ -4048,19 +4357,16 @@
   // -- 제작·요리 --
   /** 가방에서 재료로 쓸 수 있는 개수 (기증하려고 남기는 1개는 뺀다) */
   function advBagHave(name) {
-    const it = inventory.find(x => x.name === name);
-    if (!it) return 0;
+    const have = bagCount(name);
+    if (have <= 0) return 0;
     const idx = LC.entryIndex(name);
     const keep = idx < 0 ? 0 : LC.keepOnSell(journal.collection.state[idx], journal.collection.keepNew);
-    return Math.max(0, it.count - keep);
+    return Math.max(0, have - keep);
   }
   /** 기증하려고 남기는 것이 있는 재료 줄인가 */
   function advIngKeeps(g) {
     if (g[0] === 0) return false;
-    return LK.ingNames(g).some(name => {
-      const it = inventory.find(x => x.name === name);
-      return !!it && advBagHave(name) < it.count;
-    });
+    return LK.ingNames(g).some(name => { const have = bagCount(name); return have > 0 && advBagHave(name) < have; });
   }
   /** 지금 농장 이야기·납품 주문·축제 재료에 쓰이는 작물인가 */
   function advCropWanted(c) {
@@ -4081,11 +4387,7 @@
     if (code) { advTell(LK.makeFail(code), false); return false; }
     const pl = LK.plan(craftBox, kind, idx, advBagHave);
     if (!pl.ok) { advTell(LK.UI.lack, false); return false; }
-    for (const [name, n] of pl.take) {
-      const it = inventory.find(x => x.name === name);
-      if (it) it.count -= n;
-    }
-    inventory = inventory.filter(x => x.count > 0);
+    for (const [name, n] of pl.take) bagTake(name, n);
     LK.commit(craftBox, kind, idx, pl);
     if (kind === 1) {
       if (r.indoor) ownedIndoor[r.id] = (ownedIndoor[r.id] || 0) + 1; else ownedFurn[r.id] = (ownedFurn[r.id] || 0) + 1;
@@ -5598,6 +5900,7 @@
 
   function arenaEnterSpectate(auto) {
     if (arena.spectating || isIndoors) return;
+    foldCloseAll();
     arena.spectating = true;
     arena.autoEntered = !!auto;
     arena.watchSecs = 0;
@@ -6093,7 +6396,7 @@
    */
   let viewShiftCache = 0, viewShiftAt = -1;
   function viewShiftY() {
-    if (viewShiftAt >= 0 && elapsed - viewShiftAt < 0.2) return viewShiftCache;
+    if (viewShiftAt >= 0 && (elapsed - viewShiftAt < 0.2 || foldOpen('menu'))) return viewShiftCache; // 메뉴를 펼친 동안에는 카메라를 움직이지 않는다
     viewShiftAt = elapsed;
     viewShiftCache = 0;
     if (typeof window.matchMedia !== 'function' || !window.matchMedia('(max-width: 920px)').matches) {
@@ -6767,7 +7070,16 @@
     return false;
   }
   window.addEventListener('keydown', (e) => {
+    // 좁은 화면에서 열어 둔 메뉴·채팅·감정표현은 Esc 로 닫는다 (채팅을 쓰는 중이어도).
+    if (e.code === 'Escape' && !e.repeat && !isModalOpen() && (foldOpen('menu') || foldOpen('chat') || foldOpen('emote'))) {
+      e.preventDefault();
+      const viaMenu = foldOpen('menu'), viaChat = foldOpen('chat');
+      if (viaMenu) foldMenu(false, true); else if (viaChat) foldChat(false, true); else foldEmote(false);
+      return;
+    }
     if (isTextInputFocused()) return;
+    // 자판으로 접는 단추(메뉴 · 바로가기 · 채팅 · 감정표현)에 초점을 두고 Space/Enter 를 누르면 그 단추만 눌린다 (게임 속 행동은 하지 않는다).
+    if ((e.code === 'Space' || e.code === 'Enter') && compactUi() && e.target && typeof e.target.closest === 'function' && e.target.closest('#quickRow, #topMenu, #hudSide')) return;
     // 투기장 관전 중: 이동·행동 대신 관전용 키(카메라·응원·예측·나가기)만 받는다.
     if (arena.spectating) {
       if (arenaKey(e.code, !!e.repeat)) e.preventDefault();
@@ -6929,7 +7241,11 @@
   // HUD Controls
   function selectTool(idx) {
     activeTool = idx; fishing = null; audio.playSfx('pop');
-    document.querySelectorAll('#toolButtons .pill-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.tool) === idx));
+    document.querySelectorAll('#toolButtons .pill-btn').forEach(b => {
+      const on = Number(b.dataset.tool) === idx;
+      b.classList.toggle('active', on);
+      if (typeof b.setAttribute === 'function') b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   }
   document.querySelectorAll('#toolButtons .pill-btn').forEach(b => b.addEventListener('click', () => selectTool(Number(b.dataset.tool))));
   document.querySelectorAll('.chip-btn[data-emote]').forEach(b => b.addEventListener('click', () => {
@@ -6997,6 +7313,7 @@
     document.querySelectorAll('.modal-card').forEach(m => m.classList.add('hidden'));
   }
   function openModal(id) {
+    foldCloseAll(); // 창을 열면 접어 둔 메뉴·채팅·감정표현은 닫힌다
     closeModals();
     clearHeldKeys();
     player.walkTarget = null;
@@ -7916,7 +8233,7 @@
     const sellPct = pct(B.sellMult(growth.intellect) - 1);
     list.innerHTML = inventory.length === 0
       ? '<div class="item-row">가방이 비어 있어요. 나무를 흔들거나 강가에서 낚시해 보세요!</div>'
-      : inventory.map(i => `<div class="item-row"><strong>${esc(i.name)} x${i.count}</strong><span>개당 ${B.sellPrice(i.price, growth.intellect)} 벨</span></div>`).join('')
+      : inventory.map(i => `<div class="item-row"><strong>${esc(i.name)} x${i.count}</strong><span>${bagOldPriced(i) ? '예전 값 그대로 · ' : ''}개당 ${B.sellPrice(i.price, growth.intellect)} 벨</span></div>`).join('')
         + (sellPct > 0 ? `<div class="small-note">지성 흥정으로 판매가 +${sellPct}% 적용 중</div>` : '');
     const fp = document.getElementById('flowerPicker'); fp.innerHTML = '';
     FLOWERS.forEach(f => {
@@ -7942,12 +8259,9 @@
     // 지성이 높을수록 비싸게 팔고(흥정), 사교가 높을수록 싸게 산다(단골 할인).
     // '박물관에 줄 것 남기기'가 켜져 있으면, 도감에 적혔지만 아직 기증하지 않은 수집품은 하나씩 남기고 판다.
     const keepNew = journal.collection.keepNew;
-    const keepOf = (it) => {
-      const idx = LC.entryIndex(it.name);
-      return idx < 0 ? 0 : Math.min(it.count, LC.keepOnSell(journal.collection.state[idx], keepNew));
-    };
-    const baseTotal = inventory.reduce((s, i) => s + (i.count - keepOf(i)) * i.price, 0);
-    const total = inventory.reduce((s, i) => s + (i.count - keepOf(i)) * B.sellPrice(i.price, growth.intellect), 0);
+    const keep = bagSellKeep(keepNew);
+    const baseTotal = inventory.reduce((s, i, k) => s + (i.count - keep[k]) * i.price, 0);
+    const total = inventory.reduce((s, i, k) => s + (i.count - keep[k]) * B.sellPrice(i.price, growth.intellect), 0);
     const keepChk = document.getElementById('chkKeepNew');
     if (keepChk) {
       keepChk.checked = keepNew;
@@ -7963,7 +8277,7 @@
     sellBtn.disabled = total === 0;
     sellBtn.onclick = () => {
       if (total <= 0) return;
-      const kept = inventory.map(i => ({ ...i, count: keepOf(i) })).filter(i => i.count > 0);
+      const kept = inventory.map((i, k) => ({ ...i, count: keep[k] })).filter(i => i.count > 0);
       bells += total; inventory = kept; audio.playSfx('coin');
       const note = LC.keptNote(kept.length) + journalEvent(LD.TASK.SELL, total);
       saveProgress(); updateStatusHud(); renderShopModal();
@@ -8244,7 +8558,7 @@
             const ny = Math.max((VOY + 8.5) * TILE, Math.min((VOY + 17.5) * TILE, v.y + (Math.random() - 0.5) * 200));
             if (isPathClear(v.x, v.y, nx, ny)) {
               v.tx = nx; v.ty = ny;
-              if (Math.random() < 0.3) v.bubble = { text: v.lines[Math.floor(Math.random() * v.lines.length)], t: 6 };
+              if (Math.random() < 0.3) sayAmbient(v, v.lines[Math.floor(Math.random() * v.lines.length)], 6);
               break;
             }
           }
@@ -8287,6 +8601,7 @@
         }
       }
     }
+    bubbleTurns(dt);
     for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
     particles = particles.filter(p => p.life > 0);
     arenaCamera(dt);
@@ -8496,13 +8811,18 @@
     drawFestShow();
     drawMusicNotes();
     drawMusicResult();
-    villagers.forEach(v => { if (v.bubble) drawBubble(v.x, v.y - 68, v.name, v.bubble.text, '#fffaec'); });
-    if (keeper.bubble) drawBubble(keeper.x, keeper.y - 74, keeper.name, keeper.bubble.text, '#f4fbe6');
-    if (host.bubble) drawBubble(host.x, host.y - 74, host.name, host.bubble.text, '#fff3f8');
-    if (musician.bubble) drawBubble(musician.x, musician.y - 74, musician.name, musician.bubble.text, '#eef8ff');
-    if (sol.bubble) drawBubble(sol.x, sol.y - 74, sol.name, sol.bubble.text, '#f1f8ea');
-    for (const r of remotes.values()) if ((!r.simulated || showDemoVisitors) && r.bubble && r.id !== scene.hideRemote) drawBubble(r.x, r.y - 72, r.name, r.bubble.text, '#f0fcf8');
-    if (player.bubble && !scene.hideLocal) drawBubble(player.x, player.y - 74, player.name, player.bubble.text, '#fffef6');
+    // 말풍선: 내 말 → 함께 노는 친구 → 역할 주민의 대답 → 동물 주민 → 데모 방문객 순서로 자리를 잡고, 서로와 내 캐릭터를 가리지 않게 옮겨 그린다.
+    const jobs = [];
+    const say = (who, lift, bg, own = false) => jobs.push({ x: who.x, y: who.y - lift, name: who.name, text: who.bubble.text, bg, own });
+    if (player.bubble && !scene.hideLocal) say(player, 74, '#fffef6', true);
+    for (const r of remotes.values()) if (!r.simulated && r.bubble && r.id !== scene.hideRemote) say(r, 72, '#f0fcf8');
+    if (keeper.bubble) say(keeper, 74, '#f4fbe6');
+    if (host.bubble) say(host, 74, '#fff3f8');
+    if (musician.bubble) say(musician, 74, '#eef8ff');
+    if (sol.bubble) say(sol, 74, '#f1f8ea');
+    villagers.forEach(v => { if (v.bubble) say(v, 68, '#fffaec'); });
+    for (const r of remotes.values()) if (r.simulated && showDemoVisitors && r.bubble && r.id !== scene.hideRemote) say(r, 72, '#f0fcf8');
+    drawBubbles(jobs, scene.hideLocal ? [] : [{ l: player.x - 24, r: player.x + 24, t: player.y - 62, b: player.y + 10 }]);
     ctx.restore();
 
     if (tod.tint) { ctx.fillStyle = tod.tint; ctx.fillRect(0, 0, W, H); }
@@ -8959,7 +9279,8 @@
   }
 
   /** 말풍선. 긴 말은 여러 줄로 나눠서 글이 풍선 밖으로 넘치지 않게 한다 (줄이 늘면 풍선이 위로 자란다). */
-  function drawBubble(x, y, speaker, text, bg) {
+  /** 말풍선 하나의 글 줄과 네모를 잰다 (그리지는 않는다). 네모는 화면에 보이는 범위 안으로 옮긴 자리다. */
+  function bubbleMeasure(x, y, speaker, text) {
     const label = `${speaker}: ${text}`;
     ctx.font = '600 11.5px "Noto Sans KR", sans-serif';
     const MAX = 256, LINE = 15;
@@ -8986,10 +9307,23 @@
     const halfView = window.innerWidth / (2 * viewZoom);
     const lo = camX - halfView + w / 2 + 6, hi = camX + halfView - w / 2 - 6;
     if (lo <= hi && Math.abs(x - camX) <= halfView) x = Math.min(hi, Math.max(lo, x));
-    ctx.fillStyle = bg; roundRect(x - w / 2, y - 14 - extra, w, 26 + extra, 12); ctx.fill();
-    ctx.strokeStyle = '#ba9a6e'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.fillStyle = '#483426'; ctx.textAlign = 'center';
-    lines.forEach((l, i) => ctx.fillText(l, x, y + 3 - extra + i * LINE));
+    return { x, y, w, extra, lines, l: x - w / 2, r: x + w / 2, t: y - 14 - extra, b: y + 12 };
+  }
+  /** 말풍선들을 자리 잡아 그린다. jobs 는 앞의 것이 먼저 자리를 잡는다 (내 말이 맨 앞). avoid 는 가리지 않을 네모들(내 캐릭터). */
+  function drawBubbles(jobs, avoid) {
+    const boxes = jobs.map(j => Object.assign(bubbleMeasure(j.x, j.y, j.name, j.text), { own: j.own }));
+    const shift = bubblePlace(boxes, avoid);
+    bubbleRects = boxes.map((m, i) => ({ name: jobs[i].name, own: !!jobs[i].own, l: m.l, r: m.r, t: m.t + shift[i], b: m.b + shift[i] }));
+    bubbleRects.avoid = avoid;
+    // 겹쳐도 내 말이 맨 위에 오도록 뒤에서부터 그린다.
+    for (let i = jobs.length - 1; i >= 0; i--) {
+      const m = boxes[i], y = m.y + shift[i], LINE = 15;
+      ctx.font = '600 11.5px "Noto Sans KR", sans-serif';
+      ctx.fillStyle = jobs[i].bg; roundRect(m.x - m.w / 2, y - 14 - m.extra, m.w, 26 + m.extra, 12); ctx.fill();
+      ctx.strokeStyle = '#ba9a6e'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = '#483426'; ctx.textAlign = 'center';
+      m.lines.forEach((l, k) => ctx.fillText(l, m.x, y + 3 - m.extra + k * LINE));
+    }
   }
 
   function renderMinimap() {
@@ -9030,16 +9364,6 @@
   // 도구 막대 위의 한 줄 안내: 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과
   const contextHintEl = document.getElementById('contextHint');
   let lastContextHint = null;
-  /** 손가락으로 하는 화면인가 (아래쪽 안내가 'WASD · Space/E' 대신 '톡'으로 바뀌는 좁은 화면이나 터치 기기) */
-  function touchUi() {
-    if (typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(max-width: 920px)').matches || window.matchMedia('(pointer: coarse)').matches;
-  }
-  /** 안내 줄의 'Space/E' 를 손가락 화면에서는 누르는 법으로 바꿔 적는다 (자판이 없는 휴대폰에서 다음에 할 일을 알 수 있게). */
-  function hintForDevice(hint, touch) {
-    if (!hint || !touch) return hint;
-    return hint.replace(/Space\/E 로/g, '내 캐릭터를 톡 눌러').replace(/Space\/E/g, '내 캐릭터를 톡').replace(/Space를 (눌러|누르세요)/g, '내 캐릭터를 톡 $1').replace(/Space 또는 클릭/g, '내 캐릭터를 톡');
-  }
   function updateContextHint() {
     if (!contextHintEl) return;
     const hint = hintForDevice(contextHint(), touchUi());
@@ -9196,6 +9520,10 @@
         cropWanted: advCropWanted, alert: advAlert, teaser: advTeaser, updateHud: updateAdvHud, html: advHtml, click: advClick,
         openAtStart: advOpenAtStart, progress: advProgress, learned: () => advLearned, beachPos: advBeachPos, trailPos: advTrailPos,
       },
+      // 좁은 화면의 접는 메뉴 · 채팅 · 감정표현
+      fold: { menu: foldMenu, chat: foldChat, emote: foldEmote, closeAll: foldCloseAll, isOpen: foldOpen, dots: foldDots, unread: () => chatUnread, compact: compactUi, device: foldDevice, touchUi, addChat, showToast, FINGER_RULES },
+      // 말풍선 차례와 자리 잡기
+      bubbles: { MAX: NPC_BUBBLE_MAX, WAIT: BUBBLE_WAIT_SECS, count: npcBubbleCount, speakers: npcSpeakers, ambient: sayAmbient, reply: sayReply, turns: bubbleTurns, place: bubblePlace, rects: () => bubbleRects },
       // 투기장 관전 모드
       S,
       arena: {
@@ -9224,6 +9552,7 @@
     updateMusicHud();
     updateJournalHud();
     updateAdvHud();
+    foldDots();
     albumDrawScene();
     advDrawScene();
     rivalDrawFaces();
@@ -9238,5 +9567,7 @@
     }
     requestAnimationFrame(loop);
   }
+  foldInit();
+  bubbleTurns(0); // 첫 장면부터 주민 말풍선이 둘을 넘지 않게, 그리기 전에 한 번 차례를 정한다
   requestAnimationFrame(loop);
 })();
