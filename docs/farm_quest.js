@@ -12,6 +12,8 @@
  */
 (function (root) {
   'use strict';
+  /** 벨 액수는 어디서나 세 자리마다 쉼표를 찍는다 (윗줄의 벨 표시와 같은 모양) */
+  function fmtBell(n) { return String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   const B = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
     ? require('./balance.js')
@@ -267,7 +269,7 @@
     return parts.join(' · ');
   }
   function rewardText(bells, gain, rep, trophy) {
-    const parts = [`+${bells}벨`];
+    const parts = [`+${fmtBell(bells)}벨`];
     const g = gainText(gain);
     if (g) parts.push(g);
     parts.push(`농장 평판 +${rep}`);
@@ -364,7 +366,7 @@
   function orderToast(orderIdx, rank, rankUp) {
     return `'${ORDERS[orderIdx % ORDERS.length].title}' 납품 완료! ${orderReward(orderIdx, rank)}${rankUp >= 0 ? rankUpNote(rankUp) : ''}`;
   }
-  function chapterDiary(def) { return `농장 퀘스트 '${def.title}'을(를) 마쳤어요! (+${def.bells}벨 · 농장 평판 +${def.rep})`; }
+  function chapterDiary(def) { return `농장 퀘스트 '${def.title}'을(를) 마쳤어요! (+${fmtBell(def.bells)}벨 · 농장 평판 +${def.rep})`; }
   function rankDiary(rank) { return `동쪽 농장에서 농부 등급 '${RANK_NAMES[Math.min(RANK_NAMES.length - 1, rank)]}'이(가) 되었어요! (${perkText(rank)})`; }
   function orderTrophyDiary() { return `납품 주문을 ${ORDER_TROPHY_AT}번 해내 '${ORDER_TROPHY}' 트로피를 받았어요!`; }
   /** 보상을 건넨 농장지기의 한마디. chapterAfter = 이제부터 할 이야기 번호 */

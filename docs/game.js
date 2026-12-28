@@ -24,6 +24,7 @@
   const LK = window.LeafCraft;
   const LT = window.LeafStory;
   const LG = window.LeafDecor;
+  const LF = window.LeafFriends;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -464,6 +465,10 @@
   // 숙소에 놓였던 가구 가운데 자리가 틀린 것은 버리지 않고 가진 수로 돌려준다 (decorLoaded.refund).
   const decorLoaded = LG.normalizeFull(saved?.decor);
   let decor = decorLoaded.state;
+  // 친구와 함께 (섬 열쇠 · 오늘 받은 시세 덤 · 카드에 담을 것 · 방명록). 규칙은 friends.js 에 있다.
+  // 섬 열쇠는 처음 한 번 만들어 저장에 남긴다 (그 섬의 특산물이 여기서 정해진다).
+  let friends = LF.normalize(saved?.friends);
+  LF.ensureKey(friends, Math.random());
   // 들어가 있는 숙소의 방 (밖이거나 내 집 · 주민의 집이면 -1). 저장하지 않는다: 다시 불러오면 늘 밖에서 시작한다.
   let lodgeRoom = -1;
   LG.DATA.outfits.forEach(o => { PART_LISTS[o.slot][o.part] = o.name; });
@@ -1048,7 +1053,7 @@
     const stress = pv.deltas[6];
     const stressTxt = stress >= 0 ? `스트레스+${stress}` : `스트레스${stress}`;
     if (stress < 0) parts.unshift(stressTxt); else parts.push(stressTxt);
-    const bellTxt = pv.bells > 0 ? `(+${pv.bells}벨)` : pv.bells < 0 ? `(${pv.bells}벨)` : '(무료)';
+    const bellTxt = pv.bells > 0 ? `(+${LG.fmtBell(pv.bells)}벨)` : pv.bells < 0 ? `(${LG.fmtBell(pv.bells)}벨)` : '(무료)';
     return `${parts.join(' ')} ${bellTxt}`;
   }
   /** 스케줄 선택 칸에 보여 줄 활동 이름 (수업은 현재 반 단계를 함께 표시) */
@@ -1101,6 +1106,8 @@
   let saveFailTold = false;
   function saveProgress() {
     if (saveDisabled || saveHold) return;
+    // 같은 저장을 쓰는 다른 탭이 오늘 받은 시세 덤을 내 장부에도 옮겨 적은 뒤에 적는다 (덤을 받은 기록이 지워지지 않게).
+    friendsSync();
     try {
       // 아직 다시 자라는 중인 밭과 나무만 적어 둔다.
       const now = Date.now();
@@ -1120,7 +1127,7 @@
         name: player.name, shirt: player.shirt, hat: player.hat,
         bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
         profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
-        placedFurniture, plantedFlowers, journal, album, explore, stars, craft: craftBox, story, decor,
+        placedFurniture, plantedFlowers, journal, album, explore, stars, craft: craftBox, story, decor, friends,
       }));
     } catch (_) {
       // 저장하지 못한 것을 한 번은 알린다 (저장 공간이 꽉 찼거나 막혀 있을 때).
@@ -1613,6 +1620,7 @@
   const mp = new window.LeafMultiplayer(
     localId,
     (msg) => {
+      if (!msg || typeof msg !== 'object') return;   // 소식이 아닌 것은 버린다
       if (msg.type === 'peer_connected' || msg.type === 'connected_to_host') {
         mp.broadcast(myAppearanceMsg('hello'));
         return;
@@ -1633,7 +1641,7 @@
           backPart: clampPartIdx(msg.backPart, PART_BACK.length),
           scarfStyle: clampPartIdx(msg.scarfStyle, PART_SCARF.length),
           bubble: { text: '안녕! 놀러 왔어~', t: 6 }, emote: { kind: 'wave', t: 5 },
-          simulated: false, lastSeen: performance.now(),
+          simulated: false, lastSeen: performance.now(), away: false,
         });
         if (isNew) {
           audio.playSfx('door');
@@ -1652,6 +1660,12 @@
         const mfy = Number.isFinite(Number(msg.fy)) ? Math.max(-1, Math.min(1, Number(msg.fy))) : 1;
         if (r) {
           r.lastSeen = nowMs;
+          // 살아 있다는 신호(heartbeat)에 실린 자리 비움 표시: 화면을 가린 친구는 한동안 그대로 둔다.
+          if (msg.type === 'heartbeat' && msg.hb) {
+            const away = msg.away === true;
+            if (away && !r.away) addChat(LF.UI.who, `${r.name}${LF.UI.away}`, true);
+            r.away = away;
+          } else r.away = false;
           if (mx !== null && my !== null) { r.tx = mx; r.ty = my; r.fx = mfx; r.fy = mfy; }
           if (typeof msg.name === 'string' && msg.name.trim()) r.name = sanitizeName(msg.name, r.name, 16);
           if (msg.hat !== undefined) r.hat = clampPartIdx(msg.hat, PART_HAT.length);
@@ -1676,10 +1690,8 @@
           updateStatusHud();
         }
       } else if (msg.type === 'disconnected') {
-        for (const [rid, r] of Array.from(remotes.entries())) {
-          if (!r.simulated) remotes.delete(rid);
-        }
-        updateStatusHud();
+        // 방장이 나갔다 · 닫았다 · 끊겼다: 한 번의 안내와 함께 내 섬 그대로 혼자 모드로 돌아온다 (저장된 것은 바꾸지 않는다).
+        roomEnded(ROOM_TEXT.hostLeft);
       } else if (msg.type === 'chat') {
         if (typeof msg.text !== 'string' || !msg.text.trim()) return;
         audio.playSfx('chat');
@@ -1695,12 +1707,12 @@
       } else if (msg.type === 'flower') {
         const tx = Math.floor(Number(msg.tx)), ty = Math.floor(Number(msg.ty));
         if (Number.isFinite(tx) && Number.isFinite(ty) && tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && VALID_FLOWER_IDS.has(msg.kind) && tileAt(tx, ty) === TILES.GRASS && !flowers.some(f => f.tx === tx && f.ty === ty)) {
-          flowers.push({ tx, ty, kind: msg.kind, watered: true, dry: B.FLOWER_DRY_SECS });
+          flowers.push({ tx, ty, kind: msg.kind, watered: true, dry: B.FLOWER_DRY_SECS, net: true });
         }
       } else if (msg.type === 'furniture') {
         const tx = Math.floor(Number(msg.tx)), ty = Math.floor(Number(msg.ty));
         if (Number.isFinite(tx) && Number.isFinite(ty) && tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && VALID_FURN_IDS.has(msg.kind) && canPlaceOutdoorFurnTile(tileAt(tx, ty)) && !isOutdoorTileOccupied(tx, ty)) {
-          furniture.push({ tx, ty, kind: msg.kind });
+          furniture.push({ tx, ty, kind: msg.kind, net: true });
         }
       } else if (msg.type === 'season') {
         const si = Math.floor(Number(msg.seasonIdx));
@@ -1715,13 +1727,53 @@
         arenaOnRemoteDuel(msg);
       } else if (msg.type === 'music' || msg.type === 'music_show' || msg.type === 'music_done') {
         musicOnRemote(msg);
+      } else if (msg.type === 'card') {
+        friendsOnCard(msg);
+      } else if (msg.type === 'praise') {
+        friendsOnPraise(msg);
       } else if (msg.type === 'leave') {
         remotes.delete(msg.id);
         updateStatusHud();
+        if (friendsModalOpen()) friendsRender();
       }
     },
-    (status) => { mpStatusEl.textContent = status; showToast(status); }
+    (status) => { mpStatusEl.textContent = status; showToast(status); multiRefresh(); }
   );
+  mp.nameOf = () => player.name;
+
+  // 방이 끝났을 때의 안내 (글은 friends.js 에 있다)
+  const ROOM_TEXT = LF.UI;
+  /** 함께 놀던 방이 끝났다: 친구 캐릭터와 친구가 놓아 준 장식을 치우고 한 번만 알린다. 내 저장은 건드리지 않는다. */
+  function roomEnded(text) {
+    for (const [rid, r] of Array.from(remotes.entries())) if (!r.simulated) remotes.delete(rid);
+    for (let k = furniture.length - 1; k >= 0; k--) if (furniture[k].net) furniture.splice(k, 1);
+    for (let k = flowers.length - 1; k >= 0; k--) if (flowers[k].net) flowers.splice(k, 1);
+    mpStatusEl.textContent = text;
+    const box = document.getElementById('inviteBox');
+    if (box) box.classList.add('hidden');
+    const copy = document.getElementById('btnCopyLink');
+    if (copy) copy.classList.add('hidden');
+    showToast(text, 6500);
+    addChat(LF.UI.who, text, true);
+    updateStatusHud();
+    friendsRoomEnded();
+    multiRefresh();
+  }
+  /** 멀티 창의 나가기 버튼: 방에 있을 때만 보인다. */
+  function multiRefresh() {
+    const b = document.getElementById('btnLeaveIsland');
+    if (!b) return;
+    const inRoom = mp.role !== 'solo';
+    b.classList.toggle('hidden', !inRoom);
+    b.textContent = mp.role === 'host' ? ROOM_TEXT.leaveHost : ROOM_TEXT.leaveGuest;
+    if (friendsModalOpen()) friendsRender();
+  }
+  function leaveRoom() {
+    const was = mp.leave();
+    if (was === 'solo') return;
+    audio.playSfx('door');
+    roomEnded(was === 'host' ? ROOM_TEXT.hostClosed : ROOM_TEXT.guestLeft);
+  }
 
   setTimeout(() => {
     mp.broadcast(myAppearanceMsg('hello'));
@@ -1810,7 +1862,7 @@
     player.emote = { kind: rare ? 'sparkle' : 'joy', t: 3 };
     spawnParticles(f.bx, f.by, '#a8e8ff', 12);
     const sell = B.sellPrice(fish.price, growth.intellect);
-    let msg = `[${B.RARITY_NAMES[fish.rarity]}] '${fish.name}'을(를) 낚았어요! (판매가 ${sell}벨)`;
+    let msg = `[${B.RARITY_NAMES[fish.rarity]}] '${fish.name}'을(를) 낚았어요! (판매가 ${LG.fmtBell(sell)}벨)`;
     if (gain) msg += ` · ${gainText(gain)}`;
     msg += festRecord(FS.EV.FISH, 1);
     msg += found + journalEvent(LD.TASK.FISH, 1);
@@ -1857,15 +1909,15 @@
     if (bestFriend) {
       bells += B.BEST_FRIEND_BONUS;
       addTrophy(`${v.name}의 단짝 친구`);
-      pushDiary(`${v.name}와(과) 단짝 친구가 되었어요! (우정 하트 5개 · 축하금 +${B.BEST_FRIEND_BONUS}벨)`);
+      pushDiary(`${v.name}와(과) 단짝 친구가 되었어요! (우정 하트 5개 · 축하금 +${LG.fmtBell(B.BEST_FRIEND_BONUS)}벨)`);
     }
     const heartsTxt = heartText(hearts);
     let msg;
-    if (bestFriend) msg = `${v.name}와(과) 단짝 친구가 되었어요! ${heartsTxt} 축하금 +${B.BEST_FRIEND_BONUS}벨 & 트로피!`;
+    if (bestFriend) msg = `${v.name}와(과) 단짝 친구가 되었어요! ${heartsTxt} 축하금 +${LG.fmtBell(B.BEST_FRIEND_BONUS)}벨 & 트로피!`;
     else if (newHeart) msg = `${v.name}와(과)의 우정 하트가 늘었어요! ${heartsTxt} (${gainText(B.GAIN_NEW_HEART)})`;
     else if (gained > 0) msg = `${v.name}와(과) 이야기했어요! 우정 +${gained} ${heartsTxt}`;
     else msg = `단짝 ${v.name}와(과) 즐겁게 이야기했어요! ${heartsTxt}`;
-    if (gift > 0) { msg += ` · 선물로 ${gift}벨을 받았어요!`; audio.playSfx('coin'); }
+    if (gift > 0) { msg += ` · 선물로 ${LG.fmtBell(gift)}벨을 받았어요!`; audio.playSfx('coin'); }
     if (bestFriend) audio.playSfx('fanfare');
     msg += festRecord(FS.EV.TALK, 1);
     msg += journalEvent(LD.TASK.TALK, 1);
@@ -1951,7 +2003,7 @@
     player.emote = { kind: quality > 0 ? 'sparkle' : 'joy', t: 3 };
     spawnParticles((fx + 0.5) * TILE, (fy + 0.5) * TILE, '#f8d44a', 10);
     const sell = B.sellPrice(price, growth.intellect);
-    let msg = `'${name}' ${count}개 수확! (개당 판매가 ${sell}벨)`;
+    let msg = `'${name}' ${count}개 수확! (개당 판매가 ${LG.fmtBell(sell)}벨)`;
     if (isDouble) msg += ' · 체력 덕분에 2개!';
     if (gain) msg += ` · ${gainText(gain)}`;
     msg += farmRecord({ type: FQ.EVENT.HARVEST, crop, quality, units: count }, bagBefore);
@@ -2332,7 +2384,7 @@
       html += `<div class="quest-row ${st}"><span class="quest-state ${st}">${esc(label)}</span>`
         + `<span class="quest-row-title">${esc(FQ.chapterHead(i))}</span>`
         + `<span class="small-note">${esc(FQ.objectiveText(c))}</span>`
-        + `<span class="gold-text">+${c.bells}벨</span></div>`;
+        + `<span class="gold-text">+${LG.fmtBell(c.bells)}벨</span></div>`;
     });
     html += '</div>';
 
@@ -4662,7 +4714,7 @@
       const n = craftBox.mats[i];
       html += `<div class="adv-mat${n > 0 ? '' : ' none'}">${advMatDot(i)}<b>${esc(m.name)}</b><span class="adv-mat-n">×${n}</span>`
         + `<span class="small-note">${esc(m.from)}</span>`
-        + `<button class="pill-btn small" data-journal="advSell" data-mat="${i}"${n > 0 ? '' : ' disabled'}>${esc(U.sellBtn)} (${LK.matSellPrice(i, growth.intellect)}벨)</button></div>`;
+        + `<button class="pill-btn small" data-journal="advSell" data-mat="${i}"${n > 0 ? '' : ' disabled'}>${esc(U.sellBtn)} (${LG.fmtBell(LK.matSellPrice(i, growth.intellect))}벨)</button></div>`;
     });
     html += `</div><div class="small-note">${esc(U.matNote)}</div>`
       + `<h3 class="album-head">${esc(U.dishHead)}</h3><div class="adv-recipes">`;
@@ -4739,11 +4791,14 @@
     if (!el) return;
     const teaser = advTeaser();
     el.classList.toggle('hidden', !teaser);
+    // 좁은 화면에서는 소원 줄을 따로 세우지 않는다: 도구 줄 끝의 소원 단추와 도움말 줄의 글로 보인다 (style.css 의 body.star-night).
+    if (document.body && document.body.classList) document.body.classList.toggle('star-night', !!teaser);
     if (teaser) {
       setText(arenaEl('starTeaserText'), teaser);
-      const btn = arenaEl('btnWish');
-      if (btn) {
-        const code = LN.wishCode(stars, advNow(), journalTzMin());
+      const code = LN.wishCode(stars, advNow(), journalTzMin());
+      for (const id of ['btnWish', 'btnWishTool']) {
+        const btn = arenaEl(id);
+        if (!btn) continue;
         btn.classList.toggle('accent', code === 0);
         // 오늘 밤의 소원을 모두 빌었으면 누를 수 없다.
         btn.disabled = code === 4;
@@ -5370,7 +5425,7 @@
       const owned = q.owned[i], sel = i === inst, xp = q.xp[i];
       const lv = MU.levelFor(xp), next = MU.nextLevelAt(xp), from = MU.LEVEL_XP[lv];
       const ratio = next < 0 ? 1 : (xp - from) / (next - from);
-      const state = sel ? U.selected : owned ? U.owned : `${ins.price}벨`;
+      const state = sel ? U.selected : owned ? U.owned : `${LG.fmtBell(ins.price)}벨`;
       html += `<div class="music-card${sel ? ' selected' : ''}${owned ? '' : ' locked'}" style="--inst:${ins.color}">`
         + `<div class="music-card-head"><strong><span class="music-dot" style="background:${ins.color}"></span>${esc(ins.name)}</strong>`
         + `<span class="quest-state${sel ? ' ready' : owned ? ' done' : ' now'}">${esc(state)}</span></div>`
@@ -5380,7 +5435,7 @@
         + '<div class="quest-actions">'
         + (owned
           ? `<button class="pill-btn small${sel ? ' active' : ''}" data-music="pick" data-inst="${i}"${sel ? ' disabled' : ''}>${esc(sel ? U.selected : U.choose)}</button>`
-          : `<button class="pill-btn small accent" data-music="buy" data-inst="${i}">${esc(`${U.buy} (${ins.price}벨)`)}</button>`)
+          : `<button class="pill-btn small accent" data-music="buy" data-inst="${i}">${esc(`${U.buy} (${LG.fmtBell(ins.price)}벨)`)}</button>`)
         + '</div></div>';
     });
     html += '</div>';
@@ -5823,13 +5878,13 @@
         growth.arenaWins = 0;
         promoted = true;
         const next = B.ARENA_RANKS[rankIdx + 1];
-        msg = `투기장 승급! '${rank.name}'을(를) 3번 꺾었어요! 상금 +${rank.prize}벨 — 다음 상대는 '${next.name}' (전투력 ${Math.round(next.power)})`;
+        msg = `투기장 승급! '${rank.name}'을(를) 3번 꺾었어요! 상금 +${LG.fmtBell(rank.prize)}벨 — 다음 상대는 '${next.name}' (전투력 ${Math.round(next.power)})`;
         pushDiary(msg);
       } else if (rankIdx === last) {
         if (addTrophy('투기장 챔피언 격파')) pushDiary('전설의 투기장 챔피언을 꺾고 사막의 영웅이 되었어요!');
-        msg = `'${rank.name}' 격파! (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 상금 +${rank.prize}벨 & 체력+2 기품+1`;
+        msg = `'${rank.name}' 격파! (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 상금 +${LG.fmtBell(rank.prize)}벨 & 체력+2 기품+1`;
       } else {
-        msg = `대련 승리! '${rank.name}' (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 상금 +${rank.prize}벨 · 승급까지 ${growth.arenaWins}/${B.ARENA_WINS_TO_PROMOTE}승`;
+        msg = `대련 승리! '${rank.name}' (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 상금 +${LG.fmtBell(rank.prize)}벨 · 승급까지 ${growth.arenaWins}/${B.ARENA_WINS_TO_PROMOTE}승`;
       }
     } else {
       const consolation = B.arenaConsolation(rank.prize);
@@ -5837,7 +5892,7 @@
       const tired = B.stressGain(B.ARENA_STRESS_LOSE, growth.grace);
       applyGain(B.GAIN_ARENA_LOSE);
       addGrowth(0, 0, 0, 0, 0, 0, tired);
-      msg = `'${rank.name}'에게 아쉽게 패배... (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 격려금 +${consolation}벨 — 체력을 키워 다시 도전해요!`;
+      msg = `'${rank.name}'에게 아쉽게 패배... (내 전투력 ${myPower} vs ${enemyPower} · 승률 ${chancePct}%) 격려금 +${LG.fmtBell(consolation)}벨 — 체력을 키워 다시 도전해요!`;
     }
     msg += festRecord(FS.EV.ARENA, 1);
     msg += journalEvent(LD.TASK.ARENA, 1);
@@ -6186,7 +6241,7 @@
       prize: matchup.payout[side],
     };
     audio.playSfx('place');
-    showToast(`'${sides.names[side]}'의 승리를 예측했어요! 맞히면 +${sides.payout[side]}벨`);
+    showToast(`'${sides.names[side]}'의 승리를 예측했어요! 맞히면 +${LG.fmtBell(sides.payout[side])}벨`);
   }
 
   /** 예측한 경기의 승패가 났으면 결과를 알려 준다 (그 장면을 보고 있지 않아도). */
@@ -6200,7 +6255,7 @@
     if (p.winner === p.side) {
       bells += p.prize;
       audio.playSfx('coin');
-      arena.toasts.push(`예측 적중! '${p.winnerName}' 승리 · +${p.prize}벨`);
+      arena.toasts.push(`예측 적중! '${p.winnerName}' 승리 · +${LG.fmtBell(p.prize)}벨`);
       saveProgress();
       updateStatusHud();
     } else {
@@ -6662,14 +6717,14 @@
       hud.tag = `시범 경기 · 제 ${S.matchNumber(nextCycle)} 경기`;
       hud.status = `다음 경기까지 ${Math.ceil(view.restLeft)}초`;
       hud.names = next.names; hud.colors = next.colors;
-      hud.notes = [0, 1].map(s => `승률 ${pct(next.chance[s])}% · 적중 시 +${next.payout[s]}벨`);
+      hud.notes = [0, 1].map(s => `승률 ${pct(next.chance[s])}% · 적중 시 +${LG.fmtBell(next.payout[s])}벨`);
       hud.canPredict = true; hud.predictOpen = true;
       hud.predicted = predictedFor(nextCycle);
     } else if (view.kind === VIEW_EXHIBITION) {
       hud.tag = `시범 경기 · 제 ${S.matchNumber(view.cycle)} 경기`;
       hud.names = view.sides.names; hud.colors = view.sides.colors;
       hud.hp = view.frame.hp;
-      hud.notes = [0, 1].map(s => `승률 ${pct(view.sides.chance[s])}% · 적중 시 +${view.sides.payout[s]}벨`);
+      hud.notes = [0, 1].map(s => `승률 ${pct(view.sides.chance[s])}% · 적중 시 +${LG.fmtBell(view.sides.payout[s])}벨`);
       hud.canPredict = true;
       hud.predictOpen = view.tc < S.PREDICT_LOCK_SECS;
       hud.predicted = predictedFor(view.cycle);
@@ -6918,7 +6973,7 @@
       spawnParticles(b.x, b.y, '#ffe870', 10);
       player.emote = { kind: 'sparkle', t: 3 };
       const sell = B.sellPrice(b.price, growth.intellect);
-      let msg = `[${B.RARITY_NAMES[Math.min(3, b.rarity)]}] '${b.name}'을(를) 잡았어요! (판매가 ${sell}벨 · 포획률 ${chancePct}%)`;
+      let msg = `[${B.RARITY_NAMES[Math.min(3, b.rarity)]}] '${b.name}'을(를) 잡았어요! (판매가 ${LG.fmtBell(sell)}벨 · 포획률 ${chancePct}%)`;
       if (gain) msg += ` · ${gainText(gain)}`;
       if (regionAt(b.hx, b.hy).id === 'east') msg += farmRecord({ type: FQ.EVENT.BUG, units: 1 }, null);
       msg += festRecord(FS.EV.BUG, 1);
@@ -7060,7 +7115,7 @@
         const wait = cdLeft(growth.cd.arena);
         if (wait > 0) return `투기장 · 숨 고르는 중 (${Math.ceil(wait)}초)`;
         const rank = arenaRankNow();
-        return `투기장 대련 (Space/E) · 상대 '${rank.name}' · 승률 ${pct(arenaWinChanceNow())}% · 상금 ${rank.prize}벨`;
+        return `투기장 대련 (Space/E) · 상대 '${rank.name}' · 승률 ${pct(arenaWinChanceNow())}% · 상금 ${LG.fmtBell(rank.prize)}벨`;
       }
       if (regionAt(player.x, player.y).id === 'north') {
         const wait = cdLeft(growth.cd.meditate);
@@ -7564,9 +7619,9 @@
     if (hearts >= B.FRIEND_MAX_HEARTS) {
       bells += B.BEST_FRIEND_BONUS;
       addTrophy(`${v.name}의 단짝 친구`);
-      pushDiary(`${v.name}와(과) 단짝 친구가 되었어요! (우정 하트 5개 · 축하금 +${B.BEST_FRIEND_BONUS}벨)`);
+      pushDiary(`${v.name}와(과) 단짝 친구가 되었어요! (우정 하트 5개 · 축하금 +${LG.fmtBell(B.BEST_FRIEND_BONUS)}벨)`);
       audio.playSfx('fanfare');
-      return ` ${v.name}와(과) 단짝 친구가 되었어요! ${heartText(hearts)} 축하금 +${B.BEST_FRIEND_BONUS}벨 & 트로피!`;
+      return ` ${v.name}와(과) 단짝 친구가 되었어요! ${heartText(hearts)} 축하금 +${LG.fmtBell(B.BEST_FRIEND_BONUS)}벨 & 트로피!`;
     }
     return ` ${v.name}와(과)의 우정 하트가 늘었어요! ${heartText(hearts)} (${gainText(B.GAIN_NEW_HEART)})`;
   }
@@ -8147,6 +8202,228 @@
     }
     return html;
   }
+  // ---- 친구와 함께: 특산물 시세 · 섬 자랑 카드 · 방명록 ----
+  // 규칙과 글은 friends.js(LeafFriends)에 있고, 여기서는 화면에 그리고 벨 · 소식에 잇는 일만 한다.
+  // 다른 사람에게서 온 카드와 도장은 LF.cardCheck · LF.praiseCheck 를 거친 것만 쓰고, 화면에는 esc() 로만 적는다.
+  let friendsInbox = [];            // 받은 카드 (메모리에만, 8장까지)
+  let friendsShownAt = 0;           // 내가 카드를 마지막으로 보여 준 때 (ms)
+  let friendsShownOnce = false;     // 이 방에서 카드를 보여 준 적이 있는가 (도장은 그 뒤에만 받는다)
+  const friendsPraiseAt = new Map(); // 보낸 사람 → 마지막으로 도장을 받은 때
+  const friendsSentAt = new Map();   // 받는 사람 → 내가 마지막으로 도장을 찍어 준 때
+  const friendsToldAt = new Map();   // 보낸 사람 → 카드가 왔다고 마지막으로 알린 때
+  let friendsStamp = 0, friendsLine = 0;
+  let friendsTickT = 0;
+  function friendsDay() { return LT.clampDay(LD.dayNo(advNow(), journalTzMin())); }
+  /** 같은 저장을 다른 탭에서 쓰고 있었다면, 그 탭이 오늘 이미 받은 덤을 내 쪽에도 적는다 (덤을 두 번 받지 못하게). */
+  function friendsSync() {
+    if (saveDisabled) return;
+    try {
+      const raw = JSON.parse(localStorage.getItem('leaf_island_save_v2') || 'null');
+      if (!raw || typeof raw !== 'object') return;
+      const o = LF.normalize(raw.friends);
+      if (o.key === 0 || o.key !== friends.key) return;
+      friends.seenDay = Math.max(friends.seenDay, o.seenDay);
+      if (o.day > friends.day) { friends.day = o.day; friends.sold = o.sold; friends.fsold = o.fsold; }
+      else if (o.day === friends.day) { friends.sold = Math.max(friends.sold, o.sold); friends.fsold = Math.max(friends.fsold, o.fsold); }
+      friends.told = Math.max(friends.told, o.told);
+    } catch (_) { /* 읽지 못하면 내 것 그대로 */ }
+  }
+  /** 팔 줄들 (남길 것을 뺀 수) */
+  function friendsRows(keep) {
+    return inventory.map((i, k) => ({ name: i.name, price: B.sellPrice(i.price, growth.intellect), n: i.count - keep[k] }));
+  }
+  /** 1초에 한 번: 날이 바뀌었으면 오늘의 덤을 새로 세고, 그날의 시세를 채팅에 한 번 알린다. */
+  function friendsTick(dt) {
+    friendsTickT -= dt;
+    if (friendsTickT > 0) return;
+    friendsTickT = 1;
+    const day = friendsDay();
+    LF.touchDay(friends, day);
+    // 알렸다는 표시는 다음에 저장할 일이 생길 때 함께 적힌다 (지켜보기만 해서는 저장을 고쳐 쓰지 않는다).
+    const line = LF.notice(friends, day);
+    if (line) addChat(LF.UI.marketWho, line, true);
+  }
+  function friendsMarketHtml() {
+    const lines = LF.marketLines(friends, friendsDay());
+    return `<h3>${esc(LF.UI.marketHead)}</h3>` + lines.map((l, k) => `<div class="market-line${k === 0 ? ' first' : ''}">${esc(l)}</div>`).join('')
+      + `<div class="small-note">${esc(LF.UI.marketNote)}</div>`;
+  }
+  /** 카드에 싣는 지금의 값: 별과 자랑거리 여덟 */
+  function friendsSrc() {
+    return {
+      stars: LG.starsOf(decor.rate.best),
+      vals: [
+        decor.flower.found.filter(Boolean).length, decor.lodge.open, decor.outfit.own.filter(Boolean).length, album.seen.filter(Boolean).length,
+        LC.foundCount(journal.collection.state), LC.donatedCount(journal.collection.state), growth.trophies.length, album.gen,
+      ],
+    };
+  }
+  function friendsRealCount() { let n = 0; for (const r of remotes.values()) if (!r.simulated) n++; return n; }
+  function friendsCardHtml(lines, cls) {
+    return `<div class="friend-card ${cls || ''}"><div class="fc-title">${esc(lines[0])}</div><div class="fc-stars">${esc(lines[1])}</div><div class="fc-spec">${esc(lines[2])}</div>`
+      + lines.slice(3).map(l => `<div class="fc-pick">${esc(l)}</div>`).join('') + '</div>';
+  }
+  function friendsHtml() {
+    const U = LF.UI, D = LF.DATA, day = friendsDay();
+    const card = LF.cardOf(friends, friendsSrc());
+    const alone = friendsRealCount() === 0;
+    let html = `<div class="mp-section friends-box"><h3>${esc(U.cardHead)}</h3><p class="mp-desc">${esc(U.cardIntro)}</p><div class="fc-picks">`
+      + D.picks.map((p, i) => `<button class="chip-btn${friends.picks.includes(i) ? ' active' : ''}" data-friends="pick" data-i="${i}" aria-pressed="${friends.picks.includes(i) ? 'true' : 'false'}">${esc(p.name)}</button>`).join('')
+      + '</div>' + friendsCardHtml(LF.cardLines(card, player.name), 'mine')
+      + `<div class="mp-row"><button class="pill-btn accent" data-friends="show"${alone ? ' disabled' : ''}>${esc(U.cardShow)}</button><button class="pill-btn" data-friends="save">${esc(U.cardSave)}</button></div>`
+      + (alone ? `<div class="small-note">${esc(U.cardAlone)}</div>` : '') + '</div>';
+    html += `<div class="mp-section friends-box"><h3>${esc(U.inboxHead)}</h3>`;
+    if (!friendsInbox.length) html += `<div class="small-note">${esc(U.inboxNone)}</div>`;
+    else {
+      html += '<div class="fc-picks">' + D.stamps.map((s, i) => `<button class="chip-btn stamp-chip${friendsStamp === i ? ' active' : ''}" data-friends="stamp" data-i="${i}" aria-pressed="${friendsStamp === i ? 'true' : 'false'}"><i style="background:${s.color}"></i>${esc(s.name)}</button>`).join('') + '</div>'
+        + '<div class="fc-picks">' + D.lines.map((l, i) => `<button class="chip-btn${friendsLine === i ? ' active' : ''}" data-friends="line" data-i="${i}" aria-pressed="${friendsLine === i ? 'true' : 'false'}">${esc(l)}</button>`).join('') + '</div>';
+      const fg = LF.friendGoods(friends, day);
+      friendsInbox.forEach((c, k) => {
+        const here = remotes.has(c.id) && !remotes.get(c.id).simulated;
+        html += friendsCardHtml(LF.cardLines(c.card, c.name), 'theirs')
+          + (fg.includes(c.card.spec) ? `<div class="small-note">${esc(U.inboxSpec)}</div>` : '')
+          + `<div class="mp-row"><button class="pill-btn small" data-friends="praise" data-i="${k}"${here ? '' : ' disabled'}>${esc(U.praiseBtn)}</button>${c.done ? `<span class="small-note">${esc(U.praiseDone)}</span>` : ''}</div>`;
+      });
+    }
+    html += `</div><div class="mp-section friends-box"><h3>${esc(U.bookHead)}</h3>`;
+    const book = LF.bookLines(friends, day);
+    html += book.length
+      ? '<div class="item-list">' + book.map(b => `<div class="item-row book-row"><span><i class="stamp-dot" style="background:${D.stamps[b.stamp].color}"></i><b>${esc(b.name)}${esc(U.sir)}</b> · ${esc(D.stamps[b.stamp].name)}</span><span>${esc(D.lines[b.line])} <em>${esc(b.when)}</em></span></div>`).join('') + '</div>'
+      : `<div class="small-note">${esc(U.bookNone)}</div>`;
+    return html + '</div>';
+  }
+  function friendsModalOpen() { const m = document.getElementById('modalMulti'); return !!m && !m.classList.contains('hidden'); }
+  function friendsRender() {
+    const body = document.getElementById('friendsBody');
+    if (body) body.innerHTML = friendsHtml();
+  }
+  function friendsShow() {
+    const now = Date.now();
+    if (friendsRealCount() === 0) { showToast(LF.UI.cardAlone); return false; }
+    if (!LF.gapOk(friendsShownAt, now, LF.SHOW_GAP_MS)) { showToast(LF.UI.cardWait); return false; }
+    friendsShownAt = now; friendsShownOnce = true;
+    mp.broadcast({ type: 'card', id: localId, name: player.name, ...LF.cardOf(friends, friendsSrc()) });
+    audio.playSfx('pop');
+    showToast(LF.UI.cardSent);
+    return true;
+  }
+  function friendsPraise(k) {
+    const c = friendsInbox[k];
+    if (!c) return false;
+    const r = remotes.get(c.id);
+    if (!r || r.simulated) return false;
+    const now = Date.now();
+    if (!LF.gapOk(friendsSentAt.get(c.id) || 0, now, LF.PRAISE_GAP_MS)) { showToast(LF.UI.cardWait); return false; }
+    friendsSentAt.set(c.id, now);
+    c.done = true;
+    mp.broadcast({ type: 'praise', id: localId, to: c.id, name: player.name, tag: LF.tagOf(friends.key), stamp: friendsStamp, line: friendsLine });
+    audio.playSfx('pop');
+    showToast(`${c.name}${LF.UI.praiseSent}`);
+    return true;
+  }
+  /** 내 카드를 작은 그림(PNG)으로 내려받는다. 어디로도 보내지 않고 이 기기에서만 만든다. */
+  function friendsSavePng() {
+    try {
+      const lines = LF.cardLines(LF.cardOf(friends, friendsSrc()), player.name);
+      const cv = document.createElement('canvas');
+      cv.width = 560; cv.height = 150 + 34 * Math.max(0, lines.length - 3);
+      const g = cv.getContext('2d');
+      g.fillStyle = '#fff8e6'; g.fillRect(0, 0, cv.width, cv.height);
+      g.strokeStyle = '#8fc9a3'; g.lineWidth = 8; g.strokeRect(4, 4, cv.width - 8, cv.height - 8);
+      g.fillStyle = '#3d2c1e'; g.textBaseline = 'top';
+      g.font = 'bold 28px sans-serif'; g.fillText(lines[0], 28, 24);
+      g.fillStyle = '#d9962b'; g.font = '24px sans-serif'; g.fillText(lines[1], 28, 66);
+      g.fillStyle = '#2f7d57'; g.font = 'bold 20px sans-serif'; g.fillText(lines[2], 28, 104);
+      g.fillStyle = '#3d2c1e'; g.font = '20px sans-serif';
+      lines.slice(3).forEach((l, k) => g.fillText('· ' + l, 28, 140 + 34 * k));
+      cv.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'leaf-island-card.png'; a.style.display = 'none';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) { /* 이미 치워졌다 */ } }, 5000);
+      }, 'image/png');
+      return true;
+    } catch (_) { return false; }
+  }
+  function friendsClick(e) {
+    const b = e.target && e.target.closest ? e.target.closest('[data-friends]') : null;
+    if (!b || b.disabled) return;
+    const act = b.dataset.friends, i = Number(b.dataset.i);
+    if (act === 'pick') {
+      if (LF.togglePick(friends, i)) { audio.playSfx('pop'); saveProgress(); } else showToast(LF.UI.cardPickFull);
+    } else if (act === 'show') friendsShow();
+    else if (act === 'save') friendsSavePng();
+    else if (act === 'stamp' && i >= 0 && i < LF.STAMPS) friendsStamp = i;
+    else if (act === 'line' && i >= 0 && i < LF.LINES) friendsLine = i;
+    else if (act === 'praise') friendsPraise(i);
+    friendsRender();
+  }
+  /** 같은 방의 친구가 보낸 카드 */
+  function friendsOnCard(msg) {
+    if (!msg || (typeof msg.name === 'string' && msg.name.length > 64)) return;
+    const card = LF.cardCheck(msg);
+    if (!card || card.id === localId) return;
+    const r = remotes.get(card.id);
+    if (!r || r.simulated) return;
+    const now = Date.now();
+    if (LF.inboxAdd(friendsInbox, card, now, LF.tagOf(friends.key)) !== 'ok') return;
+    if (LF.seeCard(friends, friendsDay(), card)) saveProgress();
+    if (LF.gapOk(friendsToldAt.get(card.id) || 0, now, 60000)) {
+      friendsToldAt.set(card.id, now);
+      audio.playSfx('chat');
+      addChat(LF.UI.who, `${card.name}${LF.UI.inboxGot}`, true);
+      showToast(`${card.name}${LF.UI.inboxGot}`);
+    }
+    if (friendsModalOpen()) friendsRender();
+  }
+  /** 내 카드를 본 친구가 찍어 준 도장: 방명록에 한 줄 (정해진 도장과 글귀만) */
+  function friendsOnPraise(msg) {
+    if (!msg || (typeof msg.name === 'string' && msg.name.length > 64)) return;
+    const p = LF.praiseCheck(msg);
+    if (!p || p.to !== localId || p.id === localId || !friendsShownOnce) return;
+    if (p.tag === LF.tagOf(friends.key)) return; // 같은 저장을 쓰는 내 다른 탭
+    const r = remotes.get(p.id);
+    if (!r || r.simulated) return;
+    const now = Date.now();
+    if (!LF.gapOk(friendsPraiseAt.get(p.id) || 0, now, LF.PRAISE_GAP_MS)) return;
+    friendsPraiseAt.set(p.id, now);
+    const before = JSON.stringify(friends.book);
+    if (!LF.bookAdd(friends, friendsDay(), r.name, p.stamp, p.line) || JSON.stringify(friends.book) === before) return;
+    saveProgress();
+    audio.playSfx('chat');
+    const name = LF.cleanName(r.name);
+    addChat(LF.UI.who, `${name}${LF.UI.praiseGot}[${LF.DATA.stamps[p.stamp].name}] ${LF.DATA.lines[p.line]}`, true);
+    if (friendsModalOpen()) friendsRender();
+  }
+  /** 방이 끝나면 받은 카드와 보낸 기록을 비운다 (방명록과 오늘의 친구 특산물은 저장에 남는다). */
+  function friendsRoomEnded() {
+    friendsInbox = []; friendsShownOnce = false; friendsShownAt = 0;
+    friendsPraiseAt.clear(); friendsSentAt.clear(); friendsToldAt.clear();
+    if (friendsModalOpen()) friendsRender();
+  }
+  /** 주소 끝의 ?open=friends&at=market|card|inbox|book : 그 장면으로 시작한다 (화면 점검용, 저장하지 않는다). */
+  function friendsOpenAtStart(at) {
+    saveDisabled = true;
+    const day = friendsDay();
+    friends = LF.emptyState(); friends.key = 20261229; LF.touchDay(friends, day);
+    friends.picks = [0, 4, 7];
+    if (at === 'market') {
+      ['황금 밀', '황금 밀', '황금 밀', '상급 황금 밀', '사과', '사과', '오렌지', '붕어', '달콤 딸기', '달콤 딸기', '향기로운 꽃다발'].forEach(name => addItem(name, ITEM_BASE_PRICE.get(name) || 0));
+      openModal('modalShop');
+      return;
+    }
+    if (at === 'inbox' || at === 'book') {
+      remotes.set('demo_friend', { id: 'demo_friend', name: '모카', x: player.x + 60, y: player.y + 10, tx: player.x + 60, ty: player.y + 10, fx: 0, fy: 1, walk: 0, skin: '#ffe0c4', hair: '#563a2a', shirt: '#68a8e8', hat: 2, bodyStyle: 1, facePart: 0, backPart: 0, scarfStyle: 1, bubble: null, emote: null, simulated: false, lastSeen: performance.now() + 3600000, away: false });
+      friendsOnCard({ type: 'card', id: 'demo_friend', name: '모카', tag: 777, stars: 4, spec: (LF.specOf(friends.key) + 3) % LF.GOODS, picks: [1, 3, 6], vals: [4, 5, 9] });
+      friendsShownOnce = true;
+      LF.bookAdd(friends, day - 2, '보리', 4, 2); LF.bookAdd(friends, day - 1, '하늘', 0, 0); LF.bookAdd(friends, day, '모카', 2, 4);
+    }
+    openModal('modalMulti');
+    if (at === 'book') { const b = document.getElementById('friendsBody'); if (b && b.lastElementChild && b.lastElementChild.scrollIntoView) b.lastElementChild.scrollIntoView(); }
+  }
+
   /** 주소 끝의 ?open=decor&at=… : 꾸민 장면으로 시작한다 (화면 점검용, 저장하지 않는다). */
   function decorOpenAtStart(at) {
     saveDisabled = true;
@@ -8206,13 +8483,13 @@
   // HUD Controls
   function selectTool(idx) {
     activeTool = idx; fishing = null; audio.playSfx('pop');
-    document.querySelectorAll('#toolButtons .pill-btn').forEach(b => {
+    document.querySelectorAll('#toolButtons .pill-btn[data-tool]').forEach(b => {
       const on = Number(b.dataset.tool) === idx;
       b.classList.toggle('active', on);
       if (typeof b.setAttribute === 'function') b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
-  document.querySelectorAll('#toolButtons .pill-btn').forEach(b => b.addEventListener('click', () => selectTool(Number(b.dataset.tool))));
+  document.querySelectorAll('#toolButtons .pill-btn[data-tool]').forEach(b => b.addEventListener('click', () => selectTool(Number(b.dataset.tool))));
   document.querySelectorAll('.chip-btn[data-emote]').forEach(b => b.addEventListener('click', () => {
     const em = b.dataset.emote;
     player.emote = { kind: em, t: 4.5 };
@@ -8297,6 +8574,7 @@
     if (id === 'modalJournal') renderJournalModal();
     if (id === 'modalSave') renderSaveModal();
     if (id === 'modalStory') renderStoryModal();
+    if (id === 'modalMulti') { multiRefresh(); friendsRender(); }
   }
 
   // ---- 저장 데이터 안내 창: 읽지 못한 저장의 원본 내려받기 · 지난 정상 저장으로 되돌리기 · 이어서 하기 ----
@@ -8704,11 +8982,13 @@
   document.getElementById('modalJournal').addEventListener('click', journalClick);
   // 별똥별 밤의 소원 줄
   {
-    const wishBtn = document.getElementById('btnWish');
-    if (wishBtn) wishBtn.addEventListener('click', (e) => {
-      advWish();
-      if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
-    });
+    for (const id of ['btnWish', 'btnWishTool']) {
+      const wishBtn = document.getElementById(id);
+      if (wishBtn) wishBtn.addEventListener('click', (e) => {
+        advWish();
+        if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+      });
+    }
   }
   document.getElementById('festivalBody').addEventListener('click', (e) => {
     const b = e.target.closest ? e.target.closest('[data-fest]') : null;
@@ -8969,12 +9249,12 @@
       totalBells += pv.bells;
       if (pv.bells < 0) cost -= pv.bells;
     }
-    const bellTxt = totalBells >= 0 ? `+${totalBells}벨` : `${totalBells}벨`;
+    const bellTxt = totalBells >= 0 ? `+${LG.fmtBell(totalBells)}벨` : `${LG.fmtBell(totalBells)}벨`;
     const short = cost > 0 && bells < cost;
     const el = document.getElementById('schedForecast');
     el.className = 'sched-forecast' + (short ? ' short' : '');
     el.innerHTML = `이번 계획 예상: ${bellTxt} · ${gainText(total)}`
-      + (short ? `<div class="small-note">수강료·여행비로 ${cost}벨이 필요해요. 벨이 모자란 교시는 대신 쉬게 돼요.</div>` : '');
+      + (short ? `<div class="small-note">수강료·여행비로 ${LG.fmtBell(cost)}벨이 필요해요. 벨이 모자란 교시는 대신 쉬게 돼요.</div>` : '');
   }
 
   function renderGrowthScheduleTab() {
@@ -9013,7 +9293,7 @@
         `이동 속도 +${pct(B.moveSpeedMult(g.stamina, 0) - 1)}%`,
         `투기장 전투력 ${Math.round(arenaPowerNow())} · '${rank.name}' 상대 승률 ${pct(arenaWinChanceNow())}%`,
         `밭에서 2개 수확 ${pct(FQ.doubleHarvestChance(g.stamina, g.stress, farmRank()))}% · 나무 열매 덤 ${pct(B.bonusFruitChance(g.stamina, g.stress))}%`,
-        `과수원 알바 급여 ${pay('orchard')}벨`,
+        `과수원 알바 급여 ${LG.fmtBell(pay('orchard'))}벨`,
       ],
       [
         `수업 성장량 +${pct(B.learnMult(g.intellect) - 1)}%`,
@@ -9025,19 +9305,19 @@
         `희귀 물고기: 강 ${pct(B.fishRareChance(0, g.artistry, g.stress))}% · 앞바다 ${pct(B.fishRareChance(1, g.artistry, g.stress))}% · 다도해 ${pct(B.fishRareChance(2, g.artistry, g.stress))}%`,
         `나비 포획률: 일반 ${pct(B.bugCatchChance(0, g.artistry, g.stress))}% · 고급 ${pct(B.bugCatchChance(1, g.artistry, g.stress))}% · 희귀 ${pct(B.bugCatchChance(2, g.artistry, g.stress))}%`,
         `물 줄 때 꽃다발 확률 ${pct(B.bouquetChance(g.artistry, g.stress))}%`,
-        `꽃집 알바 급여 ${pay('flower')}벨`,
+        `꽃집 알바 급여 ${LG.fmtBell(pay('flower'))}벨`,
       ],
       [
-        `주민 선물 확률 ${pct(B.giftChance(g.charm, 0))}% · 선물 ${B.giftBells(g.charm, 0)}벨부터`,
-        `돌발 이벤트 벨 보상 ${B.eventBells(g.charm)}벨`,
-        `카페 알바 급여 ${pay('cafe')}벨`,
+        `주민 선물 확률 ${pct(B.giftChance(g.charm, 0))}% · 선물 ${LG.fmtBell(B.giftBells(g.charm, 0))}벨부터`,
+        `돌발 이벤트 벨 보상 ${LG.fmtBell(B.eventBells(g.charm))}벨`,
+        `카페 알바 급여 ${LG.fmtBell(pay('cafe'))}벨`,
         '매력·기품 콘테스트와 예술 콩쿠르 점수에 반영',
       ],
       [
         `대화 한 번에 우정 +${B.friendshipGain(g.social)}`,
         `상점 구매 할인 ${pct(B.buyDiscount(g.social))}%`,
         `스케줄 뒤 돌발 이벤트 확률 ${pct(B.eventChance(g.social))}%`,
-        `상점 알바 급여 ${pay('shop')}벨`,
+        `상점 알바 급여 ${LG.fmtBell(pay('shop'))}벨`,
       ],
       [
         `스트레스가 ${pct(B.stressResist(g.grace))}% 덜 쌓임`,
@@ -9080,7 +9360,7 @@
         + `<div class="challenge-head"><strong>${c.name} · ${lg.name}</strong><button class="pill-btn small accent" data-contest="${k}">도전</button></div>`
         + `<div class="small-note">점수 = ${c.formula}</div>`
         + `<div>내 점수 약 ${Math.round(base * mult)} vs 라이벌 약 ${Math.round(lg.rival)} · 예상 승률 ${pct(chance)}%</div>`
-        + `<div class="gold-text">우승 +${lg.prize}벨 · ${STAT_NAMES[pi]}+${B.CONTEST_WIN_PRIMARY} · 참가상 ${B.contestConsolation(lg.prize)}벨</div>`
+        + `<div class="gold-text">우승 +${LG.fmtBell(lg.prize)}벨 · ${STAT_NAMES[pi]}+${B.CONTEST_WIN_PRIMARY} · 참가상 ${LG.fmtBell(B.contestConsolation(lg.prize))}벨</div>`
         + rivalStripHtml(k, lg.rival)
         + '</div>';
     }).join('');
@@ -9109,12 +9389,12 @@
       + `<div class="quest-actions"><button class="pill-btn small" data-fest-open>${esc(FS.UI.questButton)}</button></div>`
       + '</div>'
       + `<div class="challenge-title section"><h3>서쪽 사막 투기장 (랭크 ${rankIdx + 1}/${B.ARENA_RANKS.length})</h3><span class="small-note" id="arenaCdNote"></span></div>`
-      + `<div>현재 상대 '${rank.name}' (전투력 ${Math.round(rank.power)}) · 승리 +${rank.prize}벨 · 격려금 ${B.arenaConsolation(rank.prize)}벨</div>`
+      + `<div>현재 상대 '${rank.name}' (전투력 ${Math.round(rank.power)}) · 승리 +${LG.fmtBell(rank.prize)}벨 · 격려금 ${LG.fmtBell(B.arenaConsolation(rank.prize))}벨</div>`
       + `<div class="arena-line"><b>내 전투력 ${Math.round(arenaPowerNow())} · 예상 승률 ${pct(arenaWinChanceNow())}%</b>${promo}</div>`
       + `<p class="small-note">전투력 = (체력 + 기품×0.35 + 지성×0.15) × 컨디션. 투기장 바닥에서 Space/E로 대련 (${B.ARENA_COOLDOWN_SECS}초 간격, 스트레스 ${B.ARENA_STRESS_LIMIT} 이상이면 불가)</p>`
       + '<div class="challenge-title section"><h3>동물 주민 우정</h3></div>'
       + `<div class="friend-row">${friends}</div>`
-      + `<p class="small-note">대화 한 번에 우정 +${B.friendshipGain(growth.social)} (주민마다 ${B.TALK_COOLDOWN_SECS}초에 한 번). 하트가 늘면 매력·사교가 오르고, 5칸을 채우면 단짝 축하금 ${B.BEST_FRIEND_BONUS}벨!</p>`;
+      + `<p class="small-note">대화 한 번에 우정 +${B.friendshipGain(growth.social)} (주민마다 ${B.TALK_COOLDOWN_SECS}초에 한 번). 하트가 늘면 매력·사교가 오르고, 5칸을 채우면 단짝 축하금 ${LG.fmtBell(B.BEST_FRIEND_BONUS)}벨!</p>`;
     // 방금 새로 그렸으니 남은 시간 글자를 다시 채우게 한다.
     updateScheduleControls();
   }
@@ -9244,9 +9524,9 @@
       storyEvent(LT.EV.CONTEST);
       if (lgIdx + 1 < B.LEAGUES.length) {
         growth.contestLeague[k] = lgIdx + 1;
-        msg = `축하합니다! '${c.name}' ${lg.name} 우승! (내 점수 ${score} vs 라이벌 ${rival}) 상금 +${lg.prize}벨 & 트로피 — 다음은 ${B.LEAGUES[lgIdx + 1].name} 도전!`;
+        msg = `축하합니다! '${c.name}' ${lg.name} 우승! (내 점수 ${score} vs 라이벌 ${rival}) 상금 +${LG.fmtBell(lg.prize)}벨 & 트로피 — 다음은 ${B.LEAGUES[lgIdx + 1].name} 도전!`;
       } else {
-        msg = `축하합니다! '${c.name}' ${lg.name} 우승! (내 점수 ${score} vs 라이벌 ${rival}) 상금 +${lg.prize}벨 — 최고 리그의 왕좌를 지켰어요!`;
+        msg = `축하합니다! '${c.name}' ${lg.name} 우승! (내 점수 ${score} vs 라이벌 ${rival}) 상금 +${LG.fmtBell(lg.prize)}벨 — 최고 리그의 왕좌를 지켰어요!`;
       }
       pushDiary(msg);
       addChat('콘테스트', msg, true);
@@ -9257,7 +9537,7 @@
       bells += consolation;
       addStat(pi, B.CONTEST_LOSE_PRIMARY);
       addGrowth(0, 0, 0, 0, 0, 0, B.stressGain(B.CONTEST_LOSE_STRESS, growth.grace));
-      msg = `'${c.name}' ${lg.name} 아쉽게 준우승! (내 점수 ${score} vs 라이벌 ${rival}) 참가상 +${consolation}벨 — ${STAT_NAMES[pi]}을(를) 더 키워 다시 도전해 보세요!`;
+      msg = `'${c.name}' ${lg.name} 아쉽게 준우승! (내 점수 ${score} vs 라이벌 ${rival}) 참가상 +${LG.fmtBell(consolation)}벨 — ${STAT_NAMES[pi]}을(를) 더 키워 다시 도전해 보세요!`;
       pushDiary(msg);
       addChat('콘테스트', msg, true);
       audio.playSfx('pop');
@@ -9297,7 +9577,7 @@
     const pv = activityPreview(act);
     if (pv.bells < 0 && bells < -pv.bells) {
       addGrowth(1, 0, 0, 0, 1, 0, -10);
-      return `${growth.day}일차 [${i + 1}교시] ${act.name} — 벨이 부족해(${-pv.bells}벨 필요) 대신 광장에서 쉬었어요 (스트레스 -10)`;
+      return `${growth.day}일차 [${i + 1}교시] ${act.name} — 벨이 부족해(${LG.fmtBell(-pv.bells)}벨 필요) 대신 광장에서 쉬었어요 (스트레스 -10)`;
     }
     if (growth.stress >= 85 && act.kind !== 'rest') {
       addGrowth(0, 0, 0, 0, 0, 0, 4);
@@ -9325,7 +9605,7 @@
         const gift = B.eventBells(growth.charm);
         bells += gift;
         addGrowth(0, 0, 4, 3, 0, 0, -5);
-        return `돌발 이벤트! 모찌와 강가에서 반짝이는 황금 조개를 발견했어요! (+${gift}벨, 감성+4)`;
+        return `돌발 이벤트! 모찌와 강가에서 반짝이는 황금 조개를 발견했어요! (+${LG.fmtBell(gift)}벨, 감성+4)`;
       }
       case 3:
         addGrowth(0, 0, 5, 5, 2, 2, -8);
@@ -9378,13 +9658,15 @@
 
   document.getElementById('btnLaunchFirework').addEventListener('click', festFireworkButton);
 
+  /** 가방 줄 끝의 시세 표시 (오늘 덤이 붙는 물건에만) */
+  function bagMarketTag(name) { const t = LF.bagTag(friends, friendsDay(), name); return t ? ` <b class="market-tag">${esc(t)}</b>` : ''; }
   function renderBagModal() {
     const list = document.getElementById('bagList');
     // 판매가는 지성(흥정)이 높을수록 오른다.
     const sellPct = pct(B.sellMult(growth.intellect) - 1);
     list.innerHTML = inventory.length === 0
       ? '<div class="item-row">가방이 비어 있어요. 나무를 흔들거나 강가에서 낚시해 보세요!</div>'
-      : inventory.map(i => `<div class="item-row"><strong>${esc(i.name)} x${i.count}</strong><span>${bagOldPriced(i) ? '예전 값 그대로 · ' : ''}개당 ${B.sellPrice(i.price, growth.intellect)} 벨</span></div>`).join('')
+      : inventory.map(i => `<div class="item-row"><strong>${esc(i.name)} x${i.count}</strong><span>${bagOldPriced(i) ? '예전 값 그대로 · ' : ''}개당 ${LG.fmtBell(B.sellPrice(i.price, growth.intellect))} 벨${bagMarketTag(i.name)}</span></div>`).join('')
         + (sellPct > 0 ? `<div class="small-note">지성 흥정으로 판매가 +${sellPct}% 적용 중</div>` : '');
     const fp = document.getElementById('flowerPicker'); fp.innerHTML = '';
     FLOWERS.forEach((f, no) => {
@@ -9426,18 +9708,26 @@
     document.getElementById('shopBells').textContent = `보유 벨: ${bells.toLocaleString()} 벨`;
     const perks = document.getElementById('shopPerks');
     if (perks) perks.textContent = `지성 흥정: 판매가 +${pct(B.sellMult(growth.intellect) - 1)}% · 사교 단골 할인: 구매가 -${pct(B.buyDiscount(growth.social))}%`;
+    // 특산물 시세: 오늘 찾는 물건과 우리 섬(친구 섬) 특산물에는 덤이 붙는다. 값이 내리는 일은 없다.
+    friendsSync();
+    const market = document.getElementById('shopMarket');
+    if (market) market.innerHTML = friendsMarketHtml();
+    const bonus = LF.quote(friends, friendsDay(), friendsRows(keep)).bonus;
     const sellBtn = document.getElementById('btnSellAll');
-    sellBtn.textContent = `수집품 모두 팔기 (+${total} 벨)`;
+    sellBtn.textContent = `수집품 모두 팔기 (+${LG.fmtBell(total + bonus)} 벨)` + (bonus > 0 ? ` · ${LF.UI.bonusSell} +${LG.fmtBell(bonus)}${LF.UI.bell}` : '');
     sellBtn.disabled = total === 0;
     sellBtn.onclick = () => {
       if (total <= 0) return;
       const kept = inventory.map((i, k) => ({ ...i, count: keep[k] })).filter(i => i.count > 0);
-      bells += total; inventory = kept; audio.playSfx('coin');
+      // 팔기 직전에 다시 센다: 다른 탭이 오늘의 덤을 이미 받았으면 그만큼 줄어든다.
+      friendsSync();
+      const got = LF.sell(friends, friendsDay(), friendsRows(keep)).bonus;
+      bells += total + got; inventory = kept; audio.playSfx('coin');
       storyGuide(3);
       const note = LC.keptNote(kept.length) + journalEvent(LD.TASK.SELL, total);
       saveProgress(); updateStatusHud(); renderShopModal();
       const haggle = total - baseTotal;
-      showToast((haggle > 0 ? `수집품을 팔아 ${total} 벨을 얻었어요! (지성 흥정 +${haggle}벨)` : `수집품을 팔아 ${total} 벨을 얻었어요!`) + note);
+      showToast((haggle > 0 ? `수집품을 팔아 ${LG.fmtBell(total + got)} 벨을 얻었어요! (지성 흥정 +${LG.fmtBell(haggle)}벨)` : `수집품을 팔아 ${LG.fmtBell(total + got)} 벨을 얻었어요!`) + (got > 0 ? ` (${LF.UI.bonusSell} +${LG.fmtBell(got)}${LF.UI.bell})` : '') + note);
     };
 
     // 한정 가구(스탬프 교환·박물관 보상)는 벨 상점에서 팔지 않는다.
@@ -9446,7 +9736,7 @@
       const cost = B.buyPrice(f.cost, growth.social);
       const row = document.createElement('div'); row.className = 'item-row';
       row.innerHTML = `<span>${f.name} (보유 ${ownedFurn[f.id] || 0}개)</span>`;
-      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${cost} 벨 구매`; btn.disabled = bells < cost;
+      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${LG.fmtBell(cost)} 벨 구매`; btn.disabled = bells < cost;
       btn.onclick = () => {
         if (bells < cost) return;
         bells -= cost; ownedFurn[f.id] = (ownedFurn[f.id] || 0) + 1; selectedFurn = f.id; storyGuide(7);
@@ -9461,7 +9751,7 @@
       const cost = B.buyPrice(f.cost, growth.social);
       const row = document.createElement('div'); row.className = 'item-row';
       row.innerHTML = `<span>${f.name} (보유 ${ownedIndoor[f.id] || 0}개)</span>`;
-      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${cost} 벨 구매`; btn.disabled = bells < cost;
+      const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${LG.fmtBell(cost)} 벨 구매`; btn.disabled = bells < cost;
       btn.onclick = () => {
         if (bells < cost) return;
         bells -= cost; ownedIndoor[f.id] = (ownedIndoor[f.id] || 0) + 1; indoorBrush = f.id; storyGuide(7);
@@ -9528,6 +9818,13 @@
     mp.joinIsland(code); closeModals();
   });
   document.getElementById('chkDemoVisitors').addEventListener('change', (e) => { showDemoVisitors = e.target.checked; updateStatusHud(); });
+  { const lb = document.getElementById('btnLeaveIsland'); if (lb) lb.addEventListener('click', leaveRoom); }
+  { const fb = document.getElementById('friendsBody'); if (fb) fb.addEventListener('click', friendsClick); }
+  // 화면이 가려지면(다른 앱 · 다른 탭) 자리를 비웠다고 알리고, 돌아오면 다시 인사한다.
+  document.addEventListener('visibilitychange', () => {
+    mp.setAway(document.hidden === true);
+    if (!document.hidden && mp.role !== 'solo') mp.broadcast(myAppearanceMsg('hello'));
+  });
 
   // Cleanly notify peers when closing/refreshing tab so online count updates immediately
   const sendLeave = () => mp.broadcast({ type: 'leave', id: localId });
@@ -9536,6 +9833,29 @@
 
   // Simulation Loop
   let lastTime = performance.now(), netTimer = 0, seasonTick = 0, pruneTimer = 0;
+
+  /** 내 자리를 알리고 끊긴 친구를 정리한다. 집 안에서도 돈다 (예전에는 집에 들어가면 소식이 끊겨 친구 화면에서 사라졌다). */
+  function netTick(dt) {
+    netTimer += dt;
+    if (netTimer >= 0.12) {
+      netTimer = 0;
+      mp.broadcast(myAppearanceMsg('move'));
+    }
+    // 6초 동안 소식이 없는 친구는 정리한다 (1.5초마다 본다). 자리를 비운다고 알린 친구는 60초까지 둔다.
+    pruneTimer += dt;
+    if (pruneTimer >= 1.5) {
+      pruneTimer = 0;
+      const nowMs = performance.now();
+      let removedAny = false;
+      for (const [rid, r] of Array.from(remotes.entries())) {
+        if (!r.simulated && r.lastSeen && (nowMs - r.lastSeen) > (r.away ? window.LeafMultiplayer.AWAY_MS : 6000)) {
+          remotes.delete(rid);
+          removedAny = true;
+        }
+      }
+      if (removedAny) updateStatusHud();
+    }
+  }
 
   function update(dt) {
     elapsed += dt;
@@ -9546,6 +9866,7 @@
     musicTick(dt);
     journalTick(dt);
     decorTick(dt);
+    friendsTick(dt);
     endingTick();
     advTick(dt);
     storyTick(dt);
@@ -9563,6 +9884,8 @@
       if (keys.KeyA || keys.ArrowLeft) mx -= 1;
       if (keys.KeyD || keys.ArrowRight) mx += 1;
     }
+
+    netTick(dt);
 
     if (isIndoors) {
       if (mx || my) {
@@ -9597,26 +9920,6 @@
         if (moved) player.walk += dt * 10; else player.walkTarget = null;
       } else { player.walkTarget = null; player.walk = 0; }
     } else player.walk = 0;
-
-    netTimer += dt;
-    if (netTimer >= 0.12) {
-      netTimer = 0;
-      mp.broadcast(myAppearanceMsg('move'));
-    }
-    // Prune stale disconnected remote players every 1.5s (6s timeout)
-    pruneTimer += dt;
-    if (pruneTimer >= 1.5) {
-      pruneTimer = 0;
-      const nowMs = performance.now();
-      let removedAny = false;
-      for (const [rid, r] of Array.from(remotes.entries())) {
-        if (!r.simulated && r.lastSeen && (nowMs - r.lastSeen) > 6000) {
-          remotes.delete(rid);
-          removedAny = true;
-        }
-      }
-      if (removedAny) updateStatusHud();
-    }
 
     if (fishing) {
       if (!fishing.biting) {
@@ -10647,7 +10950,9 @@
     const narrow = compactUi();
     const own = hintForDevice(contextHint(), touchUi());
     const hint = own || (card && !narrow ? `${card.head} — ${card.text}` : null);
-    const dockLine = card && narrow ? card.line : '';
+    // 좁은 화면의 별똥별 밤: 첫 안내가 없을 때는 도움말 줄이 지금 별똥별 소식을 적는다 (줄이 늘지 않는다).
+    const starLine = narrow && !card ? advTeaser() : null;
+    const dockLine = card && narrow ? card.line : (starLine || '');
     if (hint === lastContextHint && dockLine === lastDockLine) return;
     lastContextHint = hint;
     lastDockLine = dockLine;
@@ -10655,7 +10960,7 @@
     contextHintEl.classList.toggle('hidden', !hint);
     contextHintEl.classList.toggle('guide', !own && !!hint);
     const dock = document.getElementById('dockHint'), dockText = document.getElementById('dockGuide');
-    if (dock && dockText) { dockText.textContent = dockLine; dock.classList.toggle('guide', !!dockLine); }
+    if (dock && dockText) { dockText.textContent = dockLine; dock.classList.toggle('guide', !!dockLine); dock.classList.toggle('star', !!starLine); }
   }
 
   updateStatusHud();
@@ -10707,6 +11012,9 @@
     } else if (params.get('open') === 'decor') {
       // ?open=decor (수첩의 꾸미기 탭), &at=new|rate|lodge|pick|room|empty|flower|garden|outfit|worn|door
       decorOpenAtStart(params.get('at'));
+    } else if (params.get('open') === 'friends') {
+      // ?open=friends (멀티 창의 섬 자랑 · 방명록), &at=market|card|inbox|book
+      friendsOpenAtStart(params.get('at'));
     } else if (params.get('open') === 'adventure') {
       // ?open=adventure (수첩의 모험 탭), &at=new|trip|camp|result|fail|star|beach|craft|items
       advOpenAtStart(params.get('at'));
@@ -10824,6 +11132,14 @@
         tick: endingTick, hold: endingHold, snooze: endingSnooze, setView: endingSetView, view: () => albumView, stay: endingStay,
         newGeneration: endingNewGeneration, html: albumHtml, openAtStart: albumOpenAtStart, normalizeGrowth,
         rivalAfter: rivalAfterContest, rivalReply, rivalSay: () => rivalSay, rivalStrip: rivalStripHtml, setJournal: (patch) => { Object.assign(journal, patch); },
+      },
+      // 친구와 함께: 특산물 시세 · 섬 자랑 · 방명록
+      LF,
+      friends: {
+        state: () => friends, set: (raw) => { friends = LF.normalize(raw); }, day: friendsDay, tick: friendsTick, sync: friendsSync, rows: friendsRows,
+        src: friendsSrc, html: friendsHtml, marketHtml: friendsMarketHtml, render: friendsRender, click: friendsClick, show: friendsShow, praise: friendsPraise,
+        onCard: friendsOnCard, onPraise: friendsOnPraise, inbox: () => friendsInbox, roomEnded: friendsRoomEnded, savePng: friendsSavePng,
+        pick: (st, ln) => { friendsStamp = st; friendsLine = ln; }, shown: () => friendsShownOnce, me: () => localId, leaveRoom, roomEndedText: roomEnded,
       },
       // 모험: 탐험 수행 · 별똥별 밤 · 제작·요리
       LX, LN, LK,

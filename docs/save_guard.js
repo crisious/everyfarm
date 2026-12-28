@@ -24,6 +24,7 @@
   const LK = node ? require('./craft.js') : root.LeafCraft;
   const LT = node ? require('./story.js') : root.LeafStory;
   const LG = node ? require('./decor.js') : root.LeafDecor;
+  const LF = node ? require('./friends.js') : root.LeafFriends;
 
   const KEY = 'leaf_island_save_v2';
   /** 지난 정상 저장 한 벌: { v, at, text } */
@@ -98,6 +99,8 @@
     if (!keptAsWritten(data.story, LT.normalize(data.story))) out.push('주민 이야기');
     // 꾸미기(섬 평가 · 손님 숙소 · 꽃 교배 · 계절 옷): 숙소에 놓은 가구가 여기에 적혀 있다.
     if (!keptAsWritten(data.decor, LG.normalize(data.decor))) out.push('꾸미기와 손님 숙소');
+    // 친구와 함께: 방명록의 줄은 다른 사람에게서 온 것이라, 정한 모양에서 벗어난 것이 있으면 손상으로 본다.
+    if (!keptAsWritten(data.friends, LF.normalize(data.friends))) out.push('섬 자랑과 방명록');
     const g = data.growth;
     if (isObj(g)) {
       if (!keptAsWritten(g.run, LE.normalizeRun(g.run))) out.push('발표회 진행 상태');
@@ -488,6 +491,7 @@
     if (!isObj(save.growth) || !(typeof save.bells === 'number' && Number.isFinite(save.bells))) return fail('notgame');
     if (isObj(save.story) && typeof save.story.ver === 'number' && save.story.ver > 1) return fail('newer');
     if (isObj(save.decor) && typeof save.decor.ver === 'number' && save.decor.ver > 1) return fail('newer');
+    if (isObj(save.friends) && typeof save.friends.ver === 'number' && save.friends.ver > 1) return fail('newer');
     const parts = damagedParts(save);
     if (parts.length) return fail('damaged', `: ${parts.join(' · ')}`);
     const text = JSON.stringify(save);

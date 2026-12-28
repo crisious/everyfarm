@@ -13,6 +13,8 @@
  */
 (function (root) {
   'use strict';
+  /** 벨 액수는 어디서나 세 자리마다 쉼표를 찍는다 (윗줄의 벨 표시와 같은 모양) */
+  function fmtBell(n) { return String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   const node = typeof module !== 'undefined' && module.exports && typeof require === 'function';
   const B = node ? require('./balance.js') : root.LeafBalance;
@@ -707,7 +709,7 @@
     return { step: i, head: `${DATA.ui.guideHead} ${i + 1}/${GUIDE_STEPS} · ${s.title}`, text: touch ? s.tap : s.key, line: `안내 ${i + 1}/${GUIDE_STEPS} · ${touch ? s.tapShort : s.keyShort}` };
   }
   function guideDoneToast(step) { return `${DATA.ui.guideHead}: '${DATA.guide[step].title}' 완료!`; }
-  function guideFinishToast(pay) { return pay > 0 ? `${DATA.ui.guideAllDone} 축하 선물로 ${pay}벨을 받았어요.` : DATA.ui.guideAllDone; }
+  function guideFinishToast(pay) { return pay > 0 ? `${DATA.ui.guideAllDone} 축하 선물로 ${fmtBell(pay)}벨을 받았어요.` : DATA.ui.guideAllDone; }
 
   // ---- 주민의 말 ----
   /** 우정 하트 수 → 단계 (0 아는 사이 · 1 친한 이웃 · 2 단짝) */
@@ -822,8 +824,8 @@
   function rewardLine(r, def, lastStep) {
     const pts = r.t === 1 ? PTS_STEP : (def.k === KIND.DISH || def.k === KIND.MAT) ? PTS_SIMPLE_MADE : PTS_SIMPLE;
     let s = `우정 +${pts}`;
-    if (r.t === 0 && def.bells > 0) s += ` · ${def.bells}벨`;
-    if (r.t === 1 && lastStep) s += ` · 이야기를 마치면 ${TALE_REWARD[r.id][0]}벨과 스탬프 ${TALE_REWARD[r.id][1]}개`;
+    if (r.t === 0 && def.bells > 0) s += ` · ${fmtBell(def.bells)}벨`;
+    if (r.t === 1 && lastStep) s += ` · 이야기를 마치면 ${fmtBell(TALE_REWARD[r.id][0])}벨과 스탬프 ${TALE_REWARD[r.id][1]}개`;
     return s;
   }
   function rowsCount(rows) { return arr(rows).reduce((s, x) => s + x[2], 0); }
@@ -944,7 +946,7 @@
   function row(id, label, note, on) { return { id, label, note: note || '', on: on !== false }; }
   function heartBar(n) { const k = Math.max(0, Math.min(5, n)); return '♥'.repeat(k) + '♡'.repeat(5 - k); }
   function bdayText(v) { const [m, d] = DATA.villagers[v].bday; return `${m}월 ${d}일`; }
-  function takeLines(plan) { return plan.map(([name, price, n]) => `${name} ${n}개 (상점 값 ${price}벨)`); }
+  function takeLines(plan) { return plan.map(([name, price, n]) => `${name} ${n}개 (상점 값 ${fmtBell(price)}벨)`); }
 
   function villagerWindow(state, v, view, c) {
     const V = DATA.villagers[v], U = DATA.ui;
@@ -994,7 +996,7 @@
         c.gifts.forEach((g, i) => {
           const fav = giftFav(v, g);
           const known = fav >= 0 && (state.likes[v] & (1 << fav)) !== 0;
-          const kind = g.k === 0 ? `상점 값 ${g.price}벨` : g.k === 1 ? '도시락' : '재료';
+          const kind = g.k === 0 ? `상점 값 ${fmtBell(g.price)}벨` : g.k === 1 ? '도시락' : '재료';
           out.rows.push(row('giftPick:' + i, `${g.name} (가진 수 ${g.n})`, kind + (known ? ` · ${V.name}의 취향` : '') + (g.old ? ` · ${U.oldNote}` : '')));
         });
       }
@@ -1003,7 +1005,7 @@
     } else if (id === 'giftOk') {
       const g = arr(c.gifts)[view.arg];
       if (g && canGift(state, v, c.day)) {
-        out.lines.push(`${V.name}에게 ${g.name} 1개를 선물할까요?`, g.k === 0 ? `상점에 팔면 ${g.price}벨이에요.${g.old ? ' (' + U.oldNote + ')' : ''}` : g.k === 1 ? '도시락은 다시 만들 수 있어요.' : '재료는 다시 모을 수 있어요.');
+        out.lines.push(`${V.name}에게 ${g.name} 1개를 선물할까요?`, g.k === 0 ? `상점에 팔면 ${fmtBell(g.price)}벨이에요.${g.old ? ' (' + U.oldNote + ')' : ''}` : g.k === 1 ? '도시락은 다시 만들 수 있어요.' : '재료는 다시 모을 수 있어요.');
         out.rows.push(row('giftGo:' + view.arg, U.give), row('gift', U.back));
         return out;
       }
@@ -1050,12 +1052,12 @@
       for (const [m, price] of DATA.shopMats) {
         const left = SHOP_PER_KIND - vis.bought[m], have = c.mats[m] || 0;
         const why = left <= 0 ? U.shopOut : have >= LK.MAT_MAX ? U.shopFull : c.bells < price ? U.noBells : '';
-        out.rows.push(row('buy:' + m, `${LK.MATS[m].name} 1개 · ${price}벨`, why || `오늘 ${left}개 남음 · 재료함 ${have}개`, !why));
+        out.rows.push(row('buy:' + m, `${LK.MATS[m].name} 1개 · ${fmtBell(price)}벨`, why || `오늘 ${left}개 남음 · 재료함 ${have}개`, !why));
       }
     } else if (x === 1) {
       DATA.furn.forEach((f, i) => {
         if (f.price <= 0) return;
-        out.rows.push(row('order:' + i, `${f.name} 주문 · ${f.price}벨`, c.bells < f.price ? U.noBells : `${f.indoor ? '실내' : '야외'} 가구 · 가진 수 ${arr(c.furnOwn)[i] || 0}`, c.bells >= f.price));
+        out.rows.push(row('order:' + i, `${f.name} 주문 · ${fmtBell(f.price)}벨`, c.bells < f.price ? U.noBells : `${f.indoor ? '실내' : '야외'} 가구 · 가진 수 ${arr(c.furnOwn)[i] || 0}`, c.bells >= f.price));
       });
     } else if (x === 2) {
       out.lines.push(...arr(c.tips));
@@ -1096,13 +1098,13 @@
         const it = DATA.shopMats.find(s => s[0] === arg);
         if (it && state.vis.bought[arg] < SHOP_PER_KIND && (c.mats[arg] || 0) < LK.MAT_MAX && c.bells >= it[1]) {
           state.vis.bought[arg]++;
-          fx.push(['bells', -it[1]], ['mat', arg, 1], ['sfx', 'coin'], ['toast', `${LK.MATS[arg].name} 1개를 ${it[1]}벨에 샀어요.`]);
+          fx.push(['bells', -it[1]], ['mat', arg, 1], ['sfx', 'coin'], ['toast', `${LK.MATS[arg].name} 1개를 ${fmtBell(it[1])}벨에 샀어요.`]);
           view.said = '고마워! 좋은 데 써 줘.';
         }
       } else if (name === 'order' && x === 1) {
         const f = DATA.furn[arg];
         if (f && f.price > 0 && c.bells >= f.price) {
-          fx.push(['bells', -f.price], ['furn', f.id], ['sfx', 'fanfare'], ['toast', `주문한 ${f.name}, 다 됐어요! (${f.price}벨) 가방의 가구 줄에 들어갔어요.`]);
+          fx.push(['bells', -f.price], ['furn', f.id], ['sfx', 'fanfare'], ['toast', `주문한 ${f.name}, 다 됐어요! (${fmtBell(f.price)}벨) 가방의 가구 줄에 들어갔어요.`]);
           view.said = '뚝딱, 다 됐어! 오래오래 아껴 줘.';
         }
       } else if (name === 'cook' && x === 3) {
@@ -1164,7 +1166,7 @@
             state.open.splice(mine, 1);
             fx.push(['friend', v, pts]);
             if (def.bells > 0) fx.push(['bells', def.bells]);
-            lines.push(`받은 것: 우정 +${pts}` + (def.bells > 0 ? ` · ${def.bells}벨` : ''));
+            lines.push(`받은 것: 우정 +${pts}` + (def.bells > 0 ? ` · ${fmtBell(def.bells)}벨` : ''));
             fx.push(['say', v, def.done], ['sfx', 'coin']);
             view = { id: 'thanks', arg: lines };
           } else if (state.tstep[v] < 2) {
@@ -1180,7 +1182,7 @@
             state.open.splice(mine, 1);
             fx.push(['friend', v, PTS_STEP], ['bells', bells], ['stamps', stamps], ['say', v, def.done], ['sfx', 'fanfare']);
             fx.push(['chat', V.name, T.end]);
-            lines.push(T.end, `이야기 '${T.name}' 완결! 받은 것: 우정 +${PTS_STEP} · ${bells}벨 · 스탬프 ${stamps}개`, `${V.home.label} 안이 조금 달라졌어요.`);
+            lines.push(T.end, `이야기 '${T.name}' 완결! 받은 것: 우정 +${PTS_STEP} · ${fmtBell(bells)}벨 · 스탬프 ${stamps}개`, `${V.home.label} 안이 조금 달라졌어요.`);
             view = { id: 'end', arg: lines };
           }
         }

@@ -11,6 +11,8 @@
  */
 (function (root) {
   'use strict';
+  /** 벨 액수는 어디서나 세 자리마다 쉼표를 찍는다 (윗줄의 벨 표시와 같은 모양) */
+  function fmtBell(n) { return String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   // ---- 1. 기준 ----
   /** 발표회를 처음 열 수 있는 날 */
@@ -313,6 +315,7 @@
     '탐험 기록과 보물 · 별조각 · 재료와 도시락',
     '주민 이야기 (끝낸 이야기 · 알게 된 취향 · 생일 · 맡은 부탁. 우정은 처음부터)',
     '섬 평가 · 손님 숙소 (방 · 가구 · 방명록) · 교배한 꽃 · 계절 옷',
+    '특산물 시세 (섬 특산물 · 오늘 받은 덤) · 섬 자랑 카드 · 방명록',
   ];
   const CLEAR = [
     '능력치 · 스트레스 · 날짜',
@@ -383,7 +386,7 @@
   function recordLine(rec) { return `${rec.gen}세대 · ${rec.day}일차 · ${ENDINGS[rec.ending].name}`; }
   function seenText(n) { return `${n}번 봤어요`; }
   function holdToast(ending, first) {
-    return `엔딩 '${ENDINGS[ending].name}'이(가) 앨범에 기록됐어요!` + (first ? ` 첫 발견 +${FIRST_BELLS}벨 · 스탬프 +${FIRST_STAMPS}` : '');
+    return `엔딩 '${ENDINGS[ending].name}'이(가) 앨범에 기록됐어요!` + (first ? ` 첫 발견 +${fmtBell(FIRST_BELLS)}벨 · 스탬프 +${FIRST_STAMPS}` : '');
   }
   function holdDiary(day, ending) { return `${day}일차: 섬에서의 발표회에서 '${ENDINGS[ending].name}'의 길이 열렸어요!`; }
   function snoozeToast(day) {

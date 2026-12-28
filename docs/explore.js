@@ -13,6 +13,8 @@
  */
 (function (root) {
   'use strict';
+  /** 벨 액수는 어디서나 세 자리마다 쉼표를 찍는다 (윗줄의 벨 표시와 같은 모양) */
+  function fmtBell(n) { return String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   const node = typeof module !== 'undefined' && module.exports && typeof require === 'function';
   const B = node ? require('./balance.js') : root.LeafBalance;
@@ -544,7 +546,7 @@
     if (t.chest && t.chest.star) got.push(`${LK.MATS[LK.MAT.STAR].name} 1`);
     lines.push(got.length ? `얻은 재료: ${got.join(' · ')}` : '얻은 재료가 없어요.');
     if (t.chest) {
-      lines.push(`상자의 벨: ${t.chest.bells}벨` + (t.chest.dup ? ` (이곳의 보물은 다 찾아서 +${DUP_BELLS}벨)` : ''));
+      lines.push(`상자의 벨: ${fmtBell(t.chest.bells)}벨` + (t.chest.dup ? ` (이곳의 보물은 다 찾아서 +${fmtBell(DUP_BELLS)}벨)` : ''));
       if (t.chest.treasure >= 0) lines.push(`보물 발견: ${treasureName(t.chest.treasure)}!`);
     } else {
       lines.push(t.done === 2 ? '얻은 재료는 모두 그대로예요. 푹 쉬고 다시 도전해 보세요!' : '얻은 재료는 모두 그대로예요.');
@@ -554,8 +556,8 @@
   function treasureName(i) { return PLACES[Math.floor(i / 3)].treasures[i % 3]; }
   function treasureHint(i) { return `${PLACES[Math.floor(i / 3)].name}의 보물상자에서`; }
   function findToast(i) { return `보물 '${treasureName(i)}'을(를) 찾았어요! 스탬프 +${FIND_STAMPS}`; }
-  function setToast(place) { return `${PLACES[place].name}의 보물 세 가지를 모두 찾았어요! +${SET_BELLS}벨`; }
-  function allToast() { return `탐험 보물 열두 가지를 모두 찾았어요! +${ALL_BELLS}벨 · 스탬프 +${ALL_STAMPS}`; }
+  function setToast(place) { return `${PLACES[place].name}의 보물 세 가지를 모두 찾았어요! +${fmtBell(SET_BELLS)}벨`; }
+  function allToast() { return `탐험 보물 열두 가지를 모두 찾았어요! +${fmtBell(ALL_BELLS)}벨 · 스탬프 +${ALL_STAMPS}`; }
   function clearLine(n) { return n > 0 ? `끝까지 다녀온 횟수 ${n}` : '아직 끝까지 가 보지 못했어요'; }
   function stepLine(state) {
     const t = state.trip;

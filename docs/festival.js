@@ -13,6 +13,8 @@
  */
 (function (root) {
   'use strict';
+  /** 벨 액수는 어디서나 세 자리마다 쉼표를 찍는다 (윗줄의 벨 표시와 같은 모양) */
+  function fmtBell(n) { return String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   const B = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
     ? require('./balance.js')
@@ -171,7 +173,7 @@
   function perkText(rank) {
     const r = clampRank(rank);
     if (r === 0) return '등급이 오르면 무대 점수와 도장 보상이 늘어나요';
-    return `무대 점수 +${B.roundI(RANK_SPIRIT[r] * 100)}% · 도장 하나에 ${stampBells(r)}벨`;
+    return `무대 점수 +${B.roundI(RANK_SPIRIT[r] * 100)}% · 도장 하나에 ${fmtBell(stampBells(r))}벨`;
   }
 
   // ---- 도장판 ----
@@ -293,7 +295,7 @@
   /** 도장 하나의 보상: "+80벨 · 감성+1 스트레스-2 · 축제 명성 +5" */
   function stampReward(seasonIdx, i, festRank) {
     const m = fest(seasonIdx).missions[i];
-    const parts = [`+${stampBells(festRank)}벨`, gainText(m.gain), `축제 명성 +${STAMP_FAME}`];
+    const parts = [`+${fmtBell(stampBells(festRank))}벨`, gainText(m.gain), `축제 명성 +${STAMP_FAME}`];
     if (m.kind === EV.OFFER) parts.push(`농장 평판 +${OFFER_FARM_REP}`);
     return parts.join(' · ');
   }
@@ -363,15 +365,15 @@
   /** 메달 보상: "+750벨 · 매력+4 스트레스-8 · 축제 명성 +20" */
   function stageReward(seasonIdx, medal) {
     const m = Math.max(0, Math.min(MEDAL_NAMES.length - 1, medal));
-    return `+${MEDAL_BELLS[m]}벨 · ${gainText(stageGain(seasonIdx, m))} · 축제 명성 +${MEDAL_FAME[m]}`;
+    return `+${fmtBell(MEDAL_BELLS[m])}벨 · ${gainText(stageGain(seasonIdx, m))} · 축제 명성 +${MEDAL_FAME[m]}`;
   }
   /** 도장판을 다 채우고 무대에 올랐을 때의 덤. ticket = 콘테스트 참가권을 받았는가 (가득 차 있으면 벨로 받는다) */
   function fullBonusText(ticket) {
-    const first = ticket ? '콘테스트 참가권 +1' : `+${FULL_TICKET_BELLS}벨`;
+    const first = ticket ? '콘테스트 참가권 +1' : `+${fmtBell(FULL_TICKET_BELLS)}벨`;
     return `${first} · 농장 평판 +${FULL_FARM_REP} · 축제 명성 +${FULL_FAME}`;
   }
   function fullBonusInfo() {
-    return `도장 ${MISSION_COUNT}개를 다 모으고 무대에 오르면 덤: 콘테스트 참가권 +1 (가득 찼으면 +${FULL_TICKET_BELLS}벨) · 농장 평판 +${FULL_FARM_REP} · 축제 명성 +${FULL_FAME}`;
+    return `도장 ${MISSION_COUNT}개를 다 모으고 무대에 오르면 덤: 콘테스트 참가권 +1 (가득 찼으면 +${fmtBell(FULL_TICKET_BELLS)}벨) · 농장 평판 +${FULL_FARM_REP} · 축제 명성 +${FULL_FAME}`;
   }
   /** 무대를 마쳤을 때의 안내. full = 도장판을 다 채웠는가, rankUp = 새 축제 등급 (안 올랐으면 -1) */
   function stageToast(seasonIdx, score, medal, full, ticket, rankUp) {

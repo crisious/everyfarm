@@ -14,6 +14,8 @@
  */
 (function (root) {
   'use strict';
+  /** 벨 액수는 어디서나 세 자리마다 쉼표를 찍는다 (윗줄의 벨 표시와 같은 모양) */
+  function fmtBell(n) { return String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   const B = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
     ? require('./balance.js')
@@ -377,7 +379,7 @@
     let toast;
     if (practice) toast = `'${s.name}' 연습 ${GRADE_NAMES[grade]} 등급 · 숙련도 +${rw.xp} (관객이 쉬는 중이라 팁은 없어요)`;
     else {
-      toast = `'${s.name}' ${GRADE_NAMES[grade]} 등급! 팁 +${rw.bells}벨 · ${gainText(gain)} · 숙련도 +${rw.xp}`;
+      toast = `'${s.name}' ${GRADE_NAMES[grade]} 등급! 팁 +${fmtBell(rw.bells)}벨 · ${gainText(gain)} · 숙련도 +${rw.xp}`;
       if (fullCombo) toast += ' · 풀콤보!';
       if (jamOn) toast += ` · 합주 보너스 +${pct(jamMult(stats.social) - 1)}%`;
     }
@@ -408,14 +410,14 @@
 
   function notOwnedText(inst) {
     const it = INSTRUMENTS[inst];
-    return `${it.name}${eun(it.name)} 아직 없어요. 섬마을 음악당 창에서 ${it.price}벨에 살 수 있어요.`;
+    return `${it.name}${eun(it.name)} 아직 없어요. 섬마을 음악당 창에서 ${fmtBell(it.price)}벨에 살 수 있어요.`;
   }
   function songLockText(song) {
     return `악기 숙련도가 '${LEVEL_NAMES[SONGS[song].level]}' 이상이면 연주할 수 있어요.`;
   }
   function noMoneyText(inst, bells) {
     const it = INSTRUMENTS[inst];
-    return `벨이 모자라요! ${it.name}${eun(it.name)} ${it.price}벨이에요 (지금 ${bells}벨).`;
+    return `벨이 모자라요! ${it.name}${eun(it.name)} ${fmtBell(it.price)}벨이에요 (지금 ${fmtBell(bells)}벨).`;
   }
   function boughtText(inst) {
     const it = INSTRUMENTS[inst];
@@ -495,7 +497,7 @@
     const it = INSTRUMENTS[inst];
     const rw = reward(song, 3, stats.charm, stats.social, stats.stress, level, false, false, practice);
     if (practice) return `A 등급이면 숙련도 +${rw.xp} (연습)`;
-    return `A 등급이면 팁 약 ${rw.bells}벨 · ${STAT_NAMES[it.stat]}+${rw.stat} · 숙련도 +${rw.xp}`;
+    return `A 등급이면 팁 약 ${fmtBell(rw.bells)}벨 · ${STAT_NAMES[it.stat]}+${rw.stat} · 숙련도 +${rw.xp}`;
   }
   /** 음악당 창 아래의 "내 능력치가 주는 효과" 한 줄 */
   function effectLine(inst, stats, level) {

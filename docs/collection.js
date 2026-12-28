@@ -12,6 +12,8 @@
  */
 (function (root) {
   'use strict';
+  /** 벨 액수는 어디서나 세 자리마다 쉼표를 찍는다 (윗줄의 벨 표시와 같은 모양) */
+  function fmtBell(n) { return String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   const B = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
     ? require('./balance.js')
@@ -228,7 +230,7 @@
   /** 세트 보상 한 줄: "1200벨 · 감성+3 기품+3 · 트로피 '…' · 한정 실내 가구 '유리 어항'" */
   function setRewardText(i) {
     const s = SETS[i];
-    let out = `${s.bells}벨 · ${gainText(s.gain)}`;
+    let out = `${fmtBell(s.bells)}벨 · ${gainText(s.gain)}`;
     if (s.trophy) out += ` · 트로피 '${s.trophy}'`;
     if (s.gift > 0) out += ` · ${GIFT_KINDS[s.gift]} '${GIFT_NAMES[s.gift]}'`;
     return out;

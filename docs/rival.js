@@ -11,6 +11,8 @@
  */
 (function (root) {
   'use strict';
+  /** 벨 액수는 어디서나 세 자리마다 쉼표를 찍는다 (윗줄의 벨 표시와 같은 모양) */
+  function fmtBell(n) { return String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   const COUNT = 4;
   /** 인연 단계가 오르는 값 (우정 + 승부) */
@@ -255,7 +257,7 @@
   function stageToast(k, b, st) {
     const [bells, stat] = gift(st);
     const name = STAGE_NAMES[st < 3 ? st : code(b)];
-    return `${RIVALS[k].name}: '${name}' 사이가 되었어요! +${bells}벨 · ${STAT_NAMES[PRIMARY[k]]} +${stat}` + (st >= 3 ? ` · 트로피 '${RIVALS[k].trophy}'` : '');
+    return `${RIVALS[k].name}: '${name}' 사이가 되었어요! +${fmtBell(bells)}벨 · ${STAT_NAMES[PRIMARY[k]]} +${stat}` + (st >= 3 ? ` · 트로피 '${RIVALS[k].trophy}'` : '');
   }
   function stageDiary(k, b, st) {
     return `${RIVALS[k].name}와(과) '${STAGE_NAMES[st < 3 ? st : code(b)]}' 사이가 되었어요!`;

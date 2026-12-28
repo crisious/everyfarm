@@ -11,6 +11,8 @@
  */
 (function (root) {
   'use strict';
+  /** 벨 액수는 어디서나 세 자리마다 쉼표를 찍는다 (윗줄의 벨 표시와 같은 모양) */
+  function fmtBell(n) { return String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
   const node = typeof module !== 'undefined' && module.exports && typeof require === 'function';
   const B = node ? require('./balance.js') : root.LeafBalance;
@@ -216,9 +218,9 @@
     return kind === 0 ? `${DISHES[idx].name}을(를) 만들었어요! (${effectLine(idx)} · 탐험 한 번)` : `${FURN[idx].name}을(를) 만들었어요! 가방의 가구 줄에 들어갔어요.`;
   }
   function makeFail(code) { return code === 1 ? UI.notKnown : code === 3 ? UI.full : UI.lack; }
-  function sellToast(m, bells) { return `${MATS[m].name} 1개를 ${bells}벨에 팔았어요.`; }
+  function sellToast(m, bells) { return `${MATS[m].name} 1개를 ${fmtBell(bells)}벨에 팔았어요.`; }
   function woodToast(have) { return `솔가지 사이에서 나무토막 1개를 주웠어요! (재료함 ${have}개)`; }
-  function overflowNote(m, n, bells) { return ` (${MATS[m].name} ${n}개는 재료함이 가득해 ${bells}벨로 바꿨어요)`; }
+  function overflowNote(m, n, bells) { return ` (${MATS[m].name} ${n}개는 재료함이 가득해 ${fmtBell(bells)}벨로 바꿨어요)`; }
   function learnToast(kind, idx) { return `새 조리법을 배웠어요: ${recipe(kind, idx).name}`; }
   /** 조리법 목록에서 새로 알게 된 것들: [[갈래, 번호]] (before · after 는 기록) */
   function newlyKnown(before, after) {
