@@ -518,7 +518,14 @@
     return code === 1 ? '이미 탐험 중이에요. 모험 탭에서 이어서 해 보세요.' : code === 2 ? '오늘의 채비를 다 썼어요. 새벽 5시에 다시 채워져요.' : code === 4 ? UI.clock : '그런 곳은 없어요.';
   }
   function needRegion(place) { return `${PLACES[place].name}은(는) ${REGION_NAMES[PLACES[place].region]}에 있어요. 먼저 그곳으로 가 주세요.`; }
-  function visitBtn(place) { return `${REGION_NAMES[PLACES[place].region]}으로 이동`; }
+  /** 낱말 뒤에 붙는 '로/으로': 받침이 없거나 ㄹ 받침이면 '로' (다도해로 · 바다로), 그 밖에는 '으로' (설산으로 · 농장으로) */
+  function euro(word) {
+    const c = String(word).charCodeAt(String(word).length - 1);
+    if (!(c >= 0xAC00 && c <= 0xD7A3)) return '으로';
+    const tail = (c - 0xAC00) % 28;
+    return tail === 0 || tail === 8 ? '로' : '으로';
+  }
+  function visitBtn(place) { const name = REGION_NAMES[PLACES[place].region]; return `${name}${euro(name)} 이동`; }
   function visitToast(place) { return `${PLACES[place].name} 입구에 도착했어요!`; }
   /** 결과 화면의 제목 */
   function doneTitle(state) {
@@ -672,7 +679,7 @@
     emptyState, normalize, placeFound, foundCount, rollDay, prepLeft, progress,
     startCode, start, stepKind, currentEvent, optionChance, choose, camp, openChest, leave, close, settleSets, alert,
     maxValue, expectedValue,
-    starText, prepLine, placeStatsLine, oddsLine, lootLine, optionLabel, lastLine, startToast, startFail, needRegion, visitBtn, visitToast, doneTitle, doneLines,
+    starText, prepLine, placeStatsLine, oddsLine, lootLine, optionLabel, lastLine, startToast, startFail, needRegion, euro, visitBtn, visitToast, doneTitle, doneLines,
     treasureName, treasureHint, findToast, setToast, allToast, clearLine, stepLine, mealLine, teaser,
     parityDump,
   };

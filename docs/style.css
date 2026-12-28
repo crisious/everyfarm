@@ -291,6 +291,11 @@ html, body {
   color: var(--brown-soft);
 }
 
+/* 손가락으로 하는 화면에서만 보이는 안내 (넓은 화면에서는 .desktop-only 안내가 대신 보인다) */
+.mobile-only {
+  display: none;
+}
+
 .minimap-wrap {
   position: fixed;
   right: 16px;
@@ -1643,6 +1648,17 @@ body.spectating .build-tag {
 @media (max-width: 920px) {
   .desktop-only, .minimap-wrap {
     display: none;
+  }
+  .mobile-only {
+    display: inline;
+  }
+  /* 좁은 화면에는 미니맵이 없어서 이 지역 이름표가 세계 지도를 여는 하나뿐인 단추다: 단추인 줄 알 수 있게 적고, 누르기 좋게 키운다. */
+  .region-pill {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .region-pill::after {
+    content: ' · 지도 열기';
   }
 }
 
@@ -3301,5 +3317,24 @@ body.music-playing .museum-teaser {
   }
   .star-teaser > .pill-btn {
     min-height: 40px;
+  }
+}
+
+/* 휴대폰: 예전부터 있던 창(프로필 · 육성 · 퀘스트 · 축제 · 가방 · 상점 · 멀티 · 세계 지도)의 버튼과 닫기 단추,
+   감정표현 단추도 수첩 창처럼 손가락으로 누르기 좋은 크기로 맞춘다. (전에는 높이 24~30px 이라 옆 단추를 누르기 쉬웠다.) */
+@media (max-width: 600px) {
+  .modal-card .pill-btn,
+  .modal-card .chip-btn,
+  .modal-card select {
+    min-height: 40px;
+  }
+  .close-btn {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+  }
+  .emote-row .chip-btn {
+    min-height: 32px;
+    padding: 3px 11px;
   }
 }

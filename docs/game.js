@@ -1089,7 +1089,8 @@
   }
   /** 화면 위쪽에 안내를 잠깐 띄운다. ms = 띄워 두는 시간 */
   function showToast(msg, ms = 3200) {
-    toastEl.textContent = msg;
+    // 손가락 화면에서는 'Space' 로 적힌 누르는 법을 '내 캐릭터를 톡'으로 바꿔 보여 준다.
+    toastEl.textContent = hintForDevice(msg, touchUi());
     placeToast();
     toastEl.classList.remove('hidden');
     clearTimeout(toastTimer);
@@ -2811,9 +2812,9 @@
   /** 세계 지도의 빠른 이동으로 도착했을 때의 안내 */
   function regionTravelText(reg) {
     return reg.id === 'west'
-      ? `${reg.name}으로 이동했어요! V 키나 "투기장 관전하기" 버튼으로 경기를 관전해 보세요!`
-      : reg.id === 'east' ? `${reg.name}으로 이동했어요!${FQ.arriveNote(farmQ().chapter)}`
-        : `${reg.name}으로 이동했어요!`;
+      ? `${reg.name}${LX.euro(reg.name)} 이동했어요! V 키나 "투기장 관전하기" 버튼으로 경기를 관전해 보세요!`
+      : reg.id === 'east' ? `${reg.name}${LX.euro(reg.name)} 이동했어요!${FQ.arriveNote(farmQ().chapter)}`
+        : `${reg.name}${LX.euro(reg.name)} 이동했어요!`;
   }
   /**
    * 지금 서 있는 지역을 '섬 한 바퀴'에 적고, 안내 끝에 붙일 말을 돌려준다 (달라진 게 없으면 빈 글).
@@ -4135,7 +4136,7 @@
     else if (!have.length) html += `<span class="small-note">${esc(U.noDish)}</span>`;
     return html + '</div>';
   }
-  function advPlaceCardHtml(p, left) {
+  function advPlaceCardHtml(p, left, ok) {
     const U = LX.UI, pl = LX.PLACES[p];
     const here = advInRegion(p);
     const c = pl.color;
@@ -4151,7 +4152,8 @@
       + '<div class="adv-card-act">';
     if (here) {
       html += `<button class="pill-btn accent" data-journal="advGo" data-place="${p}"${left > 0 ? '' : ' disabled'}>${esc(U.goBtn)}</button>`
-        + `<span class="small-note">${esc(U.hereNote)}</span>`;
+        // 떠날 수 없을 때는 버튼 옆에 까닭을 적는다 (채비를 다 씀 · 시계가 뒤로 감)
+        + `<span class="small-note adv-go-note">${esc(left > 0 ? U.hereNote : ok ? LX.startFail(2) : U.clock)}</span>`;
     } else {
       html += `<button class="pill-btn" data-journal="advVisit" data-place="${p}">${esc(LX.visitBtn(p))}</button>`;
     }
@@ -4216,7 +4218,7 @@
     let html = `<div class="journal-head"><b class="adv-prep">${esc(LX.prepLine(left))}</b><span class="small-note">${esc(ok ? U.prepNote : U.clock)}</span></div>`
       + advMealPickHtml()
       + '<div class="adv-cards">';
-    for (let p = 0; p < LX.PLACE_COUNT; p++) html += advPlaceCardHtml(p, left);
+    for (let p = 0; p < LX.PLACE_COUNT; p++) html += advPlaceCardHtml(p, left, ok);
     html += '</div>'
       + `<div class="small-note">${esc(U.guardNote)} ${esc(U.rule)}</div>`
       + `<div class="small-note">${esc(U.treasureNote)} (${LX.foundCount(explore)}/${LX.TREASURE_COUNT})</div>`;
@@ -6577,29 +6579,28 @@
     }
   }
 
-  /** 맨손 도구: 주민 대화(축제지기가 더 가까우면 축제지기) -> 농장지기·의뢰 게시판 -> 집·상점·농장 헛간 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 도전, 설산 명상) 순으로 시도한다. */
-  function useHand(rx, ry) {
+  /**
+   * 맨손으로 말을 걸 상대. 제자리를 지키는 역할 주민(축제지기 · 섬마을 악사 · 박물관지기 · 농장지기와 의뢰 게시판)이
+   * 말 걸 거리 안에 있으면, 더 가까이 지나가던 주민이 있어도 그 역할 주민이 먼저다 (화면의 안내 줄도 그 역할 주민을 가리킨다).
+   * 돌아다니는 주민에게는 역할 주민에게서 떨어져 서서 말을 건다. 돌려주는 값: 'host' | 'musician' | 'curator' | 'farm' | 주민 번호 | null
+   */
+  function talkTarget() {
+    if (festNearHost()) return 'host';
+    if (musicNearNpc()) return 'musician';
+    if (journalNearKeeper()) return 'curator';
+    if (farmNearWhat()) return 'farm';
     const vIdx = villagers.findIndex(v => Math.hypot(v.x - player.x, v.y - player.y) < 70);
-    if (festNearHost()) {
-      // 지나가던 주민이 말을 가로채지 않게, 축제지기가 그 주민보다 가까우면 축제지기에게 말을 건다.
-      const dh = Math.hypot(host.x - player.x, host.y - player.y);
-      const dv = vIdx >= 0 ? Math.hypot(villagers[vIdx].x - player.x, villagers[vIdx].y - player.y) : Infinity;
-      if (dh <= dv) { festTalkHost(); return; }
-    }
-    if (musicNearNpc()) {
-      // 섬마을 악사도 지나가던 주민보다 가까우면 악사에게 말을 건다.
-      const dm = Math.hypot(musician.x - player.x, musician.y - player.y);
-      const dv = vIdx >= 0 ? Math.hypot(villagers[vIdx].x - player.x, villagers[vIdx].y - player.y) : Infinity;
-      if (dm <= dv) { musicTalkNpc(); return; }
-    }
-    if (journalNearKeeper()) {
-      // 박물관지기도 지나가던 주민보다 가까우면 박물관지기에게 말을 건다.
-      const ds = Math.hypot(sol.x - player.x, sol.y - player.y);
-      const dv = vIdx >= 0 ? Math.hypot(villagers[vIdx].x - player.x, villagers[vIdx].y - player.y) : Infinity;
-      if (ds <= dv) { journalTalkKeeper(); return; }
-    }
-    if (vIdx >= 0) { talkToVillager(vIdx); return; }
-    if (farmNearWhat()) { farmTalkKeeper(); return; }
+    return vIdx >= 0 ? vIdx : null;
+  }
+
+  /** 맨손 도구: 역할 주민(축제지기·악사·박물관지기·농장지기와 의뢰 게시판) -> 지나가던 주민 -> 탐험 입구 -> 집·상점·농장 헛간 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 도전, 설산 명상) 순으로 시도한다. */
+  function useHand(rx, ry) {
+    const who = talkTarget();
+    if (who === 'host') { festTalkHost(); return; }
+    if (who === 'musician') { musicTalkNpc(); return; }
+    if (who === 'curator') { journalTalkKeeper(); return; }
+    if (who === 'farm') { farmTalkKeeper(); return; }
+    if (who !== null) { talkToVillager(who); return; }
     if (advHandTrail() >= 0) { advOpenTrail(); return; }
     for (const c of cottages) {
       if (Math.hypot((c.tx + 1) * TILE - player.x, (c.ty + 1.8) * TILE - player.y) < 76) {
@@ -9029,9 +9030,19 @@
   // 도구 막대 위의 한 줄 안내: 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과
   const contextHintEl = document.getElementById('contextHint');
   let lastContextHint = null;
+  /** 손가락으로 하는 화면인가 (아래쪽 안내가 'WASD · Space/E' 대신 '톡'으로 바뀌는 좁은 화면이나 터치 기기) */
+  function touchUi() {
+    if (typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(max-width: 920px)').matches || window.matchMedia('(pointer: coarse)').matches;
+  }
+  /** 안내 줄의 'Space/E' 를 손가락 화면에서는 누르는 법으로 바꿔 적는다 (자판이 없는 휴대폰에서 다음에 할 일을 알 수 있게). */
+  function hintForDevice(hint, touch) {
+    if (!hint || !touch) return hint;
+    return hint.replace(/Space\/E 로/g, '내 캐릭터를 톡 눌러').replace(/Space\/E/g, '내 캐릭터를 톡').replace(/Space를 (눌러|누르세요)/g, '내 캐릭터를 톡 $1').replace(/Space 또는 클릭/g, '내 캐릭터를 톡');
+  }
   function updateContextHint() {
     if (!contextHintEl) return;
-    const hint = contextHint();
+    const hint = hintForDevice(contextHint(), touchUi());
     if (hint === lastContextHint) return;
     lastContextHint = hint;
     contextHintEl.textContent = hint || '';
@@ -9115,7 +9126,7 @@
       patchGrowth: (patch) => { Object.assign(growth, patch); },
       setSeasonIdx: (i) => { seasonIdx = i; },
       setGrowthTab: (i) => { growthTab = i; },
-      performAction, selectTool, update, render, openModal, closeModals, toggleHouse, isBlocked, isOutdoorTileOccupied,
+      performAction, selectTool, update, render, openModal, closeModals, toggleHouse, isBlocked, isOutdoorTileOccupied, talkTarget, hintForDevice,
       normalizeHouse, normalizeOwnedFurn, normalizeOwnedIndoor, normalizeProfile,
       enterContest, startSchedule, resetGrowth, contextHint, updateContextHint, saveProgress, loadProgress,
       activityPreview, activityLabel, growthRank, tileAt, fishSpotAt, farmReady, remotes,
