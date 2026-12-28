@@ -22,6 +22,7 @@
   const LX = window.LeafExplore;
   const LN = window.LeafStar;
   const LK = window.LeafCraft;
+  const LT = window.LeafStory;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -92,6 +93,8 @@
     ...LD.LIMITED_FURN.filter(f => !f[2]).map(([id, name]) => ({ id, name, cost: 0, limited: true })),
     // 제작·요리로 직접 만드는 가구: 상점에는 나오지 않고, 가진 것만 보인다.
     ...LK.FURN.filter(f => !f.indoor).map(f => ({ id: f.id, name: f.name, cost: 0, limited: true })),
+    // 주민 이야기의 가구: 떠돌이 목수의 주문 가구 (상점에는 나오지 않는다)
+    ...LT.DATA.furn.filter(f => !f.indoor).map(f => ({ id: f.id, name: f.name, cost: 0, limited: true })),
   ];
 
   const INDOOR_TYPES = [
@@ -107,6 +110,8 @@
     ...LD.LIMITED_FURN.filter(f => f[2]).map(([id, name]) => ({ id, name, cost: 0, limited: true })),
     // 제작·요리로 직접 만드는 가구
     ...LK.FURN.filter(f => f.indoor).map(f => ({ id: f.id, name: f.name, cost: 0, limited: true })),
+    // 주민 이야기의 가구: 떠돌이 목수의 주문 가구와 생일 선물
+    ...LT.DATA.furn.filter(f => f.indoor).map(f => ({ id: f.id, name: f.name, cost: 0, limited: true })),
   ];
 
   const WALLPAPERS = [
@@ -879,6 +884,9 @@
   let explore = LX.normalize(saved?.explore);
   let stars = LN.normalize(saved?.stars);
   let craftBox = LK.normalize(saved?.craft);
+  // 주민 이야기 (첫 안내 · 부탁 · 선물 · 생일 · 방문객). 규칙은 story.js 에 있고 여기서는 상태만 든다.
+  // 저장이 아예 없는 새 섬에서만 첫 안내가 저절로 시작된다 (예전 저장에는 이 칸이 없어 시작하지 않는다).
+  let story = saved ? LT.normalize(saved.story) : LT.emptyState(saveInfo.status === 'new' || saveInfo.status === 'nostorage');
   LK.capWood(craftBox, Date.now());
   // 밸런스 개편 전에 저장한 데이터로 이어서 할 때 한 번만 안내한다 (안내는 화면이 준비된 뒤에 띄운다).
   const cameFromOldBalance = !!saved?.growth && saved.growth.balanceVer !== BALANCE_VER;
@@ -1045,6 +1053,8 @@
 
   let isIndoors = false;
   let indoorX = 5.0, indoorY = 6.2;
+  // 주민의 집에 들어가 있으면 그 주민의 번호 (내 집이거나 밖이면 -1). 저장하지 않는다: 다시 불러오면 늘 밖에서 시작한다.
+  let visitRoom = -1;
   let indoorBrush = 'plant';
   let hoverRoomTile = null;
 
@@ -1086,7 +1096,7 @@
         name: player.name, shirt: player.shirt, hat: player.hat,
         bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
         profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
-        placedFurniture, plantedFlowers, journal, album, explore, stars, craft: craftBox,
+        placedFurniture, plantedFlowers, journal, album, explore, stars, craft: craftBox, story,
       }));
     } catch (_) {
       // 저장하지 못한 것을 한 번은 알린다 (저장 공간이 꽉 찼거나 막혀 있을 때).
@@ -1420,7 +1430,7 @@
     let realRemoteCount = 0;
     for (const r of remotes.values()) if (!r.simulated) realRemoteCount++;
     const s = SEASONS[seasonIdx];
-    document.getElementById('islandTitle').textContent = isIndoors ? '내 집 인테리어' : '나뭇잎 섬 이야기';
+    document.getElementById('islandTitle').textContent = isIndoors ? (visitRoom >= 0 ? LT.DATA.villagers[visitRoom].home.label : '내 집 인테리어') : '나뭇잎 섬 이야기';
     document.getElementById('seasonPill').textContent = s.short;
     document.getElementById('seasonEmblem').style.background = s.badge;
     document.getElementById('onlineCount').textContent = `접속 ${1 + realRemoteCount}명`;
@@ -1437,10 +1447,10 @@
       rp.style.borderColor = reg.fg;
       rp.classList.toggle('hidden', isIndoors);
     }
-    document.getElementById('btnHouse').textContent = isIndoors ? '섬으로' : '내 집';
+    document.getElementById('btnHouse').textContent = isIndoors ? (visitRoom >= 0 ? LT.UI.leave : '섬으로') : '내 집';
     document.getElementById('btnHouse').classList.toggle('active', isIndoors);
     document.getElementById('outdoorDock').classList.toggle('hidden', isIndoors);
-    document.getElementById('indoorDock').classList.toggle('hidden', !isIndoors);
+    document.getElementById('indoorDock').classList.toggle('hidden', !isIndoors || visitRoom >= 0);
     document.querySelector('.chat-panel').classList.toggle('hidden', isIndoors);
     const side = document.getElementById('hudSide');
     if (side) side.classList.toggle('hidden', isIndoors);
@@ -1498,8 +1508,22 @@
     audio.playSfx('door');
     if (isIndoors) {
       indoorX = 5.0; indoorY = 6.2;
-      renderIndoorDock();
-      showToast('내 집에 들어왔어요! 바닥을 클릭해 인테리어를 꾸며 보세요!');
+      if (visitRoom >= 0) {
+        // 주민의 집: 꾸미기 도구는 나오지 않는다.
+        const V = LT.DATA.villagers[visitRoom];
+        showToast(`${V.home.label}에 들어왔어요! ${hintForDevice(LT.UI.homeHint, touchUi())}`, 4200);
+        addChat(V.name, V.homeHello);
+        storyRefresh();
+      } else {
+        renderIndoorDock();
+        showToast('내 집에 들어왔어요! 바닥을 클릭해 인테리어를 꾸며 보세요!');
+      }
+    } else if (visitRoom >= 0) {
+      // 주민의 집에서 나오면 그 집 문 앞에 선다.
+      const t = LT.DATA.villagers[visitRoom].home.tile;
+      visitRoom = -1;
+      player.x = (t[0] + 1) * TILE; player.y = (t[1] + 2.3) * TILE;
+      showToast('나뭇잎 섬으로 나왔어요!');
     } else {
       player.x = (VOX + 10.0) * TILE; player.y = (VOY + 8.4) * TILE;
       showToast('나뭇잎 섬으로 나왔어요!');
@@ -1693,6 +1717,9 @@
     if (Math.hypot(px - musician.x, py - musician.y) < 14) return true;
     // 북쪽 설산 나뭇잎 박물관의 박물관지기 솔
     if (Math.hypot(px - sol.x, py - sol.y) < 14) return true;
+    // 오늘 와 있는 떠돌이 방문객
+    if (storyVis >= 0 && Math.hypot(px - LT.DATA.visitSpot[0] * TILE, py - LT.DATA.visitSpot[1] * TILE) < 14
+      && Math.hypot(player.x - LT.DATA.visitSpot[0] * TILE, player.y - LT.DATA.visitSpot[1] * TILE) >= 14) return true;
     return false;
   }
   function isPathClear(x0, y0, x1, y1) {
@@ -1714,6 +1741,7 @@
       if (at >= 0) inventory.splice(at, 0, { name, count: 1, price }); else inventory.push({ name, count: 1, price });
     }
     const note = journalDiscover(name);
+    storyGuide(2);
     saveProgress();
     return note;
   }
@@ -1737,6 +1765,7 @@
     // 한 낚시터에서 오래 헛걸음하면 아직 없는 어종이 나온다 (도감의 불운 구제).
     const fish = B.FISH[f.spot][journalMercyPick(LC.fishGroup(f.spot), weights, Math.random())];
     const found = addItem(fish.name, fish.price);
+    if (fish.rarity >= 3) storyEvent(LT.EV.LEGEND);
     const gain = practice(0);
     const rare = fish.rarity >= 2;
     audio.playSfx(rare ? 'fanfare' : 'pickup');
@@ -1756,15 +1785,18 @@
   /** 주민과 대화: 사교가 높을수록 우정이 빨리 쌓이고, 매력이 높을수록 선물을 자주 받는다. */
   function talkToVillager(idx) {
     const v = villagers[idx];
-    const line = v.lines[Math.floor(Math.random() * v.lines.length)];
+    // 지금 상황(우정 · 계절 · 시간 · 최근 일)에 맞는 말을 고른다. 같은 말을 잇달아 하지 않는다.
+    const line = storyLine(idx);
     sayReply(v, line, 6.5);
     audio.playSfx('chat');
     addChat(v.name, line);
+    storyGuide(1);
     // 같은 주민과는 25초에 한 번만 우정이 오른다.
     const wait = cdLeft(growth.cd.talk[idx]);
     if (wait > 0) {
       showToast(`${v.name}와(과) 수다를 떨었어요. (우정은 ${Math.ceil(wait)}초 뒤에 다시 올라요)`);
-      return;
+      saveProgress(); // 방금 들은 말(알게 된 취향 · 들은 소식)이 남도록
+      return line;
     }
     growth.cd.talk[idx] = cdAfter(B.TALK_COOLDOWN_SECS);
     recordIslandAction();
@@ -1801,6 +1833,7 @@
     msg += journalEvent(LD.TASK.TALK, 1);
     showToast(msg);
     saveProgress(); updateStatusHud();
+    return line;
   }
 
   /** 나무 흔들기: 체력이 높으면 덤으로 열매가 더 떨어진다. 열매는 90초 뒤에 다시 열린다. */
@@ -3317,7 +3350,9 @@
   function refreshJournalModalIfOpen() { if (journalModalOpen()) renderJournalModal(); }
   /** 수첩 창을 그 탭으로 연다 (tab 을 주지 않으면 마지막에 본 탭). */
   function journalOpenModal(tab) {
-    if (tab === 0 || tab === 1 || tab === 2 || tab === 3 || tab === 4) journalTab = tab;
+    if (tab === 0 || tab === 1 || tab === 2 || tab === 3 || tab === 4 || tab === 5) journalTab = tab;
+    storyTabFlash = null;
+    storyGuide(6);
     journalSay = null;
     journalFlash = null;
     audio.playSfx('pop');
@@ -3325,8 +3360,9 @@
   }
   /** 수첩 창의 탭을 바꾼다. */
   function journalSetTab(tab) {
-    if (tab !== 0 && tab !== 1 && tab !== 2 && tab !== 3 && tab !== 4) return;
+    if (tab !== 0 && tab !== 1 && tab !== 2 && tab !== 3 && tab !== 4 && tab !== 5) return;
     journalTab = tab;
+    storyTabFlash = null;
     journalFlash = null;
     audio.playSfx('pop');
     renderJournalModal();
@@ -3348,6 +3384,7 @@
       journalSay, journalFlash && journalFlash.text, journalCatOpen,
       journalTab === 3 ? albumRenderKey() : 0,
       journalTab === 4 ? advRenderKey() : 0,
+      journalTab === 5 ? storyTabKey() : 0,
     ]);
   }
   function journalBarHtml(value, max) {
@@ -3468,7 +3505,7 @@
     const U = LD.UI;
     setText(arenaEl('journalTitle'), U.title);
     setHtml(arenaEl('journalStamps'), `${JOURNAL_STAMP_SVG}<b>${journal.stamps}</b>`);
-    const tabs = [[U.tabTasks, U.tabTasksShort], [U.tabBook, U.tabBookShort], [U.tabShop, U.tabShopShort], [LE.UI.tab, LE.UI.tabShort], [LX.UI.tab, LX.UI.tabShort]];
+    const tabs = [[U.tabTasks, U.tabTasksShort], [U.tabBook, U.tabBookShort], [U.tabShop, U.tabShopShort], [LE.UI.tab, LE.UI.tabShort], [LX.UI.tab, LX.UI.tabShort], [LT.UI.tab, LT.UI.tab]];
     setHtml(arenaEl('journalTabs'), tabs.map(([long, short], i) =>
       `<button class="pill-btn journal-tab${journalTab === i ? ' active' : ''}" data-journal="tab" data-tab="${i}">`
       + `<span class="long">${esc(long)}</span><span class="short">${esc(short)}</span></button>`).join(''));
@@ -3482,7 +3519,7 @@
     if (advGrantSets()) saveProgress();
     const body = arenaEl('journalBody');
     if (body) body.className = `modal-body journal-body tab${journalTab}`;
-    setHtml(body, journalTab === 0 ? journalTasksHtml() : journalTab === 1 ? journalBookHtml() : journalTab === 2 ? journalShopHtml() : journalTab === 3 ? albumHtml() : advHtml());
+    setHtml(body, journalTab === 0 ? journalTasksHtml() : journalTab === 1 ? journalBookHtml() : journalTab === 2 ? journalShopHtml() : journalTab === 3 ? albumHtml() : journalTab === 4 ? advHtml() : storyTabHtml());
     journalLastKey = journalRenderKey();
   }
   /** 수첩 창 안의 버튼 (탭·기증·모두 기증·이동·교환·계절 바꾸기·갈래 펼치기·앨범) */
@@ -3502,6 +3539,7 @@
     else if (act === 'albumStay') endingStay();
     else if (act === 'albumNewGen') endingNewGeneration();
     else if (act.startsWith('adv')) advClick(act, b);
+    else if (act.startsWith('story')) storyTabClick(act, b);
     else if (act === 'cat') {
       const cat = Number(b.dataset.cat);
       if (cat >= 0 && cat < journalCatOpen.length) { journalCatOpen[cat] = !journalCatOpen[cat]; audio.playSfx('pop'); renderJournalModal(); }
@@ -3702,6 +3740,7 @@
     const ending = LE.choose(endingInput());
     const ex = LE.exFlags(LC.isComplete(journal.collection.state), bells);
     const first = LE.hold(album, growth.run, day, ending, growthStats6(), endingRv(), ex);
+    storyEvent(LT.EV.ENDING);
     if (first) {
       bells += LE.FIRST_BELLS;
       journal.stamps = LD.addStamps(journal.stamps, LE.FIRST_STAMPS);
@@ -4192,6 +4231,7 @@
     const before = advProgress();
     const c = LX.openChest(explore);
     if (!c) return null;
+    storyEvent(LT.EV.TRIP);
     advLeaveAsk = false;
     bells += c.bells;
     let note = '';
@@ -5119,6 +5159,7 @@
     recordIslandAction();
     musicPlay.ended = true;
     musicPlay.result = r;
+    storySong();
     musicPlay.endedAt = performance.now();
     musicPlay.until = musicPlay.endedAt + MU.RESULT_SECS * 1000;
     if (r.chat) {
@@ -6892,6 +6933,7 @@
     if (musicNearNpc()) return 'musician';
     if (journalNearKeeper()) return 'curator';
     if (farmNearWhat()) return 'farm';
+    if (storyNearVisitor()) return 'visitor';
     const vIdx = villagers.findIndex(v => Math.hypot(v.x - player.x, v.y - player.y) < 70);
     return vIdx >= 0 ? vIdx : null;
   }
@@ -6899,23 +6941,27 @@
   /** 맨손 도구: 역할 주민(축제지기·악사·박물관지기·농장지기와 의뢰 게시판) -> 지나가던 주민 -> 탐험 입구 -> 집·상점·농장 헛간 문 -> 나무 흔들기 -> 지역 특수 행동(밭 수확, 투기장 도전, 설산 명상) 순으로 시도한다. */
   function useHand(rx, ry) {
     const who = talkTarget();
-    if (who === 'host') { festTalkHost(); return; }
-    if (who === 'musician') { musicTalkNpc(); return; }
-    if (who === 'curator') { journalTalkKeeper(); return; }
-    if (who === 'farm') { farmTalkKeeper(); return; }
-    if (who !== null) { talkToVillager(who); return; }
+    if (who !== null) storyGuide(1);
+    if (who === 'host') { festTalkHost(); storyCarry(7); return; }
+    if (who === 'musician') { musicTalkNpc(); storyCarry(6); return; }
+    if (who === 'curator') { journalTalkKeeper(); storyCarry(4); return; }
+    if (who === 'farm') { farmTalkKeeper(); storyCarry(5); return; }
+    if (who === 'visitor') { storyOpen({ t: 1, i: storyVis }); return; }
+    if (who !== null) { storyHand(who); return; }
     if (advHandTrail() >= 0) { advOpenTrail(); return; }
     for (const c of cottages) {
       if (Math.hypot((c.tx + 1) * TILE - player.x, (c.ty + 1.8) * TILE - player.y) < 76) {
         if (c.isHome) { toggleHouse(); return; }
         if (c.isShop) { audio.playSfx('door'); openModal('modalShop'); return; }
-        if (c.isMuseum) { journalTalkKeeper(); return; }
-        if (c.label.includes('농장')) { farmTalkKeeper(); return; }
+        if (c.isMuseum) { journalTalkKeeper(); storyCarry(4); return; }
+        if (c.label.includes('농장')) { farmTalkKeeper(); storyCarry(5); return; }
       }
     }
     for (const tr of trees) {
       if (Math.hypot((tr.tx + 0.5) * TILE - player.x, (tr.ty + 0.7) * TILE - player.y) < 68) { shakeTree(tr); return; }
     }
+    // 주민의 집 (밤토리 · 복실이의 집, 모찌의 등대, 두부의 대기소): 손 닿는 나무가 없을 때 문 앞에서 들어간다
+    { const hv = storyNearHome(); if (hv >= 0) { storyEnterHome(hv); return; } }
     const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
     const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
     const under = tileAt(cur[0], cur[1]), ahead = tileAt(front[0], front[1]);
@@ -6931,11 +6977,17 @@
     if (isIndoors || arena.spectating || musicPlay || !backdrop.classList.contains('hidden')) return null;
     if (activeTool === 0) {
       const nearFarm = farmNearWhat();
+      if (talkTarget() === 'visitor') return `${LT.DATA.visitors[storyVis].title} ${LT.DATA.visitors[storyVis].name} 님이 와 있어요. Space/E로 말을 걸어 보세요.`;
+      {
+        const near = talkTarget();
+        if (typeof near === 'number' && storyMarks[near] === 1 && !compactUi()) return `${villagers[near].name}에게 부탁이 있대요. 주민을 눌러 들어 보세요 (R)`;
+      }
       if (nearFarm) return nearFarm === 'board' ? FQ.HINT_BOARD : FQ.HINT_KEEPER;
       if (festNearHost()) return FS.HINT_HOST;
       if (musicNearNpc()) return MU.HINT_NPC;
       if (journalNearKeeper()) return LC.HINT_KEEPER;
       if (advHandTrail() >= 0) return LX.UI.hint;
+      { const hv = storyDoorHere(); if (hv >= 0 && talkTarget() === null) return `${LT.DATA.villagers[hv].home.label} 앞이에요. Space/E로 들어가 놀러 갈 수 있어요.`; }
       const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
       const cur = [Math.floor(player.x / TILE), Math.floor(player.y / TILE)];
       const front = [Math.floor(rx / TILE), Math.floor(ry / TILE)];
@@ -7035,6 +7087,8 @@
           mp.broadcast({ type: 'furniture', tx, ty, kind: selectedFurn });
           saveProgress();
           showToast('가구를 섬에 배치했어요!');
+          storyGuide(4);
+          storyRefresh();
         } else if (occupied) {
           showToast('이미 다른 가구나 시설이 있는 자리예요!');
         } else {
@@ -7107,6 +7161,8 @@
       if ((e.code === 'KeyT' || e.code === 'KeyB') && !e.repeat && journalModalOpen()) { journalKey(e.code === 'KeyT' ? 0 : 1); return; }
       // L: 수첩의 앨범 (T·B 와 같은 규칙)
       if (e.code === 'KeyL' && !e.repeat && journalModalOpen()) { journalKey(3); return; }
+      // G: 수첩의 주민 탭
+      if (e.code === 'KeyG' && !e.repeat && journalModalOpen()) { journalKey(5); return; }
       // X·N·K: 수첩의 모험 탭 (탐험 · 별똥별 밤 · 제작·요리)
       if ((e.code === 'KeyX' || e.code === 'KeyN' || e.code === 'KeyK') && !e.repeat && journalModalOpen()) { advKey(e.code === 'KeyX' ? 0 : e.code === 'KeyN' ? 1 : 2); return; }
       return;
@@ -7124,6 +7180,12 @@
     if (e.code === 'KeyL' && !e.repeat) { journalKey(3); return; }
     // X: 탐험, N: 별똥별 밤(빌 수 있으면 바로 소원), K: 제작·요리 (어디서든)
     if ((e.code === 'KeyX' || e.code === 'KeyN' || e.code === 'KeyK') && !e.repeat) { advKey(e.code === 'KeyX' ? 0 : e.code === 'KeyN' ? 1 : 2); return; }
+    // G: 수첩의 주민 탭 (어디서든), R: 가까이 있는 주민 · 방문객의 창
+    if (e.code === 'KeyG' && !e.repeat) { journalKey(5); return; }
+    if (e.code === 'KeyR' && !e.repeat) { storyKey(); return; }
+    // 주민의 집 안: Esc 로 나간다 · Space · E 로 집주인에게 말을 건다
+    if (isIndoors && visitRoom >= 0 && e.code === 'Escape' && !e.repeat) { toggleHouse(); return; }
+    if (isIndoors && visitRoom >= 0 && (e.code === 'Space' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); storyOpen({ t: 0, i: visitRoom }); return; }
     if (!isIndoors && e.code === 'KeyV' && !e.repeat) { arenaToggleSpectate(); return; }
     if (!isIndoors && (e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); performAction(); }
     if (!isIndoors && e.code.startsWith('Digit')) {
@@ -7165,6 +7227,12 @@
       const gy = Math.floor((e.clientY - oy) / ROOM_TILE);
       if (gx < 0 || gy < 0 || gx >= ROOM_W || gy >= ROOM_H) return;
       if (gy === ROOM_H - 1 && (gx === 4 || gx === 5)) { toggleHouse(); return; }
+      if (visitRoom >= 0) {
+        // 주민의 집: 집주인을 누르면 창이 열리고, 가구는 건드리지 않는다.
+        const mine = Math.hypot(e.clientX - (ox + indoorX * ROOM_TILE), e.clientY - (oy + indoorY * ROOM_TILE - ROOM_TILE * 0.4)) < ROOM_TILE * 0.7;
+        if (storyHostHit(e.clientX, e.clientY) || mine) storyOpen({ t: 0, i: visitRoom });
+        return;
+      }
       const exIdx = house.items.findIndex(it => it.tx === gx && it.ty === gy);
       if (exIdx >= 0) {
         const [rem] = house.items.splice(exIdx, 1);
@@ -7183,6 +7251,7 @@
           saveProgress();
           renderIndoorDock();
           showToast(cozy ? `실내 가구를 예쁘게 배치했어요! (${gainText(B.GAIN_DECOR)})` : '실내 가구를 예쁘게 배치했어요!');
+          storyGuide(4);
         } else showToast('보유 수량이 부족해요! 도토리 상점에서 구매해 보세요.');
       }
       return;
@@ -7203,23 +7272,35 @@
     const wy = camY + (e.clientY - rect.height / 2) / viewZoom;
     // 가까이 있는 농장지기나 의뢰 게시판을 직접 누르면 바로 말을 건다.
     if (farmNearWhat() && (Math.hypot(wx - keeper.x, wy - (keeper.y - 24)) < 34 || Math.hypot(wx - BOARD_X, wy - (BOARD_Y - 22)) < 34)) {
-      farmTalkKeeper();
+      farmTalkKeeper(); storyCarry(5); storyGuide(1);
       return;
     }
     // 가까이 있는 축제지기를 직접 눌러도 바로 말을 건다.
     if (festNearHost() && Math.hypot(wx - host.x, wy - (host.y - 24)) < 34) {
-      festTalkHost();
+      festTalkHost(); storyCarry(7); storyGuide(1);
       return;
     }
     // 가까이 있는 섬마을 악사를 직접 눌러도 바로 말을 건다.
     if (musicNearNpc() && Math.hypot(wx - musician.x, wy - (musician.y - 24)) < 34) {
-      musicTalkNpc();
+      musicTalkNpc(); storyCarry(6); storyGuide(1);
       return;
     }
     // 가까이 있는 박물관지기를 직접 눌러도 바로 말을 건다.
     if (journalNearKeeper() && Math.hypot(wx - sol.x, wy - (sol.y - 24)) < 34) {
-      journalTalkKeeper();
+      journalTalkKeeper(); storyCarry(4); storyGuide(1);
       return;
+    }
+    // 가까이 있는 떠돌이 방문객이나 동물 주민을 직접 누르면 그 창이 열린다 (역할 주민이 가까이 있으면 그쪽이 먼저다).
+    if (talkTarget() === 'visitor' && Math.hypot(wx - LT.DATA.visitSpot[0] * TILE, wy - (LT.DATA.visitSpot[1] * TILE - 24)) < 34) {
+      storyOpen({ t: 1, i: storyVis });
+      return;
+    }
+    {
+      const who = talkTarget();
+      if (typeof who === 'number' || who === 'visitor') {
+        const hit = villagers.findIndex(v => Math.hypot(v.x - player.x, v.y - player.y) < 70 && Math.hypot(wx - v.x, wy - (v.y - 24)) < 34);
+        if (hit >= 0) { storyOpen({ t: 0, i: hit }); return; }
+      }
     }
     // 가까이 있는 탐험 입구를 직접 눌러도 탐험 수첩이 열린다.
     const trail = advNearTrail();
@@ -7237,6 +7318,493 @@
     if (arena.spectating) arena.zoomAdjust = Math.max(0.72, Math.min(1.4, arena.zoomAdjust - e.deltaY * 0.0008));
     else zoom = Math.max(0.75, Math.min(1.65, zoom - e.deltaY * 0.0008));
   }, { passive: true });
+
+  // =====================================================================
+  // 주민 이야기: 첫 안내 · 주민의 말 · 부탁 · 선물 · 생일 · 집 방문 · 떠돌이 방문객
+  // 규칙과 문구는 story.js(LeafStory)에 있고, 여기서는 화면에 그리고 벨·가방·우정에 반영하는 일만 한다.
+  // 모두 내 화면에서만 일어난다 (함께 노는 친구에게 보내는 것이 없다).
+  // =====================================================================
+  const STORY_SPECIES = ['squirrel', 'puppy', 'cat', 'bunny'];
+  let storyWho = null;            // 열려 있는 창의 상대: { t: 0 주민 | 1 방문객, i }
+  let storyView = { id: 'main' }; // 창의 지금 화면
+  let storyVis = -1;              // 오늘 와 있는 방문객 (없으면 -1). 1초마다 다시 본다.
+  let storyMarks = [0, 0, 0, 0];  // 주민 머리 위의 표시 (1초마다 다시 본다)
+  let storyLooks = [];            // 지금 섬에 놓여 있는 찾을 물건들
+  let storyClock = 0;
+  let storyWalkFrom = null;
+  let storyTabFlash = null;
+  function storyDay() { return LT.clampDay(LD.dayNo(advNow(), journalTzMin())); }
+  function storyHearts() { return [0, 1, 2, 3].map(i => B.friendshipHearts(growth.friendship[i] || 0)); }
+  /** 그 주민의 집 문 앞 (px) */
+  function storyDoor(v) { const t = LT.DATA.villagers[v].home.tile; return [(t[0] + 1) * TILE, (t[1] + 1.8) * TILE]; }
+  /** 그 주민의 집 가까이에 내가 놓은 야외 가구가 있는가 */
+  function storyPlaced(v) {
+    const [dx, dy] = storyDoor(v);
+    return furniture.some(f => f.custom && Math.hypot((f.tx + 0.5) * TILE - dx, (f.ty + 0.5) * TILE - dy) <= LT.PLACE_DIST);
+  }
+  /** 가방에서 건넬 수 있는 줄들 (값싼 줄부터, 박물관에 주려고 남기는 하나는 값싼 줄에서 뺀다): [[이름, 값, 개수]] */
+  function storyRows(names) {
+    const out = [];
+    for (const name of names) {
+      let keep = bagCount(name) - advBagHave(name);
+      const rows = inventory.filter(it => it.name === name).sort((p, q) => p.price - q.price);
+      for (const r of rows) {
+        const k = Math.min(keep, r.count);
+        keep -= k;
+        if (r.count - k > 0) out.push([r.name, B.sellPrice(r.price, growth.intellect), r.count - k]);
+      }
+    }
+    return out.sort((p, q) => p[1] - q[1]);
+  }
+  /** 그 이름 · 그 판매가의 줄에서 n개를 꺼낸다 (그런 줄이 없으면 값싼 줄부터). 박물관에 주려고 남기는 하나는 값싼 줄에 남는다. */
+  function storyTake(name, price, n) {
+    const keep = bagCount(name) - advBagHave(name);
+    const rows = inventory.filter(it => it.name === name).sort((p, q) => p.price - q.price);
+    let skip = keep;
+    let row = null;
+    for (const r of rows) { const free = r.count - Math.min(skip, r.count); skip -= Math.min(skip, r.count); if (!row && free >= n && B.sellPrice(r.price, growth.intellect) === price) row = r; }
+    if (!row) return bagTake(name, n);
+    row.count -= n;
+    inventory = inventory.filter(it => it.count > 0);
+    return true;
+  }
+  function storyFurnOwned(f) {
+    return f.indoor
+      ? (ownedIndoor[f.id] || 0) + house.items.filter(h => h.kind === f.id).length
+      : (ownedFurn[f.id] || 0) + furniture.filter(x => x.custom && x.kind === f.id).length;
+  }
+  /** 길잡이 여울이 알려 주는 것: 아직 못 찾은 도감 칸 · 보물이 남은 탐험지 · 다음 별똥별 밤 */
+  function storyTips() {
+    const tips = [];
+    const i = journal.collection.state.findIndex(s => s === 0);
+    tips.push(i >= 0 ? `아직 못 찾은 도감 칸: ${LC.ENTRIES[i].name} — ${LC.ENTRIES[i].hint}` : '도감은 모두 찾았구나. 대단해!');
+    const place = [0, 1, 2, 3].find(p => LX.placeFound(explore, p) < 3);
+    tips.push(place !== undefined ? `보물이 남은 탐험지: ${LK.PLACE_NAMES[place]} (${LX.placeFound(explore, place)}/3 찾음)` : '탐험 보물은 열두 가지를 모두 찾았구나!');
+    tips.push(LN.nextAfter(advToday()));
+    return tips;
+  }
+  /** story.js 에 넘길 지금의 상황 */
+  function storyCtx() {
+    const prog = advProgress();
+    const gifts = [];
+    const seen = new Set();
+    for (const it of inventory.slice().sort((p, q) => p.price - q.price)) {
+      if (seen.has(it.name)) continue;
+      seen.add(it.name);
+      const n = advBagHave(it.name);
+      if (n > 0) {
+        const row = storyRows([it.name])[0];
+        const raw = inventory.filter(x => x.name === it.name && B.sellPrice(x.price, growth.intellect) === row[1])[0];
+        gifts.push({ k: 0, id: 0, name: it.name, n, price: row[1], old: !!raw && bagOldPriced(raw) });
+      }
+    }
+    LK.DISHES.forEach((d, id) => { if (craftBox.dishes[id] > 0) gifts.push({ k: 1, id, name: d.name, n: craftBox.dishes[id], price: 0, old: false }); });
+    LK.MATS.forEach((m, id) => { if (craftBox.mats[id] > 0) gifts.push({ k: 2, id, name: m.name, n: craftBox.mats[id], price: 0, old: false }); });
+    return {
+      day: storyDay(), hearts: storyHearts(), season: seasonIdx, time: advNightOpen() ? 3 : timeIdx,
+      meteor: LN.clockOk(stars, advToday()) && LN.isMeteorDay(advToday()), fest: festStamps() > 0, bells,
+      goods: LT.DATA.goods.map((_, g) => storyRows(LT.goodNames(g))),
+      dishes: craftBox.dishes.slice(), mats: craftBox.mats.slice(),
+      dishKnown: LK.DISHES.map((_, d) => LK.known(0, d, prog)),
+      placed: [0, 1, 2, 3].map(storyPlaced), gifts,
+      furnOwn: LT.DATA.furn.map(storyFurnOwned),
+      cook: LK.DISHES.map((_, d) => (craftBox.dishes[d] >= LK.DISH_MAX ? 3 : LK.plan(craftBox, 0, d, advBagHave).ok ? 0 : 2)),
+      tips: storyVis === 2 ? storyTips() : [],
+    };
+  }
+  /**
+   * 우정을 더한다. 대화로 오를 때와 똑같이 새 하트의 능력치와 단짝 축하(벨 · 트로피)를 한 번씩만 받는다.
+   * 돌려주는 값: 안내 끝에 붙일 말
+   */
+  function storyAddFriend(idx, pts) {
+    const v = villagers[idx];
+    const maxPoints = B.FRIEND_POINTS_PER_HEART * B.FRIEND_MAX_HEARTS;
+    const old = growth.friendship[idx] || 0;
+    const before = B.friendshipHearts(old);
+    growth.friendship[idx] = Math.min(maxPoints, old + Math.max(0, pts));
+    const hearts = B.friendshipHearts(growth.friendship[idx]);
+    if (hearts <= before) return '';
+    applyGain(B.GAIN_NEW_HEART);
+    v.emote = { kind: 'heart', t: 4 };
+    if (hearts >= B.FRIEND_MAX_HEARTS) {
+      bells += B.BEST_FRIEND_BONUS;
+      addTrophy(`${v.name}의 단짝 친구`);
+      pushDiary(`${v.name}와(과) 단짝 친구가 되었어요! (우정 하트 5개 · 축하금 +${B.BEST_FRIEND_BONUS}벨)`);
+      audio.playSfx('fanfare');
+      return ` ${v.name}와(과) 단짝 친구가 되었어요! ${heartText(hearts)} 축하금 +${B.BEST_FRIEND_BONUS}벨 & 트로피!`;
+    }
+    return ` ${v.name}와(과)의 우정 하트가 늘었어요! ${heartText(hearts)} (${gainText(B.GAIN_NEW_HEART)})`;
+  }
+  /** story.js 가 돌려준 할 일(fx)을 게임에 반영한다. */
+  function storyApply(fx) {
+    let talk = -1, close = false, toast = '', extra = '';
+    for (const f of fx) {
+      const k = f[0];
+      if (k === 'talk') talk = f[1];
+      else if (k === 'friend') extra += storyAddFriend(f[1], f[2]);
+      else if (k === 'bells') bells = Math.max(0, bells + f[1]);
+      else if (k === 'stamps') journal.stamps = LD.addStamps(journal.stamps, f[1]);
+      else if (k === 'take') storyTake(f[1], f[2], f[3]);
+      else if (k === 'dish') { if (f[2] < 0) LK.takeDish(craftBox, f[1]); }
+      else if (k === 'mat') { if (f[2] < 0) LK.takeMat(craftBox, f[1], -f[2]); else LK.addMat(craftBox, f[1], f[2]); }
+      else if (k === 'furn') {
+        const d = LT.DATA.furn.find(x => x.id === f[1]);
+        if (d) { if (d.indoor) ownedIndoor[d.id] = (ownedIndoor[d.id] || 0) + 1; else ownedFurn[d.id] = (ownedFurn[d.id] || 0) + 1; }
+        if (isIndoors && visitRoom < 0) renderIndoorDock();
+      } else if (k === 'cook') {
+        const pl = LK.plan(craftBox, 0, f[1], advBagHave);
+        if (pl.ok) { for (const [name, n] of pl.take) bagTake(name, n); LK.commit(craftBox, 0, f[1], pl); }
+      } else if (k === 'say') { if (visitRoom < 0 && !isIndoors) sayReply(villagers[f[1]], f[2], 6.5); }
+      else if (k === 'toast') toast = f[1];
+      else if (k === 'chat') addChat(f[1], f[2], f[1] === '주민');
+      else if (k === 'sfx') audio.playSfx(f[1]);
+      else if (k === 'close') close = true;
+    }
+    if (toast || extra) showToast((toast + extra).trim(), 4600);
+    return { talk, close };
+  }
+  function storyModalOpen() {
+    const el = arenaEl('modalStory');
+    return !!el && !el.classList.contains('hidden') && !backdrop.classList.contains('hidden');
+  }
+  /** 잔치 장면: 주민 넷이 케이크 둘레에 모인다 (있는 그림만 쓴다). */
+  function storyDrawParty(cv, who) {
+    const c = cv && cv.getContext ? cv.getContext('2d') : null;
+    if (!c) return;
+    const W = cv.width, H = cv.height;
+    c.fillStyle = '#fff4dc'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#f2dcb4'; c.fillRect(0, H - 26, W, 26);
+    const cols = ['#ff8fa8', '#ffd45c', '#7cc8f0', '#9ad88a', '#c8a0f0'];
+    for (let i = 0; i < 46; i++) { c.fillStyle = cols[i % 5]; c.fillRect((i * 53) % W, (i * 29) % (H - 34), 5, 3); }
+    for (let i = 0; i < 9; i++) { c.fillStyle = cols[i % 5]; c.beginPath(); c.moveTo(18 + i * (W - 36) / 8, 4); c.lineTo(8 + i * (W - 36) / 8, 4); c.lineTo(13 + i * (W - 36) / 8, 18); c.fill(); }
+    const cx = W / 2, cy = H - 30;
+    c.fillStyle = '#fff'; c.fillRect(cx - 24, cy - 22, 48, 22);
+    c.fillStyle = '#ff9eb4'; c.fillRect(cx - 24, cy - 26, 48, 7);
+    c.fillStyle = '#f4c85c'; for (const ox of [-12, 0, 12]) { c.fillRect(cx + ox - 1.5, cy - 38, 3, 12); c.beginPath(); c.arc(cx + ox, cy - 41, 3, 0, Math.PI * 2); c.fill(); }
+    const order = [who, ...[0, 1, 2, 3].filter(i => i !== who)];
+    const xs = [cx - 62, cx + 62, cx - 116, cx + 116];
+    order.forEach((v, k) => {
+      const img = SPRITES[`villager_${STORY_SPECIES[v]}`];
+      const h = k === 0 ? 62 : 52;
+      if (img && img.complete && img.naturalHeight > 0) { const w = h * img.naturalWidth / img.naturalHeight; c.drawImage(img, xs[k] - w / 2, H - 16 - h, w, h); }
+      else { c.fillStyle = ['#c88a5a', '#e8c890', '#f0f0f0', '#fbe6ee'][v]; c.beginPath(); c.arc(xs[k], H - 40, 18, 0, Math.PI * 2); c.fill(); }
+    });
+  }
+  function renderStoryModal() {
+    const body = arenaEl('storyBody');
+    if (!body || !storyWho) return;
+    const w = LT.windowOf(story, storyWho, storyView, storyCtx());
+    setText(arenaEl('storyTitle'), w.title);
+    let html = `<div class="story-sub">${esc(w.sub)}</div>`;
+    if (w.scene === 'party') html += `<div class="story-scene"><canvas id="storyScene" width="320" height="118" aria-label="${esc(LT.UI.party)}"></canvas></div>`;
+    html += '<div class="story-lines">' + w.lines.map((l, i) => `<p${i === 0 ? ' class="first"' : ''}>${esc(l)}</p>`).join('') + '</div>';
+    html += '<div class="story-rows">' + w.rows.map(r =>
+      `<button class="pill-btn story-row${r.id === 'close' || r.id === 'main' ? ' quiet' : ''}" data-story="${esc(r.id)}"${r.on ? '' : ' disabled'}>`
+      + `<span class="lbl">${esc(r.label)}</span>${r.note ? `<span class="note">${esc(r.note)}</span>` : ''}</button>`).join('') + '</div>';
+    setHtml(body, html);
+    if (w.scene === 'party') storyDrawParty(document.getElementById('storyScene'), storyWho.i);
+  }
+  /** 주민이나 방문객의 창을 연다. */
+  function storyOpen(who, said) {
+    if (fishing || arena.spectating || musicPlay) return;
+    LT.touchDay(story, storyDay());
+    storyWho = who;
+    storyView = { id: 'main', said: said || undefined };
+    storyGuide(1);
+    audio.playSfx('pop');
+    openModal('modalStory');
+    renderStoryModal();
+  }
+  /** 창에서 한 줄을 눌렀다. */
+  function storyAct(id) {
+    if (!storyWho) return;
+    const c = storyCtx();
+    const r = LT.act(story, storyWho, id, c);
+    const out = storyApply(r.fx);
+    storyView = r.view;
+    storyRefresh();
+    updateStatusHud();
+    saveProgress();
+    if (out.talk >= 0) {
+      closeModals();
+      const who = storyWho;
+      const line = talkToVillager(out.talk);
+      // 집 안에서는 말풍선이 보이지 않으므로 창에 말을 적는다.
+      if (visitRoom >= 0 && isIndoors) storyOpen(who, line);
+      return;
+    }
+    if (out.close) { closeModals(); return; }
+    renderStoryModal();
+  }
+  /** 그 주민이 지금 할 말을 고르고, 했다고 적는다 (우정은 건드리지 않는다). */
+  function storyLine(idx) {
+    const pick = LT.pickLine(story, idx, storyCtx(), Math.random());
+    if (LT.saidLine(story, idx, pick)) {
+      const V = LT.DATA.villagers[idx];
+      addChat('주민', `수첩에 적었어요: ${V.name}의 취향 — ${LT.likeName(V.likes[pick.like])}`, true);
+    }
+    return pick.text;
+  }
+  /** 1초마다: 오늘의 방문객 · 머리 위 표시 · 찾을 물건을 다시 본다. */
+  function storyRefresh() {
+    const day = storyDay();
+    storyVis = LT.clockOk(story, day) ? LT.visitorOn(day) : -1;
+    const c = storyCtx();
+    storyMarks = [0, 1, 2, 3].map(v => LT.markOf(story, v, c));
+    storyLooks = LT.lookSpots(story);
+  }
+  /** 첫 안내: 플레이어가 실제로 한 일을 적는다. */
+  function storyGuide(what, amount) {
+    if (story.guide.st !== 1) return;
+    const r = LT.guideMark(story, what, amount);
+    if (r.step < 0 && !r.finished) return;
+    if (r.pay > 0) bells += r.pay;
+    const next = LT.guideCard(story, touchUi());
+    let msg = r.finished ? LT.guideFinishToast(r.pay) : LT.guideDoneToast(r.step);
+    if (next) msg += ` 다음: ${next.text}`;
+    // 걸음이 끝난 것은 채팅 칸과 안내 줄로 알린다 (방금 한 행동의 안내 글을 가리지 않게). 다 마쳤을 때만 따로 크게 알린다.
+    addChat('안내', msg, true);
+    lastContextHint = undefined; // 안내 줄을 새로 쓴다
+    if (r.finished) {
+      audio.playSfx('fanfare');
+      showToast(msg, 5200);
+      updateStatusHud();
+      saveProgress(); // 받은 벨을 바로 적어 둔다. 그 밖의 걸음은 다음 저장 때 함께 적힌다.
+    }
+  }
+  /** 다른 주민이 맡긴 것을 역할 주민(4 솔 · 5 보리 · 6 소라 · 7 라온)에게 전한다. */
+  function storyCarry(target) {
+    const notes = LT.carryDeliver(story, target);
+    if (!notes.length) return false;
+    audio.playSfx('pickup');
+    notes.forEach(n => addChat('주민', n, true));
+    showToast(notes.join(' '), 5200);
+    storyRefresh();
+    saveProgress();
+    return true;
+  }
+  /** 최근에 있었던 일을 적는다 (주민들이 한 번씩 그 이야기를 한다). */
+  function storyEvent(e) { if (LT.noteEvent(story, e, storyDay())) saveProgress(); }
+  function storySong() {
+    const notes = LT.songPlayed(story);
+    if (!notes.length) return;
+    notes.forEach(n => addChat('주민', n, true));
+    storyRefresh();
+    saveProgress();
+  }
+  /** 가까이(70px) 있는 방문객이 있는가 */
+  function storyNearVisitor() {
+    if (storyVis < 0 || isIndoors) return false;
+    const [vx, vy] = LT.DATA.visitSpot;
+    return Math.hypot(vx * TILE - player.x, vy * TILE - player.y) < 70;
+  }
+  /** 문 앞에 서 있는 주민의 집 (없으면 -1) */
+  function storyNearHome() {
+    for (let v = 0; v < LT.V_COUNT; v++) {
+      const [dx, dy] = storyDoor(v);
+      if (Math.hypot(dx - player.x, dy - player.y) < 76) return v;
+    }
+    return -1;
+  }
+  /** 지금 행동하면 들어가게 되는 주민의 집 (손 닿는 나무가 있으면 나무가 먼저라 -1) */
+  function storyDoorHere() {
+    const v = storyNearHome();
+    if (v < 0) return -1;
+    for (const tr of trees) if (Math.hypot((tr.tx + 0.5) * TILE - player.x, (tr.ty + 0.7) * TILE - player.y) < 68) return -1;
+    return v;
+  }
+  /** 주민의 집에 들어간다. */
+  function storyEnterHome(v) {
+    if (isIndoors) return;
+    visitRoom = v;
+    toggleHouse();
+  }
+  /** 손 도구로 주민에게 행동했다: 마무리할 부탁 · 전해 줄 것 · 생일이 있으면 창을 열고, 아니면 지금처럼 한마디를 듣는다 (새 부탁은 주민을 누르거나 R 로 듣는다). */
+  function storyHand(idx) {
+    storyRefresh();
+    if (storyMarks[idx] >= 2) storyOpen({ t: 0, i: idx }); else talkToVillager(idx);
+  }
+  /** R 키: 가까이 있는 방문객이나 동물 주민의 창을 연다 (집 안이면 집주인). */
+  function storyKey() {
+    if (isIndoors) { if (visitRoom >= 0) storyOpen({ t: 0, i: visitRoom }); return; }
+    const who = talkTarget();
+    if (who === 'visitor') storyOpen({ t: 1, i: storyVis });
+    else if (typeof who === 'number') storyOpen({ t: 0, i: who });
+    else showToast('동물 주민이나 떠돌이 방문객 가까이에서 눌러 보세요!');
+  }
+  function storyTick(dt) {
+    // 걷기 걸음: 밖에서 실제로 움직인 거리
+    if (story.guide.st === 1 && !isIndoors && (story.guide.bits & 1) === 0) {
+      // 한 장에 1px 도 못 가는 빠른 화면(120Hz 이상)에서도 쌓이도록, 2px 넘게 움직였을 때만 세고 기준점을 옮긴다 (60px 넘게 건너뛴 것은 순간 이동이라 세지 않는다).
+      if (!storyWalkFrom) storyWalkFrom = [player.x, player.y];
+      else {
+        const d = Math.hypot(player.x - storyWalkFrom[0], player.y - storyWalkFrom[1]);
+        if (d >= 60) storyWalkFrom = [player.x, player.y];
+        else if (d >= 2) { storyGuide(0, d); storyWalkFrom = [player.x, player.y]; }
+      }
+    }
+    // 찾을 물건: 가까이 가면 줍는다
+    if (!isIndoors && storyLooks.length) {
+      for (const s of storyLooks) {
+        if (Math.hypot(s.x * TILE - player.x, s.y * TILE - player.y) < LT.LOOK_DIST) {
+          const note = LT.lookFound(story, s.open);
+          if (note) { audio.playSfx('pickup'); spawnParticles(s.x * TILE, s.y * TILE - 8, '#ffe28a', 12); showToast(note, 4600); addChat('주민', note, true); saveProgress(); }
+          storyRefresh();
+          break;
+        }
+      }
+    }
+    storyClock -= dt;
+    if (storyClock > 0) return;
+    storyClock = 1;
+    const day = storyDay();
+    if (LT.clockOk(story, day) && story.toldDay !== day) {
+      LT.touchDay(story, day);
+      // 알린 날은 다음 저장 때 함께 적힌다 (여기서 따로 저장하지 않는다: 아무것도 하지 않은 화면은 저장을 만들지 않는다).
+      LT.dayNotes(story, day).forEach(n => addChat('주민', n, true));
+    }
+    storyRefresh();
+    if (storyModalOpen() && storyView.id === 'main') renderStoryModal();
+  }
+  /** 섬 위의 방문객과 찾을 물건을 그릴 것들의 목록에 더한다. */
+  function storyWorldObjs(objs) {
+    if (storyVis >= 0) {
+      const X = LT.DATA.visitors[storyVis];
+      const [vx, vy] = LT.DATA.visitSpot;
+      const ent = {
+        name: `${X.title} ${X.name}`, x: vx * TILE, y: vy * TILE, fx: -0.3, fy: 1, walk: 0, skin: X.skin, hair: X.hair, shirt: X.shirt,
+        bodyStyle: X.look[0], hat: X.look[1], facePart: X.look[2], backPart: X.look[3], scarfStyle: X.look[4], bubble: null, emote: null,
+      };
+      objs.push({ y: ent.y, draw: () => { drawHuman(ent, false); drawQuestMark(ent.x, ent.y - 76); } });
+    }
+    for (const s of storyLooks) {
+      const x = s.x * TILE, y = s.y * TILE;
+      objs.push({ y, draw: () => {
+        const p = 0.5 + 0.5 * Math.sin(elapsed * 5);
+        ctx.fillStyle = `rgba(255,236,150,${0.35 + 0.3 * p})`; ctx.beginPath(); ctx.arc(x, y - 6, 13 + 3 * p, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff8d8'; ctx.strokeStyle = '#d8a83c'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, y - 17); ctx.lineTo(x + 6, y - 6); ctx.lineTo(x, y + 5); ctx.lineTo(x - 6, y - 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } });
+    }
+  }
+  /** 주민 머리 위의 표시: 들어 볼 부탁(말줄임) · 마무리할 것(느낌표) · 생일(케이크 빛깔) */
+  function storyDrawMark(v, x, y) {
+    const m = storyMarks[v];
+    if (!m) return;
+    const bob = Math.sin(elapsed * 4 + v) * 2;
+    ctx.fillStyle = m === 3 ? '#ff8fb0' : m === 2 ? '#ffc94a' : '#ffffff';
+    ctx.strokeStyle = m === 3 ? '#c8527a' : m === 2 ? '#b07a12' : '#8a7a5a'; ctx.lineWidth = 2;
+    roundRect(x - 11, y - 11 + bob, 22, 20, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = m === 1 ? '#6a5a3a' : '#5a3a08'; ctx.font = 'bold 13px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(m === 3 ? '♪' : m === 2 ? '!' : '…', x, y + 4 + bob);
+  }
+  /** 주민의 집 안을 그릴 때 쓸 것: 벽 · 바닥 빛깔과 놓인 것들 */
+  function storyRoom() {
+    const H = LT.DATA.villagers[visitRoom].home;
+    return {
+      wp: { bg: H.wall[0], stripe: H.wall[1] }, fl: { c1: H.floor[0], c2: H.floor[1] },
+      items: LT.homeItems(story, visitRoom, storyHearts()[visitRoom]).map(([tx, ty, kind]) => ({ tx, ty, kind })),
+    };
+  }
+  const STORY_HOST_AT = [6.4, 3.4]; // 집주인이 서 있는 자리 (방의 타일)
+  function storyDrawHost(ox, oy) {
+    const x = ox + STORY_HOST_AT[0] * ROOM_TILE, y = oy + STORY_HOST_AT[1] * ROOM_TILE;
+    ctx.fillStyle = 'rgba(40,30,20,0.22)'; ctx.beginPath(); ctx.arc(x, y + 4, 15, 0, Math.PI * 2); ctx.fill();
+    drawSpriteBottom(`villager_${STORY_SPECIES[visitRoom]}`, x, y + 8, visitRoom === 3 ? 70 : 64, false);
+    drawNameplate(x, y + 18, LT.DATA.villagers[visitRoom].name, false);
+    storyDrawMark(visitRoom, x, y - 70);
+  }
+  /** 집 안에서 누른 자리가 집주인 가까이인가 */
+  function storyHostHit(px, py) {
+    const { ox, oy } = roomOrigin();
+    return Math.hypot(px - (ox + STORY_HOST_AT[0] * ROOM_TILE), py - (oy + (STORY_HOST_AT[1] - 0.5) * ROOM_TILE)) < 46;
+  }
+  // ---- 수첩의 주민 탭 ----
+  function storyTabKey() { return JSON.stringify([story, storyHearts(), storyDay(), storyTabFlash]); }
+  function storyTabHtml() {
+    const U = LT.UI;
+    const m = LT.tabModel(story, storyCtx(), touchUi());
+    let html = storyTabFlash ? `<div class="quest-flash good">${esc(storyTabFlash)}</div>` : '';
+    if (m.clock) html += `<div class="quest-flash bad">${esc(m.clock)}</div>`;
+    html += `<div class="story-card guide"><h3>${esc(U.guideHead)} <span class="count">${m.guide.n}/${LT.GUIDE_STEPS}</span></h3><p>${esc(m.guide.text)}</p>`
+      + (m.guide.btn ? `<button class="pill-btn small" data-journal="storyGuide">${esc(m.guide.btn)}</button>` : '') + '</div>';
+    html += `<h3 class="story-head">${esc(U.openHead)}</h3>`;
+    if (m.open.length) {
+      html += '<ul class="story-open">' + m.open.map(o => `<li><span><b>${esc(o.title)}</b><br>${esc(o.line)}</span>`
+        + `<button class="pill-btn small" data-journal="storyDrop" data-idx="${o.idx}">${esc(U.drop)}</button></li>`).join('') + '</ul>';
+    } else html += `<div class="small-note">${esc(U.openNone)}</div>`;
+    html += `<div class="small-note">${esc(U.openNote)}</div>`;
+    html += `<h3 class="story-head">${esc(U.villHead)}</h3><div class="story-vills">`;
+    m.villagers.forEach((v) => {
+      html += '<div class="story-vill">'
+        + `<div class="top"><b>${esc(v.name)}</b><span class="hearts">${esc(v.hearts)}</span><span class="stage">${esc(v.stage)}</span></div>`
+        + `<div class="row"><span class="k">${esc(U.likeHead)}</span><span>${v.likes.map(l => esc(l)).join(' · ')}</span></div>`
+        + `<div class="row"><span class="k">${esc(U.bdayHead)}</span><span>${esc(v.bday)}</span></div>`
+        + `<div class="row"><span class="k">${esc(v.tales)}</span><span>${esc(v.gift)}</span></div>`
+        + '</div>';
+    });
+    html += `</div><div class="small-note">${esc(U.likeNote)}</div>`;
+    html += `<h3 class="story-head">${esc(U.visitHead)}</h3><div class="story-week">`
+      + m.week.map(d => `<span class="day${d.today ? ' today' : ''}${d.name ? '' : ' off'}"><b>${esc(d.wd)}</b>${esc(d.name || '-')}</span>`).join('') + '</div>'
+      + `<p class="story-visit">${esc(m.visit)}</p><div class="small-note">${esc(U.visitNote)}</div>`;
+    return html;
+  }
+  function storyTabClick(act, b) {
+    if (act === 'storyGuide') {
+      if (story.guide.st === 1) { LT.guideSkip(story); storyTabFlash = LT.UI.guideOff; }
+      else { LT.guideReopen(story); storyTabFlash = LT.UI.guideOn; }
+      lastContextHint = undefined;
+    } else if (act === 'storyDrop') {
+      if (LT.dropOpen(story, Number(b.dataset.idx))) storyTabFlash = LT.UI.dropped;
+    }
+    audio.playSfx('pop');
+    storyRefresh();
+    saveProgress();
+    renderJournalModal();
+  }
+  {
+    const body = arenaEl('storyBody');
+    if (body) body.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('[data-story]') : null;
+      if (b && !b.disabled) storyAct(b.dataset.story);
+    });
+  }
+  /** 주소 끝의 ?open=story&at=… : 꾸민 장면으로 시작한다 (화면 점검용, 저장하지 않는다). */
+  function storyOpenAtStart(at) {
+    saveDisabled = true;
+    const day = storyDay();
+    story = LT.emptyState(false);
+    story.seenDay = day; story.toldDay = day;
+    growth.friendship = [45, 85, 25, 60];
+    story.likes = [3, 1, 0, 5];
+    story.tdone = [1, 0, 0, 1];
+    ['사과', '사과', '사과', '붕어', '붕어', '은어', '복숭아', '복숭아'].forEach(name => addItem(name, ITEM_BASE_PRICE.get(name) || 0));
+    bells = Math.max(bells, 3000);
+    const near = (v) => { player.x = villagers[v].x + 30; player.y = villagers[v].y + 34; };
+    if (at === 'guide') { story.guide = { st: 1, bits: 3, paid: false, walked: LT.GUIDE_WALK_PX }; }
+    else if (at === 'request') { near(0); story.open = [{ v: 2, t: 0, id: 1, got: 0 }]; storyRefresh(); storyOpen({ t: 0, i: 0 }); storyAct('ask'); }
+    else if (at === 'turn') { near(0); story.open = [{ v: 0, t: 0, id: 0, got: 0 }]; storyRefresh(); storyOpen({ t: 0, i: 0 }); storyAct('turn'); }
+    else if (at === 'gift') { near(2); storyRefresh(); storyOpen({ t: 0, i: 2 }); storyAct('gift'); }
+    else if (at === 'bday') {
+      // 오늘이 그 주민의 생일인 것처럼: 날짜를 옮긴다
+      const y = LT.civil(day)[0];
+      const [m, d] = LT.DATA.villagers[1].bday;
+      let b = LT.dayOf(y, m, d); if (b < day) b = LT.dayOf(y + 1, m, d);
+      advNowShift += (b - day) * 86400000;
+      story.seenDay = b; story.toldDay = b;
+      near(1); storyRefresh(); storyOpen({ t: 0, i: 1 }); storyAct('bday');
+    } else if (at === 'house') { storyEnterHome(0); }
+    else if (at === 'visitor' || at === 'shop') {
+      const want = at === 'shop' ? 0 : 1;
+      advNowShift += LT.visitorIn(day, want) * 86400000;
+      story.seenDay = storyDay(); story.toldDay = storyDay();
+      player.x = (LT.DATA.visitSpot[0] - 0.9) * TILE; player.y = (LT.DATA.visitSpot[1] + 0.5) * TILE;
+      storyRefresh();
+      storyOpen({ t: 1, i: want });
+    } else if (at === 'look') { story.open = [{ v: 0, t: 0, id: 2, got: 0 }]; player.x = (LT.DATA.spots[0][0] + 2.4) * TILE; player.y = (LT.DATA.spots[0][1] + 0.4) * TILE; storyRefresh(); }
+    else { story.open = [{ v: 0, t: 0, id: 1, got: 0 }, { v: 3, t: 1, id: 1, got: 0 }]; journalOpenModal(5); }
+    updateStatusHud();
+  }
 
   // HUD Controls
   function selectTool(idx) {
@@ -7331,6 +7899,7 @@
     if (id === 'modalMusic') renderMusicModal();
     if (id === 'modalJournal') renderJournalModal();
     if (id === 'modalSave') renderSaveModal();
+    if (id === 'modalStory') renderStoryModal();
   }
 
   // ---- 저장 데이터 안내 창: 읽지 못한 저장의 원본 내려받기 · 지난 정상 저장으로 되돌리기 · 이어서 하기 ----
@@ -7379,6 +7948,56 @@
         + '</div></div>';
       return;
     }
+    if (saveView === 4 && saveImport) {
+      // 가져오기 확인: 지금의 저장과 가져올 저장을 나란히 보여 준다. 가져온 글은 모두 글자로만 넣는다 (esc).
+      const cur = saveCurrentData();
+      const now = LS.detail(cur, Date.now()), inc = LS.detail(saveImport.data, saveImport.at);
+      body.innerHTML = flash + '<div class="save-box">'
+        + `<h3>${esc(U.importTitle)}</h3>`
+        + '<table class="save-compare"><thead><tr><th></th>'
+        + `<th>${esc(U.importNow)}</th><th>${esc(U.importNew)}</th></tr></thead><tbody>`
+        + now.map((r, i) => `<tr><th>${esc(r[0])}</th><td>${esc(r[1])}</td><td>${esc(inc[i][1])}</td></tr>`).join('')
+        + '</tbody></table>'
+        + `<p class="save-warn">${esc(U.importWarn)}</p>`
+        + '<div class="save-actions">'
+        + `<button class="pill-btn save-go" data-save="importGo">${esc(U.importGo)}</button>`
+        + `<button class="pill-btn" data-save="importCancel">${esc(U.importCancel)}</button>`
+        + '</div></div>';
+      return;
+    }
+    if (saveView === 5) {
+      body.innerHTML = flash + '<div class="save-box">'
+        + `<h3>${esc(U.homeHead)}</h3>`
+        + `<p>${esc(U.homeLine)}</p>`
+        + U.homeMore.map(l => `<p>${esc(l)}</p>`).join('')
+        + '<div class="save-actions">'
+        + `<button class="pill-btn accent" data-save="move">${esc(U.homeOpen)}</button>`
+        + `<button class="pill-btn" data-save="homeClose">${esc(U.homeClose)}</button>`
+        + '</div></div>';
+      return;
+    }
+    if (saveView === 3) {
+      const persist = savePersist === true ? U.persistYes : savePersist === false ? U.persistNo : U.persistUnknown;
+      const keepText = (() => { const t = document.getElementById('saveImportText'); return t ? t.value : ''; })();
+      body.innerHTML = flash
+        + `<div class="save-box"><h3>${esc(U.exportHead)}</h3><p>${esc(U.exportNote)}</p>`
+        + '<div class="save-actions">'
+        + `<button class="pill-btn accent" data-save="exportFile">${esc(U.exportFile)}</button>`
+        + `<button class="pill-btn" data-save="exportCopy">${esc(U.exportCopy)}</button>`
+        + '</div></div>'
+        + `<div class="save-box"><h3>${esc(U.importHead)}</h3><p>${esc(U.importNote)}</p>`
+        + `<textarea id="saveImportText" class="save-paste" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="${esc(U.importPlaceholder)}"></textarea>`
+        + '<div class="save-actions">'
+        + `<button class="pill-btn" data-save="importFile">${esc(U.importFile)}</button>`
+        + `<button class="pill-btn" data-save="importPaste">${esc(U.importPaste)}</button>`
+        + '</div></div>'
+        + `<div class="save-box"><h3>${esc(U.persistHead)}</h3><p>${esc(persist)}</p>`
+        + (saveHomeCase() ? `<p>${esc(U.homeLine)}</p><div class="save-actions"><button class="pill-btn" data-save="home">${esc(U.homeBtn)}</button></div>` : '')
+        + '</div>';
+      const t = document.getElementById('saveImportText');
+      if (t && keepText) t.value = keepText;
+      return;
+    }
     saveView = 0;
     let html = flash;
     if (active) {
@@ -7419,30 +8038,117 @@
     if (saveModalOpen()) renderSaveModal(); else showToast(text, 5200);
   }
   /** 원본 글을 파일로 내려받는다. */
-  function saveDownload(text, at) {
+  function saveDownload(text, at, name, okText, failText) {
     try {
       const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = LS.fileName(at);
+      a.download = name || LS.fileName(at);
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) { /* 이미 치워졌다 */ } }, 5000);
-      saveTell(LS.UI.downloaded, true);
+      saveTell(okText || LS.UI.downloaded, true);
       return true;
     } catch (_) {
-      saveTell(LS.UI.downloadFail, false);
+      saveTell(failText || LS.UI.downloadFail, false);
       return false;
     }
   }
   /** 원본 글을 클립보드에 복사한다. */
-  function saveCopy(text) {
+  function saveCopy(text, okText, failText) {
+    const ok = okText || LS.UI.copied, fail = failText || LS.UI.copyFail;
     try {
-      navigator.clipboard.writeText(text).then(() => saveTell(LS.UI.copied, true), () => saveTell(LS.UI.copyFail, false));
-    } catch (_) { saveTell(LS.UI.copyFail, false); }
+      navigator.clipboard.writeText(text).then(() => saveTell(ok, true), () => saveTell(fail, false));
+    } catch (_) { saveTell(fail, false); }
+  }
+  // ---- 저장 내보내기 · 가져오기 (프로필 창의 '저장 내보내기 · 가져오기') ----
+  // saveView 3 내보내기·가져오기, 4 가져오기 확인, 5 홈 화면에 추가 안내
+  let saveImport = null;  // 살펴본 가져올 저장: { text, data, at }
+  let savePersist = null; // 브라우저가 저장을 오래 지켜 주기로 했는가 (모르면 null)
+  const SAVE_DEVICE_KEY = 'leaf_island_device'; // 이 기기에서만 쓰는 표시 (저장과 따로: 가져오기·내보내기에 실리지 않는다)
+  function saveDeviceRead() {
+    try { const v = JSON.parse((saveStore && saveStore.getItem(SAVE_DEVICE_KEY)) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (_) { return {}; }
+  }
+  function saveDeviceMark(key) {
+    try { const d = saveDeviceRead(); d[key] = 1; saveStore.setItem(SAVE_DEVICE_KEY, JSON.stringify(d)); } catch (_) { /* 적지 못해도 게임에는 지장이 없다 */ }
+  }
+  /** 지금의 저장 글: 방금까지 한 일을 먼저 저장하고 저장 자리에서 읽는다 (없으면 null). */
+  function saveCurrentText() {
+    saveProgress();
+    try { const t = saveStore ? saveStore.getItem(LS.KEY) : null; return typeof t === 'string' ? t : null; } catch (_) { return null; }
+  }
+  function saveCurrentData() {
+    try { return JSON.parse(saveCurrentText() || 'null') || { name: player.name, bells, growth, album }; } catch (_) { return { name: player.name, bells, growth, album }; }
+  }
+  /** 가져올 글을 살펴보고, 괜찮으면 확인 화면으로 간다. 이 단계에서는 아무것도 바뀌지 않는다. */
+  function saveImportCheck(input) {
+    saveFlash = null;
+    saveImport = null;
+    if (saveHold) { saveTell(LS.UI.importBusy, false); return false; }
+    const r = LS.inspect(input, window.LEAF_BUILD);
+    if (r.ok && r.text === saveCurrentText()) { r.ok = false; r.msg = LS.IMPORT_WHY.same; }
+    if (!r.ok) { saveView = 3; saveTell(r.msg, false); return false; }
+    saveImport = { text: r.text, data: JSON.parse(r.text), at: r.at };
+    saveView = 4;
+    if (!saveModalOpen()) openModal('modalSave'); else renderSaveModal();
+    return true;
+  }
+  /** 고른 파일을 읽어 살펴본다. */
+  function saveImportFile(file) {
+    if (!file) return;
+    if (typeof file.size === 'number' && file.size > LS.INPUT_MAX * 4) { saveView = 3; saveTell(LS.IMPORT_WHY.big, false); return; }
+    try {
+      const reader = new FileReader();
+      reader.onload = () => saveImportCheck(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => { saveView = 3; saveTell(LS.UI.importReadFail, false); };
+      reader.readAsText(file);
+    } catch (_) { saveView = 3; saveTell(LS.UI.importReadFail, false); }
+  }
+  /** iPhone · iPad 의 Safari 로 보고 있고, 홈 화면 앱은 아닌가 (그때만 홈 화면 안내를 보여 준다) */
+  function saveHomeCase() {
+    try {
+      const nav = window.navigator || {};
+      const ua = String(nav.userAgent || '');
+      const ios = /iPad|iPhone|iPod/.test(ua) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+      const standalone = nav.standalone === true || (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches);
+      return ios && !standalone;
+    } catch (_) { return false; }
+  }
+  /** 프로필 창의 '저장 내보내기 · 가져오기' */
+  function saveOpenMove() {
+    saveView = 3;
+    saveFlash = null;
+    saveImport = null;
+    openModal('modalSave');
+  }
+  /**
+   * 켰을 때 한 번: 브라우저에 저장을 오래 지켜 달라고 청하고(이 기기에서 한 번만), iPhone · iPad 의 Safari 에는 홈 화면 안내를 한 번 보여 준다.
+   * 홈 화면 안내는 이어서 하는 섬에서만 (새 섬에는 아직 잃을 것이 없다), 다른 안내 창이 없을 때만 뜬다.
+   */
+  function saveDeviceStart() {
+    const dev = saveDeviceRead();
+    try {
+      const st = window.navigator && window.navigator.storage;
+      if (st && typeof st.persisted === 'function') {
+        st.persisted().then((yes) => {
+          savePersist = !!yes;
+          if (yes || dev.persist || !saved || typeof st.persist !== 'function') return;
+          saveDeviceMark('persist'); // 받아 주지 않아도 다시 조르지 않는다
+          st.persist().then((ok) => { savePersist = !!ok; }, () => {});
+        }, () => {});
+      }
+    } catch (_) { /* 알 수 없으면 '알 수 없음'으로 둔다 */ }
+    if (saved && !dev.home && saveHomeCase() && !saveNotice && !saveHold && !saveDisabled) {
+      saveDeviceMark('home');
+      saveView = 5;
+      saveFlash = null;
+      openModal('modalSave');
+      return true;
+    }
+    return false;
   }
   /** 이번에 읽지 못한 원본의 글: 저장이 멈춰 있으면 아직 그대로인 저장 그 자체, 아니면 보관함의 가장 최근 것 */
   function saveOriginal() {
@@ -7463,6 +8169,47 @@
       const text = e ? LS.exportText(saveStore, e.id) : null;
       if (text === null) { saveTell(LS.UI.downloadFail, false); return; }
       if (what === 'entry') saveDownload(text, e.at); else saveCopy(text);
+    } else if (what === 'move') {
+      saveView = 3;
+      saveImport = null;
+      renderSaveModal();
+    } else if (what === 'home') {
+      saveView = 5;
+      renderSaveModal();
+    } else if (what === 'homeClose') {
+      closeModals();
+    } else if (what === 'exportFile' || what === 'exportCopy') {
+      const now = Date.now();
+      const text = LS.pack(saveCurrentText(), window.LEAF_BUILD, now);
+      if (text === null) { saveTell(LS.UI.exportNothing, false); return; }
+      if (what === 'exportFile') saveDownload(text, now, LS.exportName(now), LS.UI.exported, LS.UI.exportFail);
+      else saveCopy(text, LS.UI.exportCopied, LS.UI.exportCopyFail);
+    } else if (what === 'importFile') {
+      const input = document.getElementById('saveFileInput');
+      if (input) { input.value = ''; input.click(); }
+    } else if (what === 'importPaste') {
+      const t = document.getElementById('saveImportText');
+      saveImportCheck(t ? t.value : '');
+    } else if (what === 'importCancel') {
+      saveImport = null;
+      saveView = 3;
+      renderSaveModal();
+    } else if (what === 'importGo') {
+      // 확인 화면을 보고 있을 때만: 지금의 저장을 보관함에 남기고, 남겼을 때만 가져온 저장으로 바꾼 뒤 화면을 새로 불러온다.
+      if (saveView !== 4 || !saveImport || !saveStore) return;
+      if (saveHold) { saveView = 3; saveImport = null; saveTell(LS.UI.importBusy, false); return; }
+      saveProgress(); // 방금까지 한 일까지 보관함에 남도록
+      const r = LS.importApply(saveStore, saveImport.text, Date.now());
+      if (!r.ok) {
+        saveView = 3;
+        saveImport = null;
+        saveTell(r.why === 'same' ? LS.IMPORT_WHY.same : r.why === 'keep' ? LS.UI.importKeepFail : LS.UI.importWriteFail, false);
+        return;
+      }
+      // 새로 불러오기 전에 지금의 내용이 가져온 저장을 다시 덮어쓰지 않게 한다.
+      saveDisabled = true;
+      saveImport = null;
+      try { window.location.reload(); } catch (_) { /* 점검 환경에는 새로고침이 없다 */ }
     } else if (what === 'restore') {
       saveView = saveInfo.good ? 1 : 0;
       renderSaveModal();
@@ -7520,6 +8267,10 @@
     if (pill) pill.addEventListener('click', (e) => { saveOpenModal(); if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); });
     const row = document.getElementById('btnSaveArchive');
     if (row) row.addEventListener('click', saveOpenModal);
+    const move = document.getElementById('btnSaveMove');
+    if (move) move.addEventListener('click', saveOpenMove);
+    const fileInput = document.getElementById('saveFileInput');
+    if (fileInput) fileInput.addEventListener('change', () => { saveImportFile(fileInput.files && fileInput.files[0]); });
   }
   document.getElementById('btnBag').addEventListener('click', () => openModal('modalBag'));
   // 위쪽 '퀘스트' 버튼과 농장 안내 줄의 '퀘스트 보기': 누른 뒤에는 초점을 풀어서,
@@ -8092,6 +8843,7 @@
       addStat(pi, B.CONTEST_WIN_PRIMARY);
       applyGain(B.GAIN_CONTEST_WIN);
       addTrophy(`${c.name} ${lg.name} 우승`);
+      storyEvent(LT.EV.CONTEST);
       if (lgIdx + 1 < B.LEAGUES.length) {
         growth.contestLeague[k] = lgIdx + 1;
         msg = `축하합니다! '${c.name}' ${lg.name} 우승! (내 점수 ${score} vs 라이벌 ${rival}) 상금 +${lg.prize}벨 & 트로피 — 다음은 ${B.LEAGUES[lgIdx + 1].name} 도전!`;
@@ -8129,6 +8881,7 @@
     // Consume energy & persist cooldown IMMEDIATELY so refresh/double-click can never bypass it!
     growth.islandActions = 0;
     growth.nextScheduleAt = Date.now() + Math.ceil(SCHED_SLOT_SECS * 3 * 1000) + SCHED_COOLDOWN_MS;
+    storyGuide(5);
     schedActivePlan = [...growth.plan];
     schedActiveSlot = 0;
     schedSlotTimer = 0;
@@ -8279,6 +9032,7 @@
       if (total <= 0) return;
       const kept = inventory.map((i, k) => ({ ...i, count: keep[k] })).filter(i => i.count > 0);
       bells += total; inventory = kept; audio.playSfx('coin');
+      storyGuide(3);
       const note = LC.keptNote(kept.length) + journalEvent(LD.TASK.SELL, total);
       saveProgress(); updateStatusHud(); renderShopModal();
       const haggle = total - baseTotal;
@@ -8294,7 +9048,7 @@
       const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${cost} 벨 구매`; btn.disabled = bells < cost;
       btn.onclick = () => {
         if (bells < cost) return;
-        bells -= cost; ownedFurn[f.id] = (ownedFurn[f.id] || 0) + 1; selectedFurn = f.id;
+        bells -= cost; ownedFurn[f.id] = (ownedFurn[f.id] || 0) + 1; selectedFurn = f.id; storyGuide(7);
         audio.playSfx('coin'); saveProgress(); updateStatusHud(); renderShopModal();
         showToast(`${f.name}을(를) 구매했어요!`);
       };
@@ -8309,7 +9063,7 @@
       const btn = document.createElement('button'); btn.className = 'pill-btn small'; btn.textContent = `${cost} 벨 구매`; btn.disabled = bells < cost;
       btn.onclick = () => {
         if (bells < cost) return;
-        bells -= cost; ownedIndoor[f.id] = (ownedIndoor[f.id] || 0) + 1; indoorBrush = f.id;
+        bells -= cost; ownedIndoor[f.id] = (ownedIndoor[f.id] || 0) + 1; indoorBrush = f.id; storyGuide(7);
         audio.playSfx('coin'); saveProgress(); updateStatusHud(); renderShopModal();
         showToast(`실내 가구 '${f.name}'을(를) 구매했어요!`);
       };
@@ -8392,6 +9146,7 @@
     journalTick(dt);
     endingTick();
     advTick(dt);
+    storyTick(dt);
     if (player.toolSwing > 0) player.toolSwing = Math.max(0, player.toolSwing - dt * 3.5);
     if (player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
     if (player.emote) { player.emote.t -= dt; if (player.emote.t <= 0) player.emote = null; }
@@ -8757,6 +9512,7 @@
     drawList.push({ y: STAGE_Y - STAGE_HH, draw: drawFestStageBack });
     drawList.push({ y: host.y, draw: drawHost });
     drawList.push({ y: sol.y, draw: drawSol });
+    storyWorldObjs(drawList);
     // 탐험 입구 네 곳과 해변의 별조각
     for (let p = 0; p < LX.PLACE_COUNT; p++) drawList.push({ y: advTrailPos(p)[1], draw: () => drawAdvTrail(p) });
     stars.beach.forEach(spot => drawList.push({ y: advBeachPos(spot)[1], draw: () => drawAdvFragment(spot) }));
@@ -8845,8 +9601,10 @@
     const W = window.innerWidth, H = window.innerHeight;
     ctx.fillStyle = '#2e2624'; ctx.fillRect(0, 0, W, H);
     const { ox, oy, rw, rh, wallH } = roomOrigin();
-    const wp = WALLPAPERS.find(w => w.id === house.wallpaper) || WALLPAPERS[0];
-    const fl = FLOORS.find(f => f.id === house.floor) || FLOORS[0];
+    const room = visitRoom >= 0 ? storyRoom() : null;
+    const wp = room ? room.wp : WALLPAPERS.find(w => w.id === house.wallpaper) || WALLPAPERS[0];
+    const fl = room ? room.fl : FLOORS.find(f => f.id === house.floor) || FLOORS[0];
+    const roomItems = room ? room.items : house.items;
 
     ctx.fillStyle = '#8a603e'; roundRect(ox - 10, oy - wallH - 10, rw + 20, rh + wallH + 20, 18); ctx.fill();
     ctx.fillStyle = wp.bg; roundRect(ox, oy - wallH, rw, wallH, 8); ctx.fill();
@@ -8874,20 +9632,43 @@
     ctx.fillStyle = '#fff'; ctx.font = 'bold 11.5px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('섬으로 나가기', ox + 5 * ROOM_TILE, oy + 7.6 * ROOM_TILE);
 
-    if (hoverRoomTile) {
+    if (hoverRoomTile && !room) {
       ctx.fillStyle = 'rgba(108,212,146,0.32)';
       roundRect(ox + hoverRoomTile.x * ROOM_TILE, oy + hoverRoomTile.y * ROOM_TILE, ROOM_TILE, ROOM_TILE, 6); ctx.fill();
     }
 
-    house.items.filter(i => i.kind === 'rug').forEach(it => drawIndoorItem(ox + (it.tx + 0.5) * ROOM_TILE, oy + (it.ty + 0.5) * ROOM_TILE, it.kind));
-    const objs = house.items.filter(i => i.kind !== 'rug').map(it => ({ y: oy + (it.ty + 0.55) * ROOM_TILE, draw: () => drawIndoorItem(ox + (it.tx + 0.5) * ROOM_TILE, oy + (it.ty + 0.55) * ROOM_TILE, it.kind) }));
+    roomItems.filter(i => i.kind === 'rug').forEach(it => drawIndoorItem(ox + (it.tx + 0.5) * ROOM_TILE, oy + (it.ty + 0.5) * ROOM_TILE, it.kind));
+    const objs = roomItems.filter(i => i.kind !== 'rug').map(it => ({ y: oy + (it.ty + 0.55) * ROOM_TILE, draw: () => drawIndoorItem(ox + (it.tx + 0.5) * ROOM_TILE, oy + (it.ty + 0.55) * ROOM_TILE, it.kind) }));
     const pp = { ...player, x: ox + indoorX * ROOM_TILE, y: oy + indoorY * ROOM_TILE };
     objs.push({ y: pp.y, draw: () => drawHuman(pp, false) });
+    if (room) objs.push({ y: oy + STORY_HOST_AT[1] * ROOM_TILE, draw: () => storyDrawHost(ox, oy) });
     objs.sort((a, b) => a.y - b.y);
     objs.forEach(o => o.draw());
   }
 
   function drawIndoorItem(px, py, kind) {
+    if (kind === 'rockchair') {
+      // 흔들의자 (떠돌이 목수의 주문 가구): 둥근 받침 위의 등받이 의자
+      ctx.strokeStyle = '#7a4e2a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(px, py - 2, 24, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
+      ctx.fillStyle = '#b07a48'; roundRect(px - 17, py - 30, 34, 26, 7); ctx.fill();
+      ctx.fillStyle = '#f2d8a8'; roundRect(px - 13, py - 26, 26, 14, 5); ctx.fill();
+      ctx.fillStyle = '#c88e58'; roundRect(px - 19, py - 8, 38, 12, 5); ctx.fill();
+      ctx.fillStyle = '#e88a7a'; roundRect(px - 14, py - 7, 28, 7, 3); ctx.fill();
+      return;
+    }
+    if (kind === 'bdaycake') {
+      // 생일 케이크 (주민의 생일을 처음 축하한 기념): 작은 탁자 위의 이단 케이크와 촛불
+      ctx.fillStyle = '#b88654'; roundRect(px - 22, py + 2, 44, 14, 5); ctx.fill();
+      ctx.fillStyle = '#fff6ea'; roundRect(px - 17, py - 12, 34, 16, 5); ctx.fill();
+      ctx.fillStyle = '#ff9eb4'; roundRect(px - 17, py - 14, 34, 6, 3); ctx.fill();
+      ctx.fillStyle = '#fff6ea'; roundRect(px - 10, py - 24, 20, 11, 4); ctx.fill();
+      ctx.fillStyle = '#ffc2d0'; roundRect(px - 10, py - 26, 20, 5, 2); ctx.fill();
+      for (const ox of [-5, 0, 5]) {
+        ctx.fillStyle = '#7cc8f0'; ctx.fillRect(px + ox - 1, py - 33, 2, 8);
+        ctx.fillStyle = '#ffd45c'; ctx.beginPath(); ctx.arc(px + ox, py - 35 + Math.sin(elapsed * 9 + ox) * 0.8, 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+      return;
+    }
     if (kind === 'rug') { ctx.fillStyle = '#f6d6da'; roundRect(px - 54, py - 36, 108, 72, 16); ctx.fill(); ctx.fillStyle = '#fceef0'; roundRect(px - 44, py - 26, 88, 52, 11); ctx.fill(); }
     else if (kind === 'bed') { ctx.fillStyle = '#a47248'; roundRect(px - 26, py - 36, 52, 72, 10); ctx.fill(); ctx.fillStyle = '#fcf8f0'; roundRect(px - 22, py - 32, 44, 64, 8); ctx.fill(); ctx.fillStyle = '#7ac6a2'; roundRect(px - 22, py - 4, 44, 36, 8); ctx.fill(); }
     else if (kind === 'table') { ctx.fillStyle = '#ba8654'; roundRect(px - 26, py - 20, 52, 40, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px - 8, py - 2, 6, 0, Math.PI * 2); ctx.fill(); }
@@ -9042,6 +9823,23 @@
 
   function drawFurniture(f, glow) {
     const px = (f.tx + 0.5) * TILE, py = (f.ty + 0.6) * TILE;
+    if (f.kind === 'windmill') {
+      // 바람개비 풍차 (떠돌이 목수의 주문 가구): 나무 기둥 위에서 도는 네 날개
+      ctx.fillStyle = '#b08458'; ctx.beginPath(); ctx.moveTo(px - 9, py + 8); ctx.lineTo(px + 9, py + 8); ctx.lineTo(px + 5, py - 30); ctx.lineTo(px - 5, py - 30); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8a5e36'; roundRect(px - 4, py - 4, 8, 12, 3); ctx.fill();
+      const a0 = elapsed * 1.6;
+      const cols = ['#ff8fa8', '#ffd45c', '#7cc8f0', '#9ad88a'];
+      for (let i = 0; i < 4; i++) {
+        const a = a0 + i * Math.PI / 2;
+        ctx.fillStyle = cols[i];
+        ctx.beginPath(); ctx.moveTo(px, py - 32);
+        ctx.lineTo(px + Math.cos(a) * 22, py - 32 + Math.sin(a) * 22);
+        ctx.lineTo(px + Math.cos(a + 0.55) * 13, py - 32 + Math.sin(a + 0.55) * 13);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = '#fff6dc'; ctx.beginPath(); ctx.arc(px, py - 32, 3.2, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
     if (f.kind === 'bench') { ctx.fillStyle = '#a47044'; roundRect(px - 21, py - 14, 42, 9, 3); ctx.fill(); ctx.fillStyle = '#c08a56'; roundRect(px - 21, py - 6, 42, 13, 3); ctx.fill(); }
     else if (f.kind === 'lamp') { ctx.strokeStyle = '#4c5852'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py + 4); ctx.lineTo(px, py - 34); ctx.stroke(); if (glow) { ctx.fillStyle = 'rgba(255,232,146,0.3)'; ctx.beginPath(); ctx.arc(px, py - 38, 34, 0, Math.PI * 2); ctx.fill(); } ctx.fillStyle = '#fff4ba'; ctx.beginPath(); ctx.arc(px, py - 38, 7.5, 0, Math.PI * 2); ctx.fill(); }
     else if (f.kind === 'campfire') { if (!drawSpriteBottom('prop_campfire', px, py + 12, 48 + Math.sin(elapsed * 10))) { ctx.fillStyle = '#fc7e2e'; ctx.beginPath(); ctx.arc(px, py - 7, 9, 0, Math.PI * 2); ctx.fill(); } }
@@ -9125,6 +9923,7 @@
     const sname = v.species === 'squirrel' ? 'villager_squirrel' : v.species === 'puppy' ? 'villager_puppy' : v.species === 'cat' ? 'villager_cat' : 'villager_bunny';
     drawSpriteBottom(sname, v.x, by + 6, v.species === 'bunny' ? 62 : 56, v.fx < -0.25);
     if (v.emote) drawEmoteBadge(v.x + 20, by - 52, v.emote);
+    else if (!v.bubble) storyDrawMark(villagers.indexOf(v), v.x, by - 66);
     drawNameplate(v.x, v.y + 15, v.name, false);
   }
 
@@ -9364,13 +10163,23 @@
   // 도구 막대 위의 한 줄 안내: 지금 든 도구와 서 있는 곳에서 능력치가 주는 효과
   const contextHintEl = document.getElementById('contextHint');
   let lastContextHint = null;
+  let lastDockLine = '';
   function updateContextHint() {
     if (!contextHintEl) return;
-    const hint = hintForDevice(contextHint(), touchUi());
-    if (hint === lastContextHint) return;
+    // 첫 안내: 좁은 화면에서는 도구 줄 아래의 도움말 줄 자리에(더해지는 넓이 없음), 넓은 화면에서는 다른 안내가 없을 때 이 줄에 보인다.
+    const card = isIndoors || arena.spectating || musicPlay ? null : LT.guideCard(story, touchUi());
+    const narrow = compactUi();
+    const own = hintForDevice(contextHint(), touchUi());
+    const hint = own || (card && !narrow ? `${card.head} — ${card.text}` : null);
+    const dockLine = card && narrow ? card.line : '';
+    if (hint === lastContextHint && dockLine === lastDockLine) return;
     lastContextHint = hint;
+    lastDockLine = dockLine;
     contextHintEl.textContent = hint || '';
     contextHintEl.classList.toggle('hidden', !hint);
+    contextHintEl.classList.toggle('guide', !own && !!hint);
+    const dock = document.getElementById('dockHint'), dockText = document.getElementById('dockGuide');
+    if (dock && dockText) { dockText.textContent = dockLine; dock.classList.toggle('guide', !!dockLine); }
   }
 
   updateStatusHud();
@@ -9416,6 +10225,9 @@
     } else if (params.get('open') === 'album' || params.get('open') === 'rival') {
       // ?open=album (수첩의 앨범 탭), &at=new|ready|ending|confirm|full, ?open=rival (도전 탭의 라이벌 띠)
       albumOpenAtStart(params.get('open'), params.get('at'));
+    } else if (params.get('open') === 'story') {
+      // ?open=story (수첩의 주민 탭), &at=guide|request|turn|gift|bday|house|visitor|shop|look
+      storyOpenAtStart(params.get('at'));
     } else if (params.get('open') === 'adventure') {
       // ?open=adventure (수첩의 모험 탭), &at=new|trip|camp|result|fail|star|beach|craft|items
       advOpenAtStart(params.get('at'));
@@ -9427,6 +10239,8 @@
       showToast(LC.seedToast(journalSeeded), 5200);
     }
     updateSavePill();
+    // 이 기기에서 한 번: 저장을 오래 지켜 달라고 청하고, iPhone · iPad 의 Safari 에는 홈 화면 안내를 보여 준다.
+    if (!params.get('open')) saveDeviceStart();
   }
 
   // 화면 구석에 지금 버전을 적어 둔다 (새 버전이 반영됐는지 눈으로 확인하는 용도).
@@ -9498,6 +10312,19 @@
       save: {
         info: () => saveInfo, hold: () => saveHold, notice: () => saveNotice, view: () => saveView, flash: () => saveFlash,
         open: saveOpenModal, isOpen: saveModalOpen, action: saveAction, render: renderSaveModal, kept: saveKeptList,
+        openMove: saveOpenMove, importCheck: saveImportCheck, importFile: saveImportFile, pending: () => saveImport, homeCase: saveHomeCase,
+        deviceStart: saveDeviceStart, device: saveDeviceRead, persist: () => savePersist, currentText: saveCurrentText,
+      },
+      // 주민 이야기
+      LT,
+      story: {
+        state: () => story, set: (raw) => { story = LT.normalize(raw); storyRefresh(); }, fresh: () => { story = LT.emptyState(true); },
+        day: storyDay, ctx: storyCtx, refresh: storyRefresh, tick: storyTick, open: storyOpen, act: storyAct, isOpen: storyModalOpen,
+        who: () => storyWho, view: () => storyView, window: () => (storyWho ? LT.windowOf(story, storyWho, storyView, storyCtx()) : null),
+        hand: storyHand, guide: storyGuide, carry: storyCarry, event: storyEvent, song: storySong, enterHome: storyEnterHome,
+        room: () => visitRoom, visitor: () => storyVis, marks: () => storyMarks, looks: () => storyLooks, nearVisitor: storyNearVisitor,
+        door: storyDoor, placed: storyPlaced, addFriend: storyAddFriend, tabHtml: storyTabHtml, tabClick: storyTabClick, line: storyLine,
+        shift: (ms) => { advNowShift += ms; }, rows: storyRows, hostHit: storyHostHit, rugAt: () => { const { ox, oy } = roomOrigin(); return [ox + 5 * ROOM_TILE, oy + (ROOM_H - 0.5) * ROOM_TILE]; },
       },
       // 성장 엔딩·앨범 · 콘테스트 라이벌
       LE, LR,

@@ -2889,6 +2889,75 @@ body.music-playing .museum-teaser {
   font-size: 14px;
   color: #4a3a28;
 }
+/* 주민 이야기: 주민 창과 수첩의 주민 탭 */
+.dock-hint .guide-only { display: none; }
+.context-hint.guide { background: #eefbe6; border-color: #9ccc82; color: #2f6a2a; }
+#modalStory { width: min(440px, 94vw); }
+.story-sub { font-size: 13px; color: #8a6a3a; font-weight: 700; margin-bottom: 6px; }
+.story-scene { text-align: center; margin: 4px 0 8px; }
+.story-scene canvas { width: min(320px, 100%); height: auto; border-radius: 12px; border: 1.5px solid #ecd9b0; }
+.story-lines p { margin: 0 0 6px; font-size: 14px; line-height: 1.5; color: #4a3a28; overflow-wrap: anywhere; }
+.story-lines p.first { background: #fff7df; border: 1.5px solid #ecd9b0; border-radius: 12px; padding: 8px 11px; }
+.story-rows { display: grid; gap: 6px; margin-top: 8px; }
+.story-row { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; min-height: 42px; text-align: left; padding: 7px 12px; white-space: normal; }
+.story-row .lbl { font-weight: 700; }
+.story-row .note { font-size: 11.5px; font-weight: 400; opacity: 0.82; }
+.story-row.quiet { background: #f6f4ee; }
+.story-row:disabled { opacity: 0.55; }
+.story-card { background: #f4fbef; border: 1.5px solid #bfe0ae; border-radius: 12px; padding: 8px 11px; margin-bottom: 8px; }
+.story-card h3 { margin: 0 0 3px; font-size: 14px; color: #2f6a2a; }
+.story-card h3 .count { font-weight: 400; font-size: 12px; margin-left: 4px; }
+.story-card p { margin: 0 0 6px; font-size: 13px; color: #3c4a34; }
+.story-card .pill-btn, .story-open .pill-btn { min-height: 40px; }
+.story-head { margin: 10px 0 4px; font-size: 14px; color: #4a3a28; }
+.story-open { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 5px; }
+.story-open li { display: flex; align-items: center; gap: 8px; background: #fffaf0; border: 1.5px solid #ecd9b0; border-radius: 10px; padding: 6px 9px; font-size: 12.5px; color: #4a3a28; }
+.story-open li span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.story-vills { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
+.story-vill { background: #fffdf6; border: 1.5px solid #e6dcc4; border-radius: 10px; padding: 6px 9px; font-size: 12.5px; color: #4a3a28; }
+.story-vill .top { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 3px; }
+.story-vill .top b { font-size: 14px; }
+.story-vill .hearts { color: #e8607a; letter-spacing: 1px; }
+.story-vill .stage { color: #8a6a3a; font-size: 11.5px; }
+.story-vill .row { display: flex; gap: 6px; line-height: 1.45; }
+.story-vill .row .k { flex: 0 0 auto; color: #8a6a3a; min-width: 74px; }
+.story-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.story-week .day { display: flex; flex-direction: column; align-items: center; background: #fffdf6; border: 1.5px solid #e6dcc4; border-radius: 8px; padding: 3px 1px; font-size: 11.5px; color: #4a3a28; min-width: 0; }
+.story-week .day.off { opacity: 0.5; }
+.story-week .day.today { border-color: #6ab86a; background: #eefbe6; }
+.story-visit { margin: 6px 0 2px; font-size: 13px; color: #4a3a28; }
+/* 저장 가져오기: 지금의 저장과 가져올 저장을 나란히 */
+.save-compare {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0 4px;
+  font-size: 13px;
+  color: #4a3a28;
+  table-layout: fixed;
+}
+.save-compare th,
+.save-compare td {
+  border: 1.5px solid #dcd6c6;
+  padding: 5px 7px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.save-compare thead th { background: #f1ead8; }
+.save-compare tbody th { width: 22%; background: #f6f4ee; font-weight: 700; }
+.save-paste {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  min-height: 64px;
+  border: 1.5px solid #dcd6c6;
+  border-radius: 9px;
+  padding: 7px 9px;
+  font: 12px/1.4 ui-monospace, Consolas, monospace;
+  color: #4a3a28;
+  background: #fffdf6;
+  resize: vertical;
+}
 .save-list {
   list-style: none;
   margin: 5px 0 0;
@@ -3650,6 +3719,20 @@ body.music-playing .museum-teaser {
   }
   body.music-playing .dock-hint {
     display: none;
+  }
+  /* 첫 안내 중: 도움말 줄의 글만 바뀐다 (한 줄 그대로) */
+  .dock-hint.guide .finger-only,
+  .dock-hint.guide .keys-only,
+  body.finger .dock-hint.guide .finger-only {
+    display: none;
+  }
+  .dock-hint.guide .guide-only {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #7a4e14;
+    font-weight: 700;
   }
   /* 안내 줄의 버튼과 집 안의 꾸미기 줄도 손가락으로 누르기 좋은 크기로 */
   .tool-dock .pill-btn.small,
