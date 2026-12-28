@@ -23,6 +23,7 @@
   const LN = window.LeafStar;
   const LK = window.LeafCraft;
   const LT = window.LeafStory;
+  const LG = window.LeafDecor;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -80,6 +81,8 @@
     { id: 'cosmos_pink', name: '분홍 코스모스', color: '#f88eba' },
     { id: 'rose_white', name: '하얀 장미', color: '#fcfaf6' },
     { id: 'hyacinth_blue', name: '파란 히아신스', color: '#68a6f6' },
+    // 꽃 교배로 피우는 일곱 빛깔: 꽃 주머니에 든 만큼만 심을 수 있다 (규칙은 decor.js).
+    ...LG.DATA.flowers.slice(LG.BASE_FLOWERS).map(f => ({ id: f.id, name: f.name, color: f.color, hybrid: true })),
   ];
 
   const FURNITURE_TYPES = [
@@ -283,6 +286,8 @@
     { tx: 8, ty: 17, roof: '#d8a440', wall: '#faeace', label: '투기장 대기소', isShop: false, isHome: false },
     { tx: 30, ty: 48, roof: '#4898cc', wall: '#fcfcf8', label: '남쪽 군도 등대', isShop: false, isHome: false },
     { tx: LC.MUSEUM_TILE[0], ty: LC.MUSEUM_TILE[1], roof: '#4e76b2', wall: '#f2f6fc', label: LC.MUSEUM_LABEL, isShop: false, isHome: false, isMuseum: true },
+    // 북쪽 온천 옆의 손님 숙소 (방과 손님은 decor.js)
+    { tx: LG.LODGE_TILE[0], ty: LG.LODGE_TILE[1], roof: '#b8643c', wall: '#fbf3e2', label: LG.UI.lodgeName, isShop: false, isHome: false, isLodge: true },
   ];
 
   const trees = [
@@ -402,6 +407,13 @@
     ...LC.KEEPER_LOOK,
     bubble: null, emote: null, greetWait: 0,
   };
+  // 온천 손님 산장의 산장지기. 산장 문 옆에 늘 서서 섬 평가와 손님 숙소를 맡는다.
+  const darae = {
+    name: `${LG.DATA.keeper.title} ${LG.DATA.keeper.name}`, x: LG.KEEPER_SPOT[0] * TILE, y: LG.KEEPER_SPOT[1] * TILE, fx: -0.4, fy: 1, walk: 0,
+    skin: LG.DATA.keeper.look.skin, hair: LG.DATA.keeper.look.hair, shirt: LG.DATA.keeper.look.shirt,
+    bodyStyle: LG.DATA.keeper.look.body, hat: LG.DATA.keeper.look.hat, facePart: LG.DATA.keeper.look.face, backPart: LG.DATA.keeper.look.back, scarfStyle: LG.DATA.keeper.look.scarf,
+    bubble: null, emote: null,
+  };
 
   const PART_BODY = ['나뭇잎 모험가', '밀짚모자 여행자', '화가 베레모'];
   const PART_HAT = ['기본', '꽃 왕관', '황금 왕관', '토끼 귀', '리본 핀', '별빛 헤일로'];
@@ -448,10 +460,21 @@
     return LS.normalizeJournal(raw, journalTodayNo());
   }
   let journal = normalizeJournal(saved?.journal);
+  // 꾸미기와 벨 쓸 곳 (섬 평가 · 손님 숙소 · 꽃 교배 · 계절 옷). 규칙은 decor.js 에 있고 여기서는 상태만 든다.
+  // 숙소에 놓였던 가구 가운데 자리가 틀린 것은 버리지 않고 가진 수로 돌려준다 (decorLoaded.refund).
+  const decorLoaded = LG.normalizeFull(saved?.decor);
+  let decor = decorLoaded.state;
+  // 들어가 있는 숙소의 방 (밖이거나 내 집 · 주민의 집이면 -1). 저장하지 않는다: 다시 불러오면 늘 밖에서 시작한다.
+  let lodgeRoom = -1;
+  LG.DATA.outfits.forEach(o => { PART_LISTS[o.slot][o.part] = o.name; });
+  /** 그 파츠를 지금 쓸 수 있는가: 계절 옷은 산 것만, 그 밖의 한정 파츠는 수첩에서 푼 것만 */
+  function partAllowed(slot, idx) {
+    return LG.outfitOf(slot, idx) >= 0 ? LG.partOk(decor, slot, idx) : LD.partAllowed(slot, idx, journal.unlocks);
+  }
   /** 저장된 파츠 번호: 범위를 벗어났거나 아직 풀지 않은 한정 파츠면 기본(0)으로 돌린다. slot: 0 머리, 1 얼굴, 2 등, 3 목도리 */
   function journalPartIdx(v, slot) {
     const idx = clampPartIdx(v, PART_LISTS[slot].length);
-    return LD.partAllowed(slot, idx, journal.unlocks) ? idx : 0;
+    return partAllowed(slot, idx) ? idx : 0;
   }
 
   const player = {
@@ -571,7 +594,7 @@
     }
     if (Math.hypot(px - keeper.x, py - keeper.y) < 24 || Math.hypot(px - BOARD_X, py - BOARD_Y) < 24) return true;
     if (Math.hypot(px - host.x, py - host.y) < 24 || Math.hypot(px - musician.x, py - musician.y) < 24) return true;
-    if (Math.hypot(px - sol.x, py - sol.y) < 24) return true;
+    if (Math.hypot(px - sol.x, py - sol.y) < 24 || Math.hypot(px - darae.x, py - darae.y) < 24) return true;
     return false;
   }
   function normalizeOwnedFurn(raw) {
@@ -675,6 +698,7 @@
   let ownedFurn = normalizeOwnedFurn(saved?.ownedFurn);
   let ownedIndoor = normalizeOwnedIndoor(saved?.ownedIndoor);
   let house = normalizeHouse(saved?.house);
+  for (const id of decorLoaded.refund) if (id in ownedIndoor) ownedIndoor[id]++;
   loadProgress(saved, ownedFurn);
 
   /** 도감 번호별 가방 개수 (36칸) */
@@ -1096,7 +1120,7 @@
         name: player.name, shirt: player.shirt, hat: player.hat,
         bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
         profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
-        placedFurniture, plantedFlowers, journal, album, explore, stars, craft: craftBox, story,
+        placedFurniture, plantedFlowers, journal, album, explore, stars, craft: craftBox, story, decor,
       }));
     } catch (_) {
       // 저장하지 못한 것을 한 번은 알린다 (저장 공간이 꽉 찼거나 막혀 있을 때).
@@ -1430,7 +1454,7 @@
     let realRemoteCount = 0;
     for (const r of remotes.values()) if (!r.simulated) realRemoteCount++;
     const s = SEASONS[seasonIdx];
-    document.getElementById('islandTitle').textContent = isIndoors ? (visitRoom >= 0 ? LT.DATA.villagers[visitRoom].home.label : '내 집 인테리어') : '나뭇잎 섬 이야기';
+    document.getElementById('islandTitle').textContent = isIndoors ? (visitRoom >= 0 ? LT.DATA.villagers[visitRoom].home.label : lodgeRoom >= 0 ? `${LG.UI.lodgeName} · ${LG.DATA.rooms[lodgeRoom].name}` : '내 집 인테리어') : '나뭇잎 섬 이야기';
     document.getElementById('seasonPill').textContent = s.short;
     document.getElementById('seasonEmblem').style.background = s.badge;
     document.getElementById('onlineCount').textContent = `접속 ${1 + realRemoteCount}명`;
@@ -1447,8 +1471,10 @@
       rp.style.borderColor = reg.fg;
       rp.classList.toggle('hidden', isIndoors);
     }
-    document.getElementById('btnHouse').textContent = isIndoors ? (visitRoom >= 0 ? LT.UI.leave : '섬으로') : '내 집';
+    document.getElementById('btnHouse').textContent = isIndoors ? (visitRoom >= 0 ? LT.UI.leave : lodgeRoom >= 0 ? LG.UI.leave : '섬으로') : '내 집';
     document.getElementById('btnHouse').classList.toggle('active', isIndoors);
+    // 방 안에서는 손가락으로 방을 끌어 옮긴다: 브라우저가 그 손짓을 화면 넘기기로 가져가지 않게 한다 (섬에서는 예전 그대로).
+    if (canvas.style) canvas.style.touchAction = isIndoors ? 'none' : '';
     document.getElementById('outdoorDock').classList.toggle('hidden', isIndoors);
     document.getElementById('indoorDock').classList.toggle('hidden', !isIndoors || visitRoom >= 0);
     document.querySelector('.chat-panel').classList.toggle('hidden', isIndoors);
@@ -1458,6 +1484,7 @@
   }
 
   function renderIndoorDock() {
+    decorDockRow();
     const ip = document.getElementById('indoorItemPicker');
     ip.innerHTML = '';
     const clearBtn = document.createElement('button');
@@ -1480,9 +1507,9 @@
     WALLPAPERS.forEach(w => {
       const b = document.createElement('button');
       b.className = 'chip-btn';
-      if (house.wallpaper === w.id) b.style.background = '#54b27a', b.style.color = '#fff';
+      if (roomThemeNow().wallpaper === w.id) b.style.background = '#54b27a', b.style.color = '#fff';
       b.textContent = w.name;
-      b.onclick = () => { house.wallpaper = w.id; audio.playSfx('place'); saveProgress(); renderIndoorDock(); };
+      b.onclick = () => { roomThemeSet(w.id, null); audio.playSfx('place'); saveProgress(); renderIndoorDock(); };
       tp.appendChild(b);
     });
     const flLbl = document.createElement('span');
@@ -1492,9 +1519,9 @@
     FLOORS.forEach(f => {
       const b = document.createElement('button');
       b.className = 'chip-btn';
-      if (house.floor === f.id) b.style.background = '#54b27a', b.style.color = '#fff';
+      if (roomThemeNow().floor === f.id) b.style.background = '#54b27a', b.style.color = '#fff';
       b.textContent = f.name;
-      b.onclick = () => { house.floor = f.id; audio.playSfx('place'); saveProgress(); renderIndoorDock(); };
+      b.onclick = () => { roomThemeSet(null, f.id); audio.playSfx('place'); saveProgress(); renderIndoorDock(); };
       tp.appendChild(b);
     });
   }
@@ -1507,8 +1534,12 @@
     audio.setIndoors(isIndoors);
     audio.playSfx('door');
     if (isIndoors) {
-      indoorX = 5.0; indoorY = 6.2;
-      if (visitRoom >= 0) {
+      indoorX = 5.0; indoorY = 6.2; roomPan = null;
+      if (lodgeRoom >= 0) {
+        // 손님 숙소의 방: 내 집과 같은 가구 더미에서 꺼내 놓는다.
+        renderIndoorDock();
+        showToast(`${LG.UI.lodgeName} · ${LG.DATA.rooms[lodgeRoom].name}${LG.UI.enter} ${LG.UI.roomHint}`, 4200);
+      } else if (visitRoom >= 0) {
         // 주민의 집: 꾸미기 도구는 나오지 않는다.
         const V = LT.DATA.villagers[visitRoom];
         showToast(`${V.home.label}에 들어왔어요! ${hintForDevice(LT.UI.homeHint, touchUi())}`, 4200);
@@ -1518,6 +1549,11 @@
         renderIndoorDock();
         showToast('내 집에 들어왔어요! 바닥을 클릭해 인테리어를 꾸며 보세요!');
       }
+    } else if (lodgeRoom >= 0) {
+      // 손님 숙소에서 나오면 산장 문 앞에 선다.
+      lodgeRoom = -1;
+      player.x = LG.LODGE_DOOR[0] * TILE; player.y = LG.LODGE_DOOR[1] * TILE;
+      showToast(LG.UI.out);
     } else if (visitRoom >= 0) {
       // 주민의 집에서 나오면 그 집 문 앞에 선다.
       const t = LT.DATA.villagers[visitRoom].home.tile;
@@ -1717,6 +1753,8 @@
     if (Math.hypot(px - musician.x, py - musician.y) < 14) return true;
     // 북쪽 설산 나뭇잎 박물관의 박물관지기 솔
     if (Math.hypot(px - sol.x, py - sol.y) < 14) return true;
+    // 온천 손님 산장의 산장지기 다래
+    if (Math.hypot(px - darae.x, py - darae.y) < 14) return true;
     // 오늘 와 있는 떠돌이 방문객
     if (storyVis >= 0 && Math.hypot(px - LT.DATA.visitSpot[0] * TILE, py - LT.DATA.visitSpot[1] * TILE) < 14
       && Math.hypot(player.x - LT.DATA.visitSpot[0] * TILE, player.y - LT.DATA.visitSpot[1] * TILE) >= 14) return true;
@@ -2508,7 +2546,10 @@
     let rankUp = -1;
     if (res.stamped) {
       const m = FS.FESTIVALS[s].missions[i];
-      bells += FS.stampBells(rank);
+      // 겨울 옷 '눈꽃 나들이': 축제 도장 하나의 벨이 입은 부위마다 조금 는다.
+      const outfitStamp = LG.stampBonus(decorWorn()[3]);
+      bells += FS.stampBells(rank) + outfitStamp;
+      if (outfitStamp > 0) note += ` ('${LG.DATA.sets[3].name}' 옷 +${LG.fmtBell(outfitStamp)}벨)`;
       applyGain(m.gain);
       if (m.kind === FS.EV.OFFER) farmAddRep(FS.OFFER_FARM_REP);
       rankUp = festAddFame(FS.STAMP_FAME);
@@ -3350,7 +3391,7 @@
   function refreshJournalModalIfOpen() { if (journalModalOpen()) renderJournalModal(); }
   /** 수첩 창을 그 탭으로 연다 (tab 을 주지 않으면 마지막에 본 탭). */
   function journalOpenModal(tab) {
-    if (tab === 0 || tab === 1 || tab === 2 || tab === 3 || tab === 4 || tab === 5) journalTab = tab;
+    if (tab === 0 || tab === 1 || tab === 2 || tab === 3 || tab === 4 || tab === 5 || tab === 6) journalTab = tab;
     storyTabFlash = null;
     storyGuide(6);
     journalSay = null;
@@ -3360,7 +3401,7 @@
   }
   /** 수첩 창의 탭을 바꾼다. */
   function journalSetTab(tab) {
-    if (tab !== 0 && tab !== 1 && tab !== 2 && tab !== 3 && tab !== 4 && tab !== 5) return;
+    if (tab !== 0 && tab !== 1 && tab !== 2 && tab !== 3 && tab !== 4 && tab !== 5 && tab !== 6) return;
     journalTab = tab;
     storyTabFlash = null;
     journalFlash = null;
@@ -3385,6 +3426,7 @@
       journalTab === 3 ? albumRenderKey() : 0,
       journalTab === 4 ? advRenderKey() : 0,
       journalTab === 5 ? storyTabKey() : 0,
+      journalTab === 6 ? decorTabKey() : 0,
     ]);
   }
   function journalBarHtml(value, max) {
@@ -3505,7 +3547,7 @@
     const U = LD.UI;
     setText(arenaEl('journalTitle'), U.title);
     setHtml(arenaEl('journalStamps'), `${JOURNAL_STAMP_SVG}<b>${journal.stamps}</b>`);
-    const tabs = [[U.tabTasks, U.tabTasksShort], [U.tabBook, U.tabBookShort], [U.tabShop, U.tabShopShort], [LE.UI.tab, LE.UI.tabShort], [LX.UI.tab, LX.UI.tabShort], [LT.UI.tab, LT.UI.tab]];
+    const tabs = [[U.tabTasks, U.tabTasksShort], [U.tabBook, U.tabBookShort], [U.tabShop, U.tabShopShort], [LE.UI.tab, LE.UI.tabShort], [LX.UI.tab, LX.UI.tabShort], [`${LT.UI.tab} (G)`, LT.UI.tab], [LG.UI.tab, LG.UI.tabShort]];
     setHtml(arenaEl('journalTabs'), tabs.map(([long, short], i) =>
       `<button class="pill-btn journal-tab${journalTab === i ? ' active' : ''}" data-journal="tab" data-tab="${i}">`
       + `<span class="long">${esc(long)}</span><span class="short">${esc(short)}</span></button>`).join(''));
@@ -3519,7 +3561,7 @@
     if (advGrantSets()) saveProgress();
     const body = arenaEl('journalBody');
     if (body) body.className = `modal-body journal-body tab${journalTab}`;
-    setHtml(body, journalTab === 0 ? journalTasksHtml() : journalTab === 1 ? journalBookHtml() : journalTab === 2 ? journalShopHtml() : journalTab === 3 ? albumHtml() : journalTab === 4 ? advHtml() : storyTabHtml());
+    setHtml(body, journalTab === 0 ? journalTasksHtml() : journalTab === 1 ? journalBookHtml() : journalTab === 2 ? journalShopHtml() : journalTab === 3 ? albumHtml() : journalTab === 4 ? advHtml() : journalTab === 5 ? storyTabHtml() : decorTabHtml());
     journalLastKey = journalRenderKey();
   }
   /** 수첩 창 안의 버튼 (탭·기증·모두 기증·이동·교환·계절 바꾸기·갈래 펼치기·앨범) */
@@ -3540,6 +3582,7 @@
     else if (act === 'albumNewGen') endingNewGeneration();
     else if (act.startsWith('adv')) advClick(act, b);
     else if (act.startsWith('story')) storyTabClick(act, b);
+    else if (act === 'decor') { if (!b.disabled) decorAct(b.dataset.id); }
     else if (act === 'cat') {
       const cat = Number(b.dataset.cat);
       if (cat >= 0 && cat < journalCatOpen.length) { journalCatOpen[cat] = !journalCatOpen[cat]; audio.playSfx('pop'); renderJournalModal(); }
@@ -4233,8 +4276,10 @@
     if (!c) return null;
     storyEvent(LT.EV.TRIP);
     advLeaveAsk = false;
-    bells += c.bells;
-    let note = '';
+    // 가을 옷 '단풍 길잡이': 탐험 상자의 벨이 입은 부위마다 조금 는다.
+    const outfitChest = LG.chestBonus(c.bells, decorWorn()[2]);
+    bells += c.bells + outfitChest;
+    let note = outfitChest > 0 ? ` ('${LG.DATA.sets[2].name}' 옷 +${LG.fmtBell(outfitChest)}벨)` : '';
     c.mats.forEach((n, m) => { if (n > 0) note += advGiveMat(m, n); });
     if (c.star) note += advGiveMat(LK.MAT.STAR, 1);
     const told = [];
@@ -5152,6 +5197,9 @@
     const s = musicPlay.sess;
     const r = MU.finish(musicQ(), s.inst, s.song, s.perfect, s.good, s.miss, growth, musicJamOn(), s.practice, player.name);
     if (r.bells > 0) bells += r.bells;
+    // 여름 옷 '파도 소리': 정식 공연의 팁이 입은 부위마다 조금 는다.
+    const outfitTip = s.practice ? 0 : LG.tipBonus(r.bells, decorWorn()[1]);
+    if (outfitTip > 0) { bells += outfitTip; showToast(`'${LG.DATA.sets[1].name}' 옷 덕분에 팁을 ${LG.fmtBell(outfitTip)}벨 더 받았어요!`); }
     applyGain(r.gain);
     r.diary.forEach(pushDiary);
     if (r.trophy) addTrophy(r.trophy);
@@ -6889,18 +6937,22 @@
   function waterFlowers(rx, ry) {
     audio.playSfx('splash');
     spawnParticles(rx, ry, '#76cefc', 10);
-    let inReach = false, revived = false, revivedCount = 0, revivedInFarm = 0;
+    let inReach = false, revived = false, revivedCount = 0, revivedInFarm = 0, revivedHybrid = false;
+    const tended = []; // 물뿌리개가 닿은 내 꽃 (오늘 돌본 꽃 · 꽃 교배)
     for (const f of flowers) {
       if (Math.hypot((f.tx + 0.5) * TILE - rx, (f.ty + 0.5) * TILE - ry) < 54) {
         inReach = true;
+        if (f.custom) tended.push([f.tx, f.ty]);
         if (!f.watered) {
           f.watered = true; f.dry = B.FLOWER_DRY_SECS; revived = true; revivedCount++;
+          if (f.custom && DECOR_FLOWER_NO.get(f.kind) >= LG.BASE_FLOWERS) revivedHybrid = true;
           if (tileInFarm(f.tx, f.ty)) revivedInFarm++;
         }
       }
     }
     if (revived) {
-      const gotBouquet = Math.random() < B.bouquetChance(growth.artistry, growth.stress);
+      // 봄 옷을 입었거나 교배한 꽃을 되살렸으면 꽃다발 확률이 조금 오른다 (상한은 그대로).
+      const gotBouquet = Math.random() < LG.bouquetChance(B.bouquetChance(growth.artistry, growth.stress), decorWorn()[0], revivedHybrid);
       const gain = practice(4);
       let msg, found = '';
       if (gotBouquet) {
@@ -6921,6 +6973,7 @@
     } else {
       showToast('물뿌리개를 뿌렸어요! 꽃 가까이에서 물을 주세요.');
     }
+    decorTend(tended);
   }
 
   /**
@@ -6933,6 +6986,7 @@
     if (musicNearNpc()) return 'musician';
     if (journalNearKeeper()) return 'curator';
     if (farmNearWhat()) return 'farm';
+    if (decorNearKeeper()) return 'lodge';
     if (storyNearVisitor()) return 'visitor';
     const vIdx = villagers.findIndex(v => Math.hypot(v.x - player.x, v.y - player.y) < 70);
     return vIdx >= 0 ? vIdx : null;
@@ -6946,6 +7000,7 @@
     if (who === 'musician') { musicTalkNpc(); storyCarry(6); return; }
     if (who === 'curator') { journalTalkKeeper(); storyCarry(4); return; }
     if (who === 'farm') { farmTalkKeeper(); storyCarry(5); return; }
+    if (who === 'lodge') { decorTalkKeeper(); return; }
     if (who === 'visitor') { storyOpen({ t: 1, i: storyVis }); return; }
     if (who !== null) { storyHand(who); return; }
     if (advHandTrail() >= 0) { advOpenTrail(); return; }
@@ -6954,6 +7009,7 @@
         if (c.isHome) { toggleHouse(); return; }
         if (c.isShop) { audio.playSfx('door'); openModal('modalShop'); return; }
         if (c.isMuseum) { journalTalkKeeper(); storyCarry(4); return; }
+        if (c.isLodge) { decorDoor(); return; }
         if (c.label.includes('농장')) { farmTalkKeeper(); storyCarry(5); return; }
       }
     }
@@ -6986,6 +7042,8 @@
       if (festNearHost()) return FS.HINT_HOST;
       if (musicNearNpc()) return MU.HINT_NPC;
       if (journalNearKeeper()) return LC.HINT_KEEPER;
+      if (decorNearKeeper()) return LG.UI.keeperHint;
+      if (decorNearDoor() && talkTarget() === null) return decor.lodge.open > 0 ? LG.UI.doorHint : LG.UI.doorHintNone;
       if (advHandTrail() >= 0) return LX.UI.hint;
       { const hv = storyDoorHere(); if (hv >= 0 && talkTarget() === null) return `${LT.DATA.villagers[hv].home.label} 앞이에요. Space/E로 들어가 놀러 갈 수 있어요.`; }
       const rx = player.x + player.fx * 42, ry = player.y + player.fy * 42;
@@ -7054,12 +7112,16 @@
     } else if (activeTool === 4) {
       const tx = Math.floor(rx / TILE), ty = Math.floor(ry / TILE);
       const existingFlIdx = flowers.findIndex(f => f.custom && f.tx === tx && f.ty === ty);
+      const hybridNo = DECOR_FLOWER_NO.get(selectedFlower);
       if (existingFlIdx >= 0) {
-        flowers.splice(existingFlIdx, 1);
+        const [pulled] = flowers.splice(existingFlIdx, 1);
+        // 교배한 꽃은 꽃 주머니로 돌아온다.
+        const back = LG.flowerBack(decor, DECOR_FLOWER_NO.get(pulled.kind));
         audio.playSfx('pop');
         saveProgress();
-        showToast('심었던 꽃을 뽑아 정리했어요!');
+        showToast(back ? '심었던 꽃을 뽑아 꽃 주머니에 넣었어요!' : '심었던 꽃을 뽑아 정리했어요!');
       } else if (tileAt(tx, ty) === TILES.GRASS && !flowers.some(f => f.tx === tx && f.ty === ty)) {
+        if (hybridNo >= LG.BASE_FLOWERS && !LG.flowerTake(decor, hybridNo)) { showToast(LG.UI.stockNone); return; }
         flowers.push({ tx, ty, kind: selectedFlower, watered: true, dry: B.FLOWER_DRY_SECS, custom: true });
         audio.playSfx('place');
         mp.broadcast({ type: 'flower', tx, ty, kind: selectedFlower });
@@ -7103,6 +7165,46 @@
     const rw = ROOM_W * ROOM_TILE, rh = ROOM_H * ROOM_TILE, wallH = 82;
     return { ox: W / 2 - rw / 2, oy: H / 2 - (rh + wallH) / 2 + wallH, rw, rh, wallH };
   }
+  // 좁은 화면에서 방을 끌어 옮긴 거리 (화면 px). 방에 들어갈 때마다 비운다 (null = 나가는 깔개가 보이게 맞춘 처음 자리).
+  let roomPan = null;
+  let roomDrag = null;
+  /** 한 칸이 이보다 작아지지 않는다 (손가락으로 누를 수 있는 크기) */
+  const ROOM_TILE_MIN = 40;
+  /**
+   * 방을 화면에 맞추는 배율과 옮김: 화면 좌표 = 방 좌표 × s + (dx, dy).
+   * 방이 화면에 다 들어가면 s = 1, 옮김 0 (넓은 화면은 예전 그대로). 좁으면 한 칸 40px 까지 줄이고, 그래도 넘치면 끌어서 옮긴다.
+   * minX ~ maxX, minY ~ maxY = 끌 수 있는 범위.
+   */
+  function roomView() {
+    const W = window.innerWidth, H = window.innerHeight;
+    const { ox, oy, rw, rh, wallH } = roomOrigin();
+    const l = ox - 10, t = oy - wallH - 10, lw = rw + 20, lh = rh + wallH + 20;
+    // 아래 줄(가구 고르기)이 가리는 만큼은 방을 보여 줄 수 없는 곳으로 친다.
+    let bottom = H;
+    const dock = document.getElementById('indoorDock');
+    if (dock && !dock.classList.contains('hidden') && typeof dock.getBoundingClientRect === 'function') {
+      const r = dock.getBoundingClientRect();
+      if (r && r.top > H * 0.35 && r.top < H) bottom = r.top;
+    }
+    // 방이 화면에 다 들어가고 아래 줄에도 가리지 않으면 예전 그대로 (넓은 화면의 보통 때)
+    if (lw <= W && lh <= H && t + lh <= bottom + 1) return { s: 1, dx: 0, dy: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, pan: false };
+    // 넓은 화면에서는 위쪽 버튼 줄 아래에 맞춘다 (좁은 화면은 끌어서 본다).
+    const top = compactUi() ? 0 : 72;
+    const room = Math.max(120, bottom - top);
+    const s = Math.min(1, Math.max(ROOM_TILE_MIN / ROOM_TILE, Math.min(W / lw, room / lh)));
+    const sw = lw * s, sh = lh * s;
+    // 다 들어가는 쪽은 가운데에, 넘치는 쪽은 끌 수 있게 (처음에는 나가는 깔개가 보이는 쪽)
+    const cx = W / 2 - (l + lw / 2) * s, cy = top + room / 2 - (t + lh / 2) * s;
+    const minX = sw <= W ? cx : W - (l + lw) * s, maxX = sw <= W ? cx : -l * s;
+    const minY = sh <= room ? cy : bottom - (t + lh) * s, maxY = sh <= room ? cy : top - t * s;
+    const want = roomPan || { x: cx, y: minY };
+    const dx = Math.max(minX, Math.min(maxX, want.x)), dy = Math.max(minY, Math.min(maxY, want.y));
+    return { s, dx, dy, minX, maxX, minY, maxY, pan: sw > W || sh > room };
+  }
+  /** 화면에서 누른 자리 → 방 좌표 */
+  function roomFromScreen(px, py) { const v = roomView(); return [(px - v.dx) / v.s, (py - v.dy) / v.s]; }
+  /** 방 좌표 → 화면 자리 */
+  function roomToScreen(lx, ly) { const v = roomView(); return [lx * v.s + v.dx, ly * v.s + v.dy]; }
 
   // Input Handling
   const keys = {};
@@ -7163,6 +7265,8 @@
       if (e.code === 'KeyL' && !e.repeat && journalModalOpen()) { journalKey(3); return; }
       // G: 수첩의 주민 탭
       if (e.code === 'KeyG' && !e.repeat && journalModalOpen()) { journalKey(5); return; }
+      // H: 수첩의 꾸미기 탭
+      if (e.code === 'KeyH' && !e.repeat && journalModalOpen()) { journalKey(6); return; }
       // X·N·K: 수첩의 모험 탭 (탐험 · 별똥별 밤 · 제작·요리)
       if ((e.code === 'KeyX' || e.code === 'KeyN' || e.code === 'KeyK') && !e.repeat && journalModalOpen()) { advKey(e.code === 'KeyX' ? 0 : e.code === 'KeyN' ? 1 : 2); return; }
       return;
@@ -7182,6 +7286,10 @@
     if ((e.code === 'KeyX' || e.code === 'KeyN' || e.code === 'KeyK') && !e.repeat) { advKey(e.code === 'KeyX' ? 0 : e.code === 'KeyN' ? 1 : 2); return; }
     // G: 수첩의 주민 탭 (어디서든), R: 가까이 있는 주민 · 방문객의 창
     if (e.code === 'KeyG' && !e.repeat) { journalKey(5); return; }
+    // H: 수첩의 꾸미기 탭 (어디서든)
+    if (e.code === 'KeyH' && !e.repeat) { LG.touchDay(decor, decorDay()); journalKey(6); return; }
+    // 손님 숙소의 방 안: Esc 로 나간다
+    if (isIndoors && lodgeRoom >= 0 && e.code === 'Escape' && !e.repeat) { toggleHouse(); return; }
     if (e.code === 'KeyR' && !e.repeat) { storyKey(); return; }
     // 주민의 집 안: Esc 로 나간다 · Space · E 로 집주인에게 말을 건다
     if (isIndoors && visitRoom >= 0 && e.code === 'Escape' && !e.repeat) { toggleHouse(); return; }
@@ -7212,27 +7320,49 @@
     });
   }
 
+  // 좁은 화면의 방: 끌면 방이 옮겨지고, 톡 누르면 놓거나 치운다 (끌고 난 뒤의 누름은 삼킨다).
+  canvas.addEventListener('pointerdown', (e) => {
+    roomDrag = null;
+    if (!isIndoors) return;
+    const v = roomView();
+    if (v.pan) roomDrag = { x: e.clientX, y: e.clientY, dx: v.dx, dy: v.dy, moved: false };
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!roomDrag || !isIndoors) return;
+    const mx = e.clientX - roomDrag.x, my = e.clientY - roomDrag.y;
+    if (!roomDrag.moved && Math.hypot(mx, my) < 10) return;
+    roomDrag.moved = true;
+    roomPan = { x: roomDrag.dx + mx, y: roomDrag.dy + my };
+  });
   canvas.addEventListener('mousemove', (e) => {
     if (!isIndoors) { hoverRoomTile = null; return; }
     const { ox, oy } = roomOrigin();
-    const gx = Math.floor((e.clientX - ox) / ROOM_TILE);
-    const gy = Math.floor((e.clientY - oy) / ROOM_TILE);
+    const [lx, ly] = roomFromScreen(e.clientX, e.clientY);
+    const gx = Math.floor((lx - ox) / ROOM_TILE);
+    const gy = Math.floor((ly - oy) / ROOM_TILE);
     hoverRoomTile = (gx >= 0 && gy >= 0 && gx < ROOM_W && gy < ROOM_H) ? { x: gx, y: gy } : null;
   });
 
   canvas.addEventListener('click', (e) => {
     if (isIndoors) {
+      // 방을 끌어 옮긴 손짓이었으면 누른 것으로 치지 않는다.
+      if (roomDrag && roomDrag.moved) { roomDrag = null; return; }
+      roomDrag = null;
       const { ox, oy } = roomOrigin();
-      const gx = Math.floor((e.clientX - ox) / ROOM_TILE);
-      const gy = Math.floor((e.clientY - oy) / ROOM_TILE);
+      const [lx, ly] = roomFromScreen(e.clientX, e.clientY);
+      const gx = Math.floor((lx - ox) / ROOM_TILE);
+      const gy = Math.floor((ly - oy) / ROOM_TILE);
+      // 손님을 누르면(머리가 방 위쪽 벽에 걸쳐도) 숙소 수첩의 그 방이 열린다.
+      if (lodgeRoom >= 0 && decorGuestHit(lx, ly)) { decorOpen(1); return; }
       if (gx < 0 || gy < 0 || gx >= ROOM_W || gy >= ROOM_H) return;
       if (gy === ROOM_H - 1 && (gx === 4 || gx === 5)) { toggleHouse(); return; }
       if (visitRoom >= 0) {
         // 주민의 집: 집주인을 누르면 창이 열리고, 가구는 건드리지 않는다.
-        const mine = Math.hypot(e.clientX - (ox + indoorX * ROOM_TILE), e.clientY - (oy + indoorY * ROOM_TILE - ROOM_TILE * 0.4)) < ROOM_TILE * 0.7;
+        const mine = Math.hypot(lx - (ox + indoorX * ROOM_TILE), ly - (oy + indoorY * ROOM_TILE - ROOM_TILE * 0.4)) < ROOM_TILE * 0.7;
         if (storyHostHit(e.clientX, e.clientY) || mine) storyOpen({ t: 0, i: visitRoom });
         return;
       }
+      if (lodgeRoom >= 0) { decorRoomClick(gx, gy); return; }
       const exIdx = house.items.findIndex(it => it.tx === gx && it.ty === gy);
       if (exIdx >= 0) {
         const [rem] = house.items.splice(exIdx, 1);
@@ -7288,6 +7418,11 @@
     // 가까이 있는 박물관지기를 직접 눌러도 바로 말을 건다.
     if (journalNearKeeper() && Math.hypot(wx - sol.x, wy - (sol.y - 24)) < 34) {
       journalTalkKeeper(); storyCarry(4); storyGuide(1);
+      return;
+    }
+    // 가까이 있는 산장지기를 직접 눌러도 바로 말을 건다.
+    if (decorNearKeeper() && Math.hypot(wx - darae.x, wy - (darae.y - 24)) < 34) {
+      decorTalkKeeper(); storyGuide(1);
       return;
     }
     // 가까이 있는 떠돌이 방문객이나 동물 주민을 직접 누르면 그 창이 열린다 (역할 주민이 가까이 있으면 그쪽이 먼저다).
@@ -7715,8 +7850,9 @@
     storyDrawMark(visitRoom, x, y - 70);
   }
   /** 집 안에서 누른 자리가 집주인 가까이인가 */
-  function storyHostHit(px, py) {
+  function storyHostHit(sx, sy) {
     const { ox, oy } = roomOrigin();
+    const [px, py] = roomFromScreen(sx, sy);
     return Math.hypot(px - (ox + STORY_HOST_AT[0] * ROOM_TILE), py - (oy + (STORY_HOST_AT[1] - 0.5) * ROOM_TILE)) < 46;
   }
   // ---- 수첩의 주민 탭 ----
@@ -7803,6 +7939,267 @@
       storyOpen({ t: 1, i: want });
     } else if (at === 'look') { story.open = [{ v: 0, t: 0, id: 2, got: 0 }]; player.x = (LT.DATA.spots[0][0] + 2.4) * TILE; player.y = (LT.DATA.spots[0][1] + 0.4) * TILE; storyRefresh(); }
     else { story.open = [{ v: 0, t: 0, id: 1, got: 0 }, { v: 3, t: 1, id: 1, got: 0 }]; journalOpenModal(5); }
+    updateStatusHud();
+  }
+
+  // ---- 꾸미기와 벨 쓸 곳: 섬 평가 · 손님 숙소 · 꽃 교배 · 계절 옷 ----
+  // 규칙과 문구는 decor.js(LeafDecor)에 있고, 여기서는 화면에 그리고 벨 · 스탬프 · 가구 수에 반영하는 일만 한다.
+  let decorView = LG.emptyView();
+  let decorLastRoom = 0;
+  function decorDay() { return LT.clampDay(LD.dayNo(advNow(), journalTzMin())); }
+  const DECOR_FURN_NO = new Map(FURNITURE_TYPES.map((f, i) => [f.id, i]));
+  const DECOR_FLOWER_NO = new Map(FLOWERS.map((f, i) => [f.id, i]));
+  function decorCtx() {
+    return {
+      day: decorDay(), bells,
+      furn: furniture.filter(f => f.custom).map(f => [f.tx, f.ty, DECOR_FURN_NO.get(f.kind)]),
+      flowers: flowers.filter(f => f.custom).map(f => [f.tx, f.ty, DECOR_FLOWER_NO.get(f.kind)]),
+      stock: LG.DATA.indoor.map(f => ownedIndoor[f.id] || 0),
+      wear: [player.hat, player.facePart, player.backPart, player.scarfStyle],
+    };
+  }
+  /** 세트마다 지금 입고 있는 계절 옷의 부위 수 [봄, 여름, 가을, 겨울] */
+  function decorWorn() { return LG.wornCounts(decor, [player.hat, player.facePart, player.backPart, player.scarfStyle]); }
+  /** decor.js 가 돌려준 할 일(fx)을 게임에 반영한다. */
+  function decorApply(fx) {
+    let toast = '', save = false, room = -1;
+    for (const f of fx) {
+      const k = f[0];
+      if (k === 'bells') bells = Math.max(0, bells + f[1]);
+      else if (k === 'stamps') journal.stamps = LD.addStamps(journal.stamps, f[1]);
+      else if (k === 'toast') toast = f[1];
+      else if (k === 'sfx') audio.playSfx(f[1]);
+      else if (k === 'indoor') ownedIndoor[f[1]] = Math.max(0, (ownedIndoor[f[1]] || 0) + f[2]);
+      else if (k === 'wear') {
+        if (f[1] === 0) player.hat = f[2]; else if (f[1] === 2) player.backPart = f[2]; else if (f[1] === 3) player.scarfStyle = f[2];
+        mp.broadcast(myAppearanceMsg('move'));
+      } else if (k === 'room') room = f[1];
+      else if (k === 'save') save = true;
+    }
+    if (toast) showToast(toast, 4600);
+    if (save) { updateStatusHud(); saveProgress(); }
+    if (room >= 0) decorEnterRoom(room);
+  }
+  function decorAct(id) {
+    const r = LG.act(decor, decorView, id, decorCtx());
+    decorView = r.view;
+    decorApply(r.fx);
+    if (isIndoors && lodgeRoom >= 0) renderIndoorDock();
+    refreshJournalModalIfOpen();
+  }
+  /** 수첩의 꾸미기 탭을 그 보기로 연다 (0 섬 평가 · 1 손님 숙소 · 2 꽃 교배 · 3 계절 옷) */
+  function decorOpen(tab) {
+    LG.touchDay(decor, decorDay());
+    decorView = { tab, pick: -1, msg: [] };
+    journalOpenModal(6);
+  }
+  function decorNearKeeper() { return !isIndoors && Math.hypot(darae.x - player.x, darae.y - player.y) < LC.TALK_REACH; }
+  function decorNearDoor() {
+    return !isIndoors && Math.hypot((LG.LODGE_TILE[0] + 1) * TILE - player.x, (LG.LODGE_TILE[1] + 1.8) * TILE - player.y) < 76;
+  }
+  /** 손님이 하룻밤 묵어 배웅할 수 있는 방이 있는가 */
+  function decorGuestReady() {
+    const c = decorCtx();
+    for (let r = 0; r < decor.lodge.open; r++) { const re = LG.reaction(decor, r, c); if (re && re.ready) return true; }
+    return false;
+  }
+  let decorAlertAt = 0, decorAlertOn = false;
+  function decorKeeperAlert() { return decorAlertOn; }
+  /** 산장지기에게 말을 건다: 한마디를 듣고 수첩의 꾸미기 탭이 열린다. */
+  function decorTalkKeeper(tab = 0) {
+    const K = LG.DATA.keeper;
+    const line = tab === 1 || !decor.rate.asked ? K.hello : LG.DATA.starLines[LG.starsOf(decor.rate.best) - 1];
+    darae.bubble = { text: line, t: 6.5 };
+    darae.emote = { kind: 'wave', t: 3.5 };
+    darae.fx = player.x < darae.x ? -1 : 1;
+    audio.playSfx('chat');
+    addChat(darae.name, line);
+    decorOpen(tab);
+  }
+  /** 산장 문 앞에서 행동했다: 연 방이 있으면 들어가고, 없으면 산장지기가 방을 알려 준다. */
+  function decorDoor() {
+    if (decor.lodge.open > 0) decorEnterRoom(Math.min(decorLastRoom, decor.lodge.open - 1));
+    else decorTalkKeeper(1);
+  }
+  /** 숙소의 방에 들어간다 (수첩의 '방 꾸미러 가기' · 산장 문 · 방 안의 방 이름 단추). */
+  function decorEnterRoom(r) {
+    if (r < 0 || r >= decor.lodge.open || arena.spectating || musicPlay) return;
+    closeModals();
+    decorLastRoom = r;
+    if (isIndoors && lodgeRoom >= 0) {
+      lodgeRoom = r; indoorX = 5.0; indoorY = 6.2; roomPan = null;
+      audio.playSfx('door');
+      renderIndoorDock();
+      updateStatusHud();
+      showToast(`${LG.UI.lodgeName} · ${LG.DATA.rooms[r].name}${LG.UI.enter}`);
+      return;
+    }
+    if (isIndoors) toggleHouse();
+    player.x = LG.LODGE_DOOR[0] * TILE; player.y = LG.LODGE_DOOR[1] * TILE;
+    player.walkTarget = null; fishing = null; lastRegionId = 'north';
+    camX = player.x; camY = player.y;
+    visitRoom = -1;
+    lodgeRoom = r;
+    toggleHouse();
+  }
+  /** 숙소의 방에서 바닥을 눌렀다: 놓인 가구는 도로 가져가고, 빈칸에는 고른 가구를 놓는다. */
+  function decorRoomClick(gx, gy) {
+    const room = decor.lodge.rooms[lodgeRoom];
+    const has = room.items.some(it => it[0] === gx && it[1] === gy);
+    const r = has ? LG.roomTake(decor, lodgeRoom, gx, gy)
+      : indoorBrush ? LG.roomPlace(decor, lodgeRoom, gx, gy, indoorBrush, LG.DATA.indoor.map(f => ownedIndoor[f.id] || 0)) : { fx: [] };
+    decorApply(r.fx);
+    renderIndoorDock();
+  }
+  /** 방 안에서 누른 자리(방의 좌표)가 손님 가까이인가 */
+  function decorGuestHit(lx, ly) {
+    if (lodgeRoom < 0 || decor.lodge.rooms[lodgeRoom].guest < 0) return false;
+    const { ox, oy } = roomOrigin();
+    return Math.hypot(lx - (ox + LG.GUEST_AT[0] * ROOM_TILE), ly - (oy + (LG.GUEST_AT[1] - 0.5) * ROOM_TILE)) < 40;
+  }
+  function decorGuestEnt(g, x, y) {
+    const G = g < 0 ? LG.DATA.keeper : LG.DATA.guests[g], L = G.look;
+    return { name: `${G.title} ${G.name}`, x, y, fx: -0.3, fy: 1, walk: 0, skin: L.skin, hair: L.hair, shirt: L.shirt, bodyStyle: L.body, hat: L.hat, facePart: L.face, backPart: L.back, scarfStyle: L.scarf, bubble: null, emote: null };
+  }
+  /** 숙소의 방을 그릴 때 쓸 것: 벽 · 바닥 빛깔과 놓인 것들 */
+  function decorRoom() {
+    const q = decor.lodge.rooms[lodgeRoom];
+    return { wp: WALLPAPERS[q.wp] || WALLPAPERS[0], fl: FLOORS[q.fl] || FLOORS[0], items: q.items.map(([tx, ty, kind]) => ({ tx, ty, kind })), guest: q.guest };
+  }
+  function decorDrawGuest(ox, oy) {
+    const q = decor.lodge.rooms[lodgeRoom];
+    const x = ox + LG.GUEST_AT[0] * ROOM_TILE, y = oy + LG.GUEST_AT[1] * ROOM_TILE;
+    if (q.guest < 0) return;
+    const ent = decorGuestEnt(q.guest, x, y - 6);
+    drawHuman(ent, false);
+    const re = LG.reaction(decor, lodgeRoom, decorCtx());
+    ctx.fillStyle = '#e8506e'; ctx.font = 'bold 15px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(LG.heartBar(re.hearts), x, y - 74);
+    if (re.ready) drawQuestMark(x + 26, y - 78);
+  }
+  /** 방 안의 아래 줄 맨 위: 방 이름 단추들과 '숙소 수첩' */
+  function decorDockRow() {
+    const row = document.getElementById('indoorLodgeRow');
+    if (!row) return;
+    row.classList.toggle('hidden', lodgeRoom < 0);
+    row.innerHTML = '';
+    if (lodgeRoom < 0) return;
+    for (let r = 0; r < decor.lodge.open; r++) {
+      const b = document.createElement('button');
+      b.className = 'pill-btn small' + (r === lodgeRoom ? ' active' : '');
+      b.textContent = LG.DATA.rooms[r].name;
+      b.dataset.room = String(r);
+      b.onclick = () => { if (r !== lodgeRoom) decorEnterRoom(r); };
+      row.appendChild(b);
+    }
+    const book = document.createElement('button');
+    book.className = 'pill-btn small';
+    book.id = 'btnLodgeBook';
+    book.textContent = LG.UI.bookBtn;
+    book.onclick = () => decorOpen(1);
+    row.appendChild(book);
+  }
+  function roomThemeNow() {
+    if (lodgeRoom < 0) return house;
+    const q = decor.lodge.rooms[lodgeRoom];
+    return { wallpaper: (WALLPAPERS[q.wp] || WALLPAPERS[0]).id, floor: (FLOORS[q.fl] || FLOORS[0]).id };
+  }
+  function roomThemeSet(wp, fl) {
+    if (lodgeRoom < 0) { if (wp) house.wallpaper = wp; if (fl) house.floor = fl; return; }
+    LG.roomTheme(decor, lodgeRoom, wp ? WALLPAPERS.findIndex(w => w.id === wp) : -1, fl ? FLOORS.findIndex(f => f.id === fl) : -1);
+  }
+  /** 물뿌리개가 닿은 내 꽃을 오늘 돌본 꽃으로 적고, 나란한 짝이 있으면 꽃 교배를 한 번 시도한다. */
+  function decorTend(tiles) {
+    if (!tiles.length) return;
+    const fx = LG.tend(decor, decorCtx(), tiles);
+    // 새 빛깔이 핀 소식은 대화 기록에도 남긴다 (안내가 다른 안내에 덮여도 놓치지 않게).
+    const told = fx.find(f => f[0] === 'toast');
+    if (told && fx.some(f => f[0] === 'sfx' && f[1] === 'fanfare')) addChat(LG.UI.views[2], told[1], true);
+    decorApply(fx);
+    refreshJournalModalIfOpen();
+  }
+  function decorTick(dt) {
+    if (darae.bubble) { darae.bubble.t -= dt; if (darae.bubble.t <= 0) darae.bubble = null; }
+    if (darae.emote) { darae.emote.t -= dt; if (darae.emote.t <= 0) darae.emote = null; }
+    decorAlertAt -= dt;
+    if (decorAlertAt <= 0) { decorAlertAt = 1; decorAlertOn = !decor.rate.asked || decorGuestReady(); }
+  }
+  function drawDarae() {
+    const dx = player.x - darae.x, dy = player.y - darae.y;
+    drawHuman(darae, false, Math.abs(dx) < 100 && Math.abs(dy) < 20 ? 21 + dy : 0);
+    if (!darae.bubble && !darae.emote && decorKeeperAlert()) drawQuestMark(darae.x, darae.y - 76);
+  }
+  // ---- 수첩의 꾸미기 탭 ----
+  function decorTabKey() { return JSON.stringify([decor, decorView, decorCtx()]); }
+  function decorTabHtml() {
+    const m = LG.tabModel(decor, decorView, decorCtx());
+    let html = '<div class="decor-views">' + m.tabs.map((t, i) => `<button class="pill-btn small${t.on ? ' active' : ''}" data-journal="decor" data-id="tab:${i}">${esc(t.label)}</button>`).join('') + '</div>';
+    for (const b of m.blocks) {
+      const btn = b.id ? `<button class="pill-btn small" data-journal="decor" data-id="${esc(b.id)}"${b.on ? '' : ' disabled'}>${esc(b.lab)}</button>` : '';
+      if (b.t === 'head') html += `<h3 class="story-head">${esc(b.a)}</h3>`;
+      else if (b.t === 'say') html += `<div class="decor-say"><b>${esc(b.a)}</b><p>${esc(b.b)}</p></div>`;
+      else if (b.t === 'text') html += `<p class="decor-text${b.on ? '' : ' flash'}">${esc(b.a)}</p>`;
+      else if (b.t === 'note') html += `<div class="small-note">${esc(b.a)}</div>`;
+      else if (b.t === 'stars') html += `<div class="decor-stars"><span class="stars">${'★'.repeat(b.v)}${'☆'.repeat(b.m - b.v)}</span><span>${esc(b.a)}</span><span class="today">${esc(b.b)}</span></div>`;
+      else if (b.t === 'bar') html += `<div class="decor-bar"><b>${esc(b.a)}</b>${journalBarHtml(b.v, b.m)}<span class="num">${b.v}/${b.m}</span><span class="how">${esc(b.b)}</span></div>`;
+      else if (b.t === 'row') html += `<div class="decor-row${b.on ? '' : ' off'}">${b.col ? `<i class="dot" style="background:${esc(b.col)}"></i>` : ''}<span class="main"><b>${esc(b.a)}</b>${b.b ? `<br><span class="sub">${esc(b.b)}</span>` : ''}</span>${btn}</div>`;
+      else if (b.t === 'btn') html += `<div class="decor-btn">${btn}${b.b ? `<span class="sub">${esc(b.b)}</span>` : ''}</div>`;
+    }
+    return html;
+  }
+  /** 주소 끝의 ?open=decor&at=… : 꾸민 장면으로 시작한다 (화면 점검용, 저장하지 않는다). */
+  function decorOpenAtStart(at) {
+    saveDisabled = true;
+    const day = decorDay();
+    decor = LG.emptyState();
+    decor.seenDay = day;
+    bells = Math.max(bells, 30000);
+    const put = (tx, ty, kind) => { if (canPlaceOutdoorFurnTile(tileAt(tx, ty)) && !isOutdoorTileOccupied(tx, ty)) furniture.push({ tx, ty, kind, custom: true }); };
+    const plant = (tx, ty, kind) => { if (tileAt(tx, ty) === TILES.GRASS && !flowers.some(f => f.tx === tx && f.ty === ty)) flowers.push({ tx, ty, kind, watered: true, dry: B.FLOWER_DRY_SECS, custom: true }); };
+    // 지역마다 빈 잔디 두 칸(가구 + 그 곁의 꽃)을 찾아 놓는다.
+    const free = (tx, ty) => tileAt(tx, ty) === TILES.GRASS && !isOutdoorTileOccupied(tx, ty) && !flowers.some(f => f.tx === tx && f.ty === ty);
+    const spots = (x0, y0, x1, y1, n) => {
+      const out = [];
+      for (let y = y0; y <= y1 && out.length < n; y += 2) for (let x = x0; x < x1 && out.length < n; x += 3) if (free(x, y) && free(x + 1, y)) out.push([x, y]);
+      return out;
+    };
+    const island = () => {
+      const kinds = ['bench', 'lamp', 'campfire', 'arch', 'picnic', 'sign'];
+      const blooms = ['tulip_red', 'tulip_yellow', 'cosmos_pink', 'rose_white', 'hyacinth_blue', 'tulip_orange'];
+      const all = [...spots(26, 22, 44, 34, 4), ...spots(50, 20, 64, 34, 2), ...spots(4, 18, 18, 34, 2), ...spots(20, 40, 46, 50, 2)];
+      all.forEach(([x, y], i) => { put(x, y, kinds[i % kinds.length]); plant(x + 1, y, blooms[i % blooms.length]); });
+      decor.flower.day = day;
+      decor.flower.tended = flowers.filter(f => f.custom).map(f => LG.tileNo(f.tx, f.ty));
+      decor.flower.found = [true, true, false, false, false, false, false];
+      decor.flower.stock = [2, 1, 0, 0, 0, 0, 0];
+      decor.flower.miss = [0, 0, 2, 1, 0, 0, 0];
+    };
+    const lodge = () => {
+      decor.lodge.open = 3;
+      decor.lodge.rooms[0].items = [[1, 1, 'bed'], [3, 1, 'fireplace'], [6, 1, 'bookshelf'], [8, 1, 'plant'], [4, 4, 'rug'], [5, 4, 'table'], [2, 5, 'sofa'], [8, 4, 'musicbox']];
+      decor.lodge.rooms[0].guest = 0; decor.lodge.rooms[0].since = day - 1;
+      decor.lodge.rooms[1].items = [[1, 1, 'bed'], [5, 3, 'table']];
+      decor.lodge.rooms[1].wp = 3; decor.lodge.rooms[1].fl = 1;
+      decor.lodge.rooms[1].guest = 4; decor.lodge.rooms[1].since = day;
+      decor.lodge.book[2] = { n: 2, best: 3 }; decor.lodge.book[3] = { n: 1, best: 2 };
+      INDOOR_TYPES.forEach(t => { ownedIndoor[t.id] = Math.max(ownedIndoor[t.id] || 0, 2); });
+    };
+    if (at === 'new') { bells = 1550; decorOpen(0); }
+    else if (at === 'rate') { island(); decorOpen(0); decorAct('rate'); }
+    else if (at === 'lodge') { island(); lodge(); decorOpen(1); }
+    else if (at === 'pick') { lodge(); decor.lodge.rooms[2].items = [[1, 1, 'bed']]; decorOpen(1); decorAct('pick:2'); }
+    else if (at === 'room') { island(); lodge(); decorEnterRoom(0); }
+    else if (at === 'empty') { lodge(); decorEnterRoom(2); }
+    else if (at === 'flower') { island(); decorOpen(2); }
+    else if (at === 'garden') { island(); const f = furniture.find(x => x.custom); if (f) { player.x = (f.tx + 1) * TILE; player.y = (f.ty + 1.6) * TILE; camX = player.x; camY = player.y; } }
+    else if (at === 'outfit') { decor.outfit.own[LG.setOn(day) * 3] = true; decorOpen(3); }
+    else if (at === 'worn') {
+      decor.outfit.own = decor.outfit.own.map(() => true);
+      const s = LG.setOn(day), o = LG.DATA.outfits;
+      player.scarfStyle = o[s * 3].part; player.hat = o[s * 3 + 1].part; player.backPart = o[s * 3 + 2].part;
+      player.x = (VOX + 13) * TILE; player.y = (VOY + 13.6) * TILE; camX = player.x; camY = player.y;
+    } else if (at === 'door') { player.x = LG.LODGE_DOOR[0] * TILE; player.y = LG.LODGE_DOOR[1] * TILE; camX = player.x; camY = player.y; lastRegionId = 'north'; }
+    else { island(); lodge(); decorOpen(0); }
     updateStatusHud();
   }
 
@@ -8398,10 +8795,11 @@
     });
   }
   /** 아직 풀지 않은 한정 파츠인가 */
-  function journalPartLocked(slot, idx) { return !LD.partAllowed(slot, idx, journal.unlocks); }
+  function journalPartLocked(slot, idx) { return !partAllowed(slot, idx); }
   /** 잠긴 파츠 버튼: 자물쇠 표시와 얻는 곳만 보여 주고, 누르면 안내만 띄운다. */
   function journalLockButton(b, slot, idx) {
-    const label = LD.lockLabel(LD.unlockFor(slot, idx));
+    const outfit = LG.outfitOf(slot, idx);
+    const label = outfit >= 0 ? `${LG.DATA.outfits[outfit].name} · ${LG.UI.lockWhere}` : LD.lockLabel(LD.unlockFor(slot, idx));
     b.className = 'pill-btn small locked';
     b.textContent = `잠김 · ${label}`;
     b.onclick = () => { audio.playSfx('pop'); showToast(`아직 없는 꾸미기예요! (${label})`); };
@@ -8989,10 +9387,13 @@
       : inventory.map(i => `<div class="item-row"><strong>${esc(i.name)} x${i.count}</strong><span>${bagOldPriced(i) ? '예전 값 그대로 · ' : ''}개당 ${B.sellPrice(i.price, growth.intellect)} 벨</span></div>`).join('')
         + (sellPct > 0 ? `<div class="small-note">지성 흥정으로 판매가 +${sellPct}% 적용 중</div>` : '');
     const fp = document.getElementById('flowerPicker'); fp.innerHTML = '';
-    FLOWERS.forEach(f => {
+    FLOWERS.forEach((f, no) => {
+      // 교배한 꽃은 꽃 주머니에 있는 것만 보여 준다.
+      const stock = f.hybrid ? decor.flower.stock[no - LG.BASE_FLOWERS] : -1;
+      if (f.hybrid && stock <= 0 && selectedFlower !== f.id) return;
       const btn = document.createElement('button');
       btn.className = 'pill-btn small' + (selectedFlower === f.id ? ' active' : '');
-      btn.textContent = f.name;
+      btn.textContent = f.hybrid ? `${f.name}(${stock})` : f.name;
       btn.onclick = () => { selectedFlower = f.id; selectTool(4); renderBagModal(); };
       fp.appendChild(btn);
     });
@@ -9144,6 +9545,7 @@
     festTick(dt);
     musicTick(dt);
     journalTick(dt);
+    decorTick(dt);
     endingTick();
     advTick(dt);
     storyTick(dt);
@@ -9512,6 +9914,7 @@
     drawList.push({ y: STAGE_Y - STAGE_HH, draw: drawFestStageBack });
     drawList.push({ y: host.y, draw: drawHost });
     drawList.push({ y: sol.y, draw: drawSol });
+    drawList.push({ y: darae.y, draw: drawDarae });
     storyWorldObjs(drawList);
     // 탐험 입구 네 곳과 해변의 별조각
     for (let p = 0; p < LX.PLACE_COUNT; p++) drawList.push({ y: advTrailPos(p)[1], draw: () => drawAdvTrail(p) });
@@ -9576,6 +9979,7 @@
     if (host.bubble) say(host, 74, '#fff3f8');
     if (musician.bubble) say(musician, 74, '#eef8ff');
     if (sol.bubble) say(sol, 74, '#f1f8ea');
+    if (darae.bubble) say(darae, 74, '#fff4ea');
     villagers.forEach(v => { if (v.bubble) say(v, 68, '#fffaec'); });
     for (const r of remotes.values()) if (r.simulated && showDemoVisitors && r.bubble && r.id !== scene.hideRemote) say(r, 72, '#f0fcf8');
     drawBubbles(jobs, scene.hideLocal ? [] : [{ l: player.x - 24, r: player.x + 24, t: player.y - 62, b: player.y + 10 }]);
@@ -9601,10 +10005,17 @@
     const W = window.innerWidth, H = window.innerHeight;
     ctx.fillStyle = '#2e2624'; ctx.fillRect(0, 0, W, H);
     const { ox, oy, rw, rh, wallH } = roomOrigin();
+    // room = 주민의 집(구경만 한다). lodge = 손님 숙소의 방(내 집처럼 꾸민다).
     const room = visitRoom >= 0 ? storyRoom() : null;
-    const wp = room ? room.wp : WALLPAPERS.find(w => w.id === house.wallpaper) || WALLPAPERS[0];
-    const fl = room ? room.fl : FLOORS.find(f => f.id === house.floor) || FLOORS[0];
-    const roomItems = room ? room.items : house.items;
+    const lodge = lodgeRoom >= 0 ? decorRoom() : null;
+    const theme = room || lodge;
+    const wp = theme ? theme.wp : WALLPAPERS.find(w => w.id === house.wallpaper) || WALLPAPERS[0];
+    const fl = theme ? theme.fl : FLOORS.find(f => f.id === house.floor) || FLOORS[0];
+    const roomItems = theme ? theme.items : house.items;
+    // 좁은 화면에서는 방을 줄이고 끌어 옮긴다 (넓은 화면은 배율 1, 옮김 0).
+    const view = roomView();
+    ctx.save();
+    ctx.translate(view.dx, view.dy); ctx.scale(view.s, view.s);
 
     ctx.fillStyle = '#8a603e'; roundRect(ox - 10, oy - wallH - 10, rw + 20, rh + wallH + 20, 18); ctx.fill();
     ctx.fillStyle = wp.bg; roundRect(ox, oy - wallH, rw, wallH, 8); ctx.fill();
@@ -9631,6 +10042,11 @@
     ctx.fillStyle = '#c4705c'; roundRect(ox + 4.15 * ROOM_TILE, oy + 7.2 * ROOM_TILE, ROOM_TILE * 1.7, ROOM_TILE * 0.68, 8); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = 'bold 11.5px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('섬으로 나가기', ox + 5 * ROOM_TILE, oy + 7.6 * ROOM_TILE);
+    if (lodge) {
+      // 손님이 서는 자리 (가구를 놓을 수 없는 칸)
+      ctx.fillStyle = 'rgba(255,244,214,0.78)'; roundRect(ox + 7.08 * ROOM_TILE, oy + 7.2 * ROOM_TILE, ROOM_TILE * 0.84, ROOM_TILE * 0.68, 8); ctx.fill();
+      if (lodge.guest < 0) { ctx.fillStyle = '#8a6a3a'; ctx.font = 'bold 10.5px "Noto Sans KR", sans-serif'; ctx.fillText(LG.UI.guestSpot, ox + 7.5 * ROOM_TILE, oy + 7.6 * ROOM_TILE); }
+    }
 
     if (hoverRoomTile && !room) {
       ctx.fillStyle = 'rgba(108,212,146,0.32)';
@@ -9642,8 +10058,10 @@
     const pp = { ...player, x: ox + indoorX * ROOM_TILE, y: oy + indoorY * ROOM_TILE };
     objs.push({ y: pp.y, draw: () => drawHuman(pp, false) });
     if (room) objs.push({ y: oy + STORY_HOST_AT[1] * ROOM_TILE, draw: () => storyDrawHost(ox, oy) });
+    if (lodge) objs.push({ y: oy + LG.GUEST_AT[1] * ROOM_TILE, draw: () => decorDrawGuest(ox, oy) });
     objs.sort((a, b) => a.y - b.y);
     objs.forEach(o => o.draw());
+    ctx.restore();
   }
 
   function drawIndoorItem(px, py, kind) {
@@ -9962,6 +10380,34 @@
       c.fillStyle = '#d9562b'; c.strokeStyle = '#8f3212'; c.lineWidth = 1.4 * scale;
       c.beginPath(); c.moveTo(bx - 13 * scale, cy - 10 * scale); c.lineTo(bx + 13 * scale, cy - 10 * scale);
       c.lineTo(bx + 19 * scale, cy + 16 * scale); c.lineTo(bx - 19 * scale, cy + 16 * scale); c.closePath(); c.fill(); c.stroke();
+    } else if (backPart === 6) {
+      // 꽃바구니 배낭 (봄 옷): 등나무 바구니 위로 꽃 세 송이
+      c.fillStyle = '#d8a868'; c.strokeStyle = '#8a5a2a'; c.lineWidth = 1.5 * scale;
+      c.beginPath(); c.roundRect(bx - 16 * scale, cy - 6 * scale, 32 * scale, 20 * scale, 6 * scale); c.fill(); c.stroke();
+      [['#f7a8c4', -9], ['#fff2f6', 0], ['#f58ab0', 9]].forEach(([col, ox]) => { c.fillStyle = col; c.beginPath(); c.arc(bx + ox * scale, cy - 10 * scale, 4.4 * scale, 0, Math.PI * 2); c.fill(); c.fillStyle = '#ffe25c'; c.beginPath(); c.arc(bx + ox * scale, cy - 10 * scale, 1.5 * scale, 0, Math.PI * 2); c.fill(); });
+    } else if (backPart === 7) {
+      // 소라 등가방 (여름 옷): 소용돌이 무늬의 소라 껍데기
+      c.fillStyle = '#f6e2c8'; c.strokeStyle = '#c89a6a'; c.lineWidth = 1.5 * scale;
+      c.beginPath(); c.arc(bx + 12 * scale, cy + 2 * scale, 12 * scale, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.beginPath(); c.arc(bx + 12 * scale, cy + 2 * scale, 7 * scale, 0.4, Math.PI * 1.7); c.stroke();
+      c.beginPath(); c.arc(bx + 12 * scale, cy + 2 * scale, 3 * scale, 0.9, Math.PI * 2.1); c.stroke();
+      c.fillStyle = '#58c0d8'; c.beginPath(); c.arc(bx - 13 * scale, cy + 6 * scale, 3 * scale, 0, Math.PI * 2); c.fill();
+    } else if (backPart === 8) {
+      // 밤송이 배낭 (가을 옷): 가시 돋은 밤송이와 삐죽 나온 알밤
+      c.fillStyle = '#8a9a3a';
+      for (let i = 0; i < 10; i++) { const a = (i * Math.PI * 2) / 10; c.beginPath(); c.arc(bx + Math.cos(a) * 15 * scale, cy + 2 * scale + Math.sin(a) * 12 * scale, 3.2 * scale, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = '#a8b84a'; c.strokeStyle = '#5a6a1e'; c.lineWidth = 1.4 * scale;
+      c.beginPath(); c.arc(bx, cy + 2 * scale, 13 * scale, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#8a4a22'; c.beginPath(); c.arc(bx + 14 * scale, cy - 6 * scale, 4.6 * scale, 0, Math.PI * 2); c.fill();
+    } else if (backPart === 9) {
+      // 눈송이 날개 (겨울 옷): 여섯 갈래 눈 결정 한 쌍
+      const flap = Math.sin(elapsed * 4) * 1.6 * scale;
+      c.strokeStyle = '#bfe2ff'; c.lineWidth = 2 * scale;
+      for (const s2 of [-1, 1]) {
+        const wx2 = bx + s2 * 17 * scale, wy2 = cy - 2 * scale + flap;
+        for (let i = 0; i < 3; i++) { const a = (i * Math.PI) / 3; c.beginPath(); c.moveTo(wx2 - Math.cos(a) * 10 * scale, wy2 - Math.sin(a) * 10 * scale); c.lineTo(wx2 + Math.cos(a) * 10 * scale, wy2 + Math.sin(a) * 10 * scale); c.stroke(); }
+        c.fillStyle = '#ffffff'; c.beginPath(); c.arc(wx2, wy2, 3 * scale, 0, Math.PI * 2); c.fill();
+      }
     }
 
     // 2. Base illustrated character sprite
@@ -9976,7 +10422,7 @@
 
     // 3. Neck scarf
     if (scarf > 0) {
-      const scols = ['', '#4cba8e', '#f27686', '#68aef2', '#f6ca4a', '#b08ae8', '#6f9a3c']; // 마지막은 이끼 초록 (한정)
+      const scols = ['', '#4cba8e', '#f27686', '#68aef2', '#f6ca4a', '#b08ae8', '#6f9a3c', ...LG.DATA.scarfColors]; // 이끼 초록 (한정) 뒤로 계절 옷의 네 빛깔
       const ny = by - 26 * scale;
       c.fillStyle = scols[scarf] || '#4cba8e';
       c.beginPath(); c.roundRect(bx - 11 * scale, ny - 3.4 * scale, 22 * scale, 6.8 * scale, 3.4 * scale); c.fill();
@@ -10051,6 +10497,34 @@
         drawLeafShape(c, bx + ox, cry + oy, 3.8 * scale, '#f2c230', '#a87808');
       }
       c.fillStyle = '#fff3b0'; c.beginPath(); c.arc(bx, cry - 1 * scale, 2 * scale, 0, Math.PI * 2); c.fill();
+    } else if (hatPart === 8) {
+      // 벚꽃 밀짚모자 (봄 옷): 넓은 챙과 분홍 띠, 벚꽃 한 송이
+      c.fillStyle = '#f2d894'; c.strokeStyle = '#b8964a'; c.lineWidth = 1.3 * scale;
+      c.beginPath(); c.roundRect(bx - 19 * scale, cry + 1 * scale, 38 * scale, 5 * scale, 2.5 * scale); c.fill(); c.stroke();
+      c.beginPath(); c.roundRect(bx - 11 * scale, cry - 9 * scale, 22 * scale, 11 * scale, 6 * scale); c.fill(); c.stroke();
+      c.fillStyle = '#f58ab0'; c.fillRect(bx - 11 * scale, cry - 1.5 * scale, 22 * scale, 3 * scale);
+      c.fillStyle = '#ffd0e0'; for (let i = 0; i < 5; i++) { const a = (i * Math.PI * 2) / 5; c.beginPath(); c.arc(bx + 8 * scale + Math.cos(a) * 2.6 * scale, cry - 1 * scale + Math.sin(a) * 2.6 * scale, 2 * scale, 0, Math.PI * 2); c.fill(); }
+    } else if (hatPart === 9) {
+      // 조개 머리띠 (여름 옷): 물빛 띠 위의 부채꼴 조개
+      c.strokeStyle = '#58c0d8'; c.lineWidth = 2.6 * scale;
+      c.beginPath(); c.arc(bx, cry + 6 * scale, 14 * scale, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
+      c.fillStyle = '#fff0e0'; c.strokeStyle = '#e0a888'; c.lineWidth = 1.2 * scale;
+      c.beginPath(); c.moveTo(bx + 7 * scale, cry - 3 * scale); c.arc(bx + 7 * scale, cry - 3 * scale, 6.5 * scale, Math.PI * 1.1, Math.PI * 1.9); c.closePath(); c.fill(); c.stroke();
+      for (const a of [1.3, 1.5, 1.7]) { c.beginPath(); c.moveTo(bx + 7 * scale, cry - 3 * scale); c.lineTo(bx + 7 * scale + Math.cos(Math.PI * a) * 6 * scale, cry - 3 * scale + Math.sin(Math.PI * a) * 6 * scale); c.stroke(); }
+    } else if (hatPart === 10) {
+      // 도토리 모자 (가을 옷): 비늘 무늬 깍정이와 꼭지
+      c.fillStyle = '#9a6a38'; c.strokeStyle = '#5e3c1a'; c.lineWidth = 1.4 * scale;
+      c.beginPath(); c.arc(bx, cry + 2 * scale, 13 * scale, Math.PI, Math.PI * 2); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = '#7a4e24'; c.lineWidth = 1 * scale;
+      for (const ox of [-7, 0, 7]) { c.beginPath(); c.arc(bx + ox * scale, cry - 3 * scale, 3.4 * scale, 0, Math.PI); c.stroke(); }
+      c.strokeStyle = '#5e3c1a'; c.lineWidth = 2 * scale; c.beginPath(); c.moveTo(bx, cry - 11 * scale); c.lineTo(bx + 2 * scale, cry - 16 * scale); c.stroke();
+    } else if (hatPart === 11) {
+      // 털방울 모자 (겨울 옷): 하늘빛 털모자와 흰 방울
+      c.fillStyle = '#7ab4e8'; c.strokeStyle = '#3e6ea8'; c.lineWidth = 1.4 * scale;
+      c.beginPath(); c.arc(bx, cry + 2 * scale, 12.5 * scale, Math.PI, Math.PI * 2); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#ffffff'; c.strokeStyle = '#c8d8ea';
+      c.beginPath(); c.roundRect(bx - 14 * scale, cry - 1 * scale, 28 * scale, 5.5 * scale, 2.7 * scale); c.fill(); c.stroke();
+      c.beginPath(); c.arc(bx, cry - 13 * scale, 4.6 * scale, 0, Math.PI * 2); c.fill(); c.stroke();
     }
   }
 
@@ -10150,6 +10624,8 @@
     mmCtx.fillStyle = musicAlert() ? '#ffb41e' : '#52a8d4'; mmCtx.beginPath(); mmCtx.arc((musician.x / (MAP_W * TILE)) * mmCanvas.width, (musician.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill();
     // 북쪽 설산 나뭇잎 박물관의 박물관지기 솔: 알릴 일이 있으면 금빛, 아니면 솔잎빛 점
     mmCtx.fillStyle = journalKeeperAlert() ? '#ffb41e' : '#5a8a5a'; mmCtx.beginPath(); mmCtx.arc((sol.x / (MAP_W * TILE)) * mmCanvas.width, (sol.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill();
+    // 온천 손님 산장의 산장지기 다래: 알릴 일이 있으면 금빛, 아니면 단풍빛 점
+    mmCtx.fillStyle = decorKeeperAlert() ? '#ffb41e' : '#c8643c'; mmCtx.beginPath(); mmCtx.arc((darae.x / (MAP_W * TILE)) * mmCanvas.width, (darae.y / (MAP_H * TILE)) * mmCanvas.height, 3, 0, Math.PI * 2); mmCtx.fill();
     // 원격 접속 플레이어 (청록 점 + 흰 테두리, 데스크톱 미니맵과 일치)
     for (const r of remotes.values()) {
       if (r.simulated && !showDemoVisitors) continue;
@@ -10228,6 +10704,9 @@
     } else if (params.get('open') === 'story') {
       // ?open=story (수첩의 주민 탭), &at=guide|request|turn|gift|bday|house|visitor|shop|look
       storyOpenAtStart(params.get('at'));
+    } else if (params.get('open') === 'decor') {
+      // ?open=decor (수첩의 꾸미기 탭), &at=new|rate|lodge|pick|room|empty|flower|garden|outfit|worn|door
+      decorOpenAtStart(params.get('at'));
     } else if (params.get('open') === 'adventure') {
       // ?open=adventure (수첩의 모험 탭), &at=new|trip|camp|result|fail|star|beach|craft|items
       advOpenAtStart(params.get('at'));
@@ -10324,7 +10803,19 @@
         hand: storyHand, guide: storyGuide, carry: storyCarry, event: storyEvent, song: storySong, enterHome: storyEnterHome,
         room: () => visitRoom, visitor: () => storyVis, marks: () => storyMarks, looks: () => storyLooks, nearVisitor: storyNearVisitor,
         door: storyDoor, placed: storyPlaced, addFriend: storyAddFriend, tabHtml: storyTabHtml, tabClick: storyTabClick, line: storyLine,
-        shift: (ms) => { advNowShift += ms; }, rows: storyRows, hostHit: storyHostHit, rugAt: () => { const { ox, oy } = roomOrigin(); return [ox + 5 * ROOM_TILE, oy + (ROOM_H - 0.5) * ROOM_TILE]; },
+        shift: (ms) => { advNowShift += ms; }, rows: storyRows, hostHit: storyHostHit, rugAt: () => { const { ox, oy } = roomOrigin(); return roomToScreen(ox + 5 * ROOM_TILE, oy + (ROOM_H - 0.5) * ROOM_TILE); },
+      },
+      // 꾸미기와 벨 쓸 곳 (섬 평가 · 손님 숙소 · 꽃 교배 · 계절 옷)
+      LG, darae,
+      decor: {
+        state: () => decor, set: (raw) => { const f = LG.normalizeFull(raw); decor = f.state; for (const id of f.refund) if (id in ownedIndoor) ownedIndoor[id]++; },
+        view: () => decorView, ctx: decorCtx, day: decorDay, act: decorAct, open: decorOpen, apply: decorApply, worn: decorWorn, tend: decorTend,
+        nearKeeper: decorNearKeeper, nearDoor: decorNearDoor, talk: decorTalkKeeper, door: decorDoor, enterRoom: decorEnterRoom, room: () => lodgeRoom,
+        roomClick: decorRoomClick, tabHtml: decorTabHtml, model: () => LG.tabModel(decor, decorView, decorCtx()), openAtStart: decorOpenAtStart,
+        partAllowed, roomView, guestAt: () => roomToScreen(roomOrigin().ox + LG.GUEST_AT[0] * ROOM_TILE, roomOrigin().oy + (LG.GUEST_AT[1] - 0.5) * ROOM_TILE),
+        tileAt: (gx, gy) => roomToScreen(roomOrigin().ox + (gx + 0.5) * ROOM_TILE, roomOrigin().oy + (gy + 0.5) * ROOM_TILE),
+        alert: decorKeeperAlert, tick: decorTick, brush: (id) => { indoorBrush = id; }, pickFlower: (id) => { selectedFlower = id; }, roomTheme: roomThemeSet,
+        furnIds: FURNITURE_TYPES.map(f => f.id), flowerIds: FLOWERS.map(f => f.id),
       },
       // 성장 엔딩·앨범 · 콘테스트 라이벌
       LE, LR,

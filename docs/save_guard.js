@@ -23,6 +23,7 @@
   const LN = node ? require('./starnight.js') : root.LeafStar;
   const LK = node ? require('./craft.js') : root.LeafCraft;
   const LT = node ? require('./story.js') : root.LeafStory;
+  const LG = node ? require('./decor.js') : root.LeafDecor;
 
   const KEY = 'leaf_island_save_v2';
   /** 지난 정상 저장 한 벌: { v, at, text } */
@@ -95,6 +96,8 @@
     if (!keptAsWritten(data.stars, LN.normalize(data.stars))) out.push('별똥별 기록');
     if (!keptAsWritten(data.craft, LK.normalize(data.craft))) out.push('재료와 도시락');
     if (!keptAsWritten(data.story, LT.normalize(data.story))) out.push('주민 이야기');
+    // 꾸미기(섬 평가 · 손님 숙소 · 꽃 교배 · 계절 옷): 숙소에 놓은 가구가 여기에 적혀 있다.
+    if (!keptAsWritten(data.decor, LG.normalize(data.decor))) out.push('꾸미기와 손님 숙소');
     const g = data.growth;
     if (isObj(g)) {
       if (!keptAsWritten(g.run, LE.normalizeRun(g.run))) out.push('발표회 진행 상태');
@@ -484,6 +487,7 @@
     // 저장이라면 육성 기록과 벨이 있다.
     if (!isObj(save.growth) || !(typeof save.bells === 'number' && Number.isFinite(save.bells))) return fail('notgame');
     if (isObj(save.story) && typeof save.story.ver === 'number' && save.story.ver > 1) return fail('newer');
+    if (isObj(save.decor) && typeof save.decor.ver === 'number' && save.decor.ver > 1) return fail('newer');
     const parts = damagedParts(save);
     if (parts.length) return fail('damaged', `: ${parts.join(' · ')}`);
     const text = JSON.stringify(save);

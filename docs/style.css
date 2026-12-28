@@ -646,12 +646,17 @@ html, body {
   margin: 5px 0;
   font-size: 12.5px;
   font-style: italic;
+  /* 띄어쓰기 없는 긴 소개 글도 카드 안에서 줄을 바꾼다 */
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .passport-meta {
   font-size: 11.8px;
   opacity: 0.9;
   margin-top: 2px;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .part-group {
@@ -2211,9 +2216,12 @@ body.music-playing .museum-teaser {
   margin-bottom: 10px;
 }
 .journal-tab {
-  flex: 1 1 0;
+  /* 탭이 일곱 개: 글이 긴 탭이 조금 더 넓게 */
+  flex: 1 1 auto;
   min-width: 0;
   white-space: nowrap;
+  padding-left: 8px;
+  padding-right: 8px;
 }
 .journal-tab .short {
   display: none;
@@ -2926,6 +2934,36 @@ body.music-playing .museum-teaser {
 .story-week .day.off { opacity: 0.5; }
 .story-week .day.today { border-color: #6ab86a; background: #eefbe6; }
 .story-visit { margin: 6px 0 2px; font-size: 13px; color: #4a3a28; }
+/* ---- 수첩의 꾸미기 탭 (섬 평가 · 손님 숙소 · 꽃 교배 · 계절 옷) ---- */
+.decor-views { display: flex; gap: 6px; margin-bottom: 8px; }
+.decor-views .pill-btn { flex: 1 1 0; min-width: 0; min-height: 40px; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+.decor-say { background: #fff6ea; border: 1.5px solid #ecc9a0; border-radius: 12px; padding: 7px 11px; margin-bottom: 6px; color: #4a3a28; }
+.decor-say b { font-size: 13px; color: #a8542c; }
+.decor-say p { margin: 2px 0 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.decor-text { margin: 3px 0; font-size: 13px; color: #4a3a28; overflow-wrap: anywhere; }
+.decor-text.flash { background: #eefbe6; border: 1.5px solid #a8d89a; border-radius: 10px; padding: 6px 10px; }
+.decor-stars { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 4px 0 6px; font-size: 13px; color: #4a3a28; }
+.decor-stars .stars { font-size: 22px; letter-spacing: 2px; color: #f0a820; }
+.decor-stars .today { color: #8a6a3a; }
+.decor-bar { display: grid; grid-template-columns: 74px 1fr 44px; align-items: center; gap: 2px 8px; margin: 3px 0; font-size: 12.5px; color: #4a3a28; }
+.decor-bar .num { text-align: right; font-variant-numeric: tabular-nums; }
+.decor-bar .how { grid-column: 1 / -1; font-size: 11.5px; color: #8a6a3a; overflow-wrap: anywhere; }
+.decor-row { display: flex; align-items: center; gap: 8px; background: #fffdf6; border: 1.5px solid #e6dcc4; border-radius: 10px; padding: 6px 9px; margin: 4px 0; font-size: 12.5px; color: #4a3a28; }
+.decor-row.off { background: #f6f4ee; }
+.decor-row .main { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.decor-row .main b { font-size: 13.5px; }
+.decor-row .sub, .decor-btn .sub { color: #8a6a3a; font-size: 12px; overflow-wrap: anywhere; }
+.decor-row .dot { flex: 0 0 auto; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid rgba(60,40,20,0.35); }
+.decor-row .pill-btn, .decor-btn .pill-btn { flex: 0 0 auto; min-height: 40px; }
+.decor-btn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 5px 0; }
+.lodge-row { flex-wrap: wrap; }
+@media (max-width: 920px) {
+  .journal-tabs { gap: 4px; }
+  .decor-views { gap: 4px; }
+  .decor-views .pill-btn { font-size: 13px; }
+  .decor-row { flex-wrap: wrap; }
+  .decor-row .pill-btn { margin-left: auto; }
+}
 /* 저장 가져오기: 지금의 저장과 가져올 저장을 나란히 */
 .save-compare {
   width: 100%;
@@ -3798,4 +3836,8 @@ body.music-playing .museum-teaser {
   .bottom-hud > .tool-dock {
     flex: none;
   }
+}
+/* 가로로 든 휴대폰의 방: 아래 줄이 방을 반 넘게 가리지 않게 낮추고, 넘치는 가구 단추는 아래로 밀어서 본다 */
+@media (max-width: 920px) and (max-height: 520px) {
+  #indoorDock { max-height: 136px; overflow-y: auto; overscroll-behavior: contain; }
 }
