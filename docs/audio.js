@@ -13,6 +13,15 @@ class LeafAudio {
     // 지금 내는 효과음의 크기 배율 (멀리서 들리는 투기장 소리는 작게)
     this.sfxVol = 1;
     this.noiseBuf = null;
+    // 설정의 소리 크기 (0 ~ 1): 배경음악과 효과음이 저마다의 길(bus)로 나간다
+    this.musicLevel = 1;
+    this.sfxLevel = 1;
+    this.inMusic = false;
+    this.busMusic = null;
+    this.busSfx = null;
+    // 비 오는 날의 잔잔한 빗소리 (효과음 길로 나간다)
+    this.rainOn = false;
+    this.rain = null;
 
     const unlock = () => {
       if (!this.started) this.start();
@@ -45,12 +54,66 @@ class LeafAudio {
       this.timer = setTimeout(tick, this.indoors ? 540 : 460);
     };
     tick();
+    this.rainSync();
   }
 
   toggleMute() {
-    this.muted = !this.muted;
+    this.setMuted(!this.muted);
     if (!this.muted && !this.started) this.start();
     return this.muted;
+  }
+
+  /** 설정에서 읽은 '모두 끄기'를 그대로 적용한다 (소리 장치는 처음 누를 때 켜진다). */
+  setMuted(m) {
+    this.muted = !!m;
+    this.rainSync();
+  }
+
+  /** 지금 내는 소리가 나갈 길: 배경음악이면 음악 길, 아니면 효과음 길 */
+  out() {
+    const ac = this.ctx;
+    if (!this.busMusic) {
+      this.busMusic = ac.createGain(); this.busSfx = ac.createGain();
+      this.busMusic.gain.value = this.musicLevel; this.busSfx.gain.value = this.sfxLevel;
+      this.busMusic.connect(ac.destination); this.busSfx.connect(ac.destination);
+    }
+    return this.inMusic ? this.busMusic : this.busSfx;
+  }
+
+  /** 설정의 소리 크기 (저마다 0 ~ 1) */
+  setLevels(music, sfx) {
+    this.musicLevel = Math.max(0, Math.min(1, Number(music) || 0));
+    this.sfxLevel = Math.max(0, Math.min(1, Number(sfx) || 0));
+    if (this.busMusic) { this.busMusic.gain.value = this.musicLevel; this.busSfx.gain.value = this.sfxLevel; }
+    this.rainSync();
+  }
+
+  setRain(on) {
+    this.rainOn = !!on;
+    this.rainSync();
+  }
+
+  /** 빗소리를 켜거나 끈다: 비 오는 날 · 밖 · 소리가 켜져 있을 때만 난다. */
+  rainSync() {
+    const want = this.rainOn && !this.muted && this.sfxLevel > 0 && this.started && !!this.ctx;
+    if (want && !this.rain) {
+      const ac = this.ctx, len = Math.floor(ac.sampleRate * 2);
+      const buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+      const filter = ac.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.value = 2600; filter.Q.value = 0.6;
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.0001, ac.currentTime);
+      gain.gain.linearRampToValueAtTime(0.045, ac.currentTime + 1.5);
+      const was = this.inMusic; this.inMusic = false;
+      src.connect(filter); filter.connect(gain); gain.connect(this.out());
+      this.inMusic = was;
+      src.start();
+      this.rain = { src, gain };
+    } else if (!want && this.rain) {
+      try { this.rain.src.stop(); } catch (_) { /* 이미 멈췄다 */ }
+      this.rain = null;
+    }
   }
 
   setSeason(s) {
@@ -95,7 +158,7 @@ class LeafAudio {
     gain.gain.linearRampToValueAtTime(vol * this.sfxVol, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(this.out());
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }
@@ -114,7 +177,7 @@ class LeafAudio {
     gain.gain.linearRampToValueAtTime(vol * this.sfxVol, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(this.out());
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }
@@ -144,7 +207,7 @@ class LeafAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(this.out());
     src.start(now, Math.random() * 0.5);
     src.stop(now + dur + 0.03);
   }
@@ -154,12 +217,14 @@ class LeafAudio {
     const i = this.step % 16;
     this.step++;
     const note = m[i];
+    this.inMusic = true;
     if (note > 0) {
       this.playTone(note, 0.38, this.indoors ? 0.045 : 0.055, this.indoors ? 'triangle' : 'sine');
     }
     if (i % 2 === 0) {
       this.playTone(b[Math.floor(i / 4)], 0.52, 0.032, 'sine');
     }
+    this.inMusic = false;
   }
 
   /**
@@ -221,7 +286,7 @@ class LeafAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(this.out());
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }
@@ -246,7 +311,7 @@ class LeafAudio {
     gain.gain.setValueAtTime(vol * this.sfxVol, now + dur * 0.55);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(this.out());
     osc.start(now);
     lfo.start(now);
     osc.stop(now + dur + 0.02);

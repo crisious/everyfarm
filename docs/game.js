@@ -25,6 +25,7 @@
   const LT = window.LeafStory;
   const LG = window.LeafDecor;
   const LF = window.LeafFriends;
+  const LY = window.LeafSeasons;
   const MAP_W = 68;
   const MAP_H = 54;
   const VOX = 18;
@@ -347,7 +348,27 @@
   const butterflies = BUG_SPOTS.map(([bx, by, phase, color], i) => ({
     x: bx * TILE, y: by * TILE, hx: bx * TILE, hy: by * TILE, phase, color,
     name: B.BUGS[i].name, price: B.BUGS[i].price, rarity: B.BUGS[i].rarity, hidden: 0,
+    base: { name: B.BUGS[i].name, price: B.BUGS[i].price, rarity: B.BUGS[i].rarity, color }, off: false, only: -1,
   }));
+  // 계절 도감의 채집 친구 가운데 한 곳에만 따로 나오는 것 (봄 · 여름 · 가을에 하나씩. 그 계절이 아니면 off)
+  LY.DATA.species.forEach((sp) => {
+    if (sp.kind !== 1 || !sp.at) return;
+    butterflies.push({
+      x: sp.at[0] * TILE, y: sp.at[1] * TILE, hx: sp.at[0] * TILE, hy: sp.at[1] * TILE, phase: sp.at[2], color: sp.color,
+      name: sp.name, price: sp.price, rarity: sp.rarity, hidden: 0,
+      base: { name: sp.name, price: sp.price, rarity: sp.rarity, color: sp.color }, off: true, only: sp.season,
+    });
+  });
+  /** 지금 섬의 계절에 맞게 잠자리채로 잡을 것을 차린다: 겨울에는 나비 자리에 겨울 친구가, 다른 계절에는 그 계절의 친구가 한 곳에 나온다. */
+  function netRefresh(season) {
+    const slots = LY.netSlots(season);
+    butterflies.forEach((b, i) => {
+      const sp = i < slots.length && slots[i] >= 0 ? LY.DATA.species[slots[i]] : null;
+      const src = sp || b.base;
+      b.name = src.name; b.price = src.price; b.rarity = src.rarity; b.color = src.color;
+      b.off = b.only >= 0 ? b.only !== season : (season === 3 && !sp);
+    });
+  }
 
   const villagers = [
     {
@@ -519,6 +540,7 @@
   const ITEM_BASE_PRICE = new Map();
   B.FISH.forEach(pool => pool.forEach(f => ITEM_BASE_PRICE.set(f.name, f.price)));
   B.BUGS.forEach(b => ITEM_BASE_PRICE.set(b.name, b.price));
+  LY.DATA.species.forEach(sp => ITEM_BASE_PRICE.set(sp.name, sp.price));
   for (let c = 0; c < 4; c++) for (let q = 0; q < 3; q++) ITEM_BASE_PRICE.set(B.cropItemName(c, q), B.cropPrice(c, q));
   Object.values(FRUIT_INFO).forEach(([name, price]) => ITEM_BASE_PRICE.set(name, price));
   ITEM_BASE_PRICE.set(B.BOUQUET_NAME, B.BOUQUET_PRICE);
@@ -1087,12 +1109,38 @@
   let indoorBrush = 'plant';
   let hoverRoomTile = null;
 
-  let seasonIdx = 0; // Spring Cherry Blossom Festival!
+  // ---- 편의 설정: 기기에 따로 저장한다 (섬의 저장과 섞이지 않는다. 규칙은 seasons.js) ----
+  const SETTINGS_KEY = 'leaf_island_settings';
+  function settingsRead() {
+    try { return LY.parseSettings(saveStore ? saveStore.getItem(SETTINGS_KEY) : null); } catch (_) { return LY.defaultSettings(); }
+  }
+  let settings = settingsRead();
+  // 계절 도감 · 명절 기념품 (섬의 저장에 든다)
+  let seasons = LY.normalize(saved?.seasons);
+  /** 함께 있는 방의 계절 (없으면 -1). 메모리에만 둔다: 방이 내 설정을 바꾸지 못한다. */
+  let roomSeason = -1;
+  /** 보낸 사람 → 그 사람의 계절 소식을 마지막으로 받은 때 */
+  const roomSeasonAt = new Map();
+  // 지금 섬에 보이는 계절: 방의 계절 → 손으로 고른 계절 → 달력의 계절
+  let seasonIdx = LY.seasonFor(settings.season, LY.clampDay(LD.dayNo(Date.now(), journalTzMin())));
+  netRefresh(seasonIdx);
+  audio.setSeason(SEASONS[seasonIdx].id);
+  audio.setMuted(settings.mute);
+  audio.setLevels(LY.volume(settings.music, false), LY.volume(settings.sfx, false));
+  /** 켤 때의 인사: [축제 소식, 데모 방문객 하늘의 말] — 계절마다 */
+  const SEASON_HELLO = [
+    ['봄 벚꽃 축제가 열렸어요! 내 집 꾸미기도 해 보세요!', '벚꽃 축제 정말 예쁘다! 같이 폭죽 볼래?'],
+    ['여름 불꽃놀이 축제가 열렸어요! 내 집 꾸미기도 해 보세요!', '불꽃놀이 축제다! 같이 폭죽 볼래?'],
+    ['가을 단풍 수확제가 열렸어요! 내 집 꾸미기도 해 보세요!', '단풍이 정말 곱다! 같이 폭죽 볼래?'],
+    ['겨울 눈꽃 별빛 축제가 열렸어요! 내 집 꾸미기도 해 보세요!', '눈꽃 축제 정말 예쁘다! 같이 폭죽 볼래?'],
+  ];
+  // 내 캐릭터의 첫 말풍선도 오늘의 계절에 맞춘다 (예전에는 늘 봄 인사였다).
+  player.bubble.text = ['벚꽃 축제 중인 나뭇잎 섬에 어서 와!', '불꽃 축제 중인 나뭇잎 섬에 어서 와!', '단풍이 물든 나뭇잎 섬에 어서 와!', '눈꽃이 내리는 나뭇잎 섬에 어서 와!'][seasonIdx];
   let timeIdx = 1;
   let activeTool = 0;
   let selectedFlower = 'tulip_red';
   let selectedFurn = 'bench';
-  let showDemoVisitors = true;
+  let showDemoVisitors = settings.demo;
   let fishing = null;
   let drops = [];
   let particles = [];
@@ -1108,6 +1156,7 @@
     if (saveDisabled || saveHold) return;
     // 같은 저장을 쓰는 다른 탭이 오늘 받은 시세 덤을 내 장부에도 옮겨 적은 뒤에 적는다 (덤을 받은 기록이 지워지지 않게).
     friendsSync();
+    seasonsSync();
     try {
       // 아직 다시 자라는 중인 밭과 나무만 적어 둔다.
       const now = Date.now();
@@ -1127,7 +1176,7 @@
         name: player.name, shirt: player.shirt, hat: player.hat,
         bodyStyle: player.bodyStyle, facePart: player.facePart, backPart: player.backPart, scarfStyle: player.scarfStyle,
         profile, bells, inventory, ownedFurn, ownedIndoor, house, growth, farm, treeTimers,
-        placedFurniture, plantedFlowers, journal, album, explore, stars, craft: craftBox, story, decor, friends,
+        placedFurniture, plantedFlowers, journal, album, explore, stars, craft: craftBox, story, decor, friends, seasons,
       }));
     } catch (_) {
       // 저장하지 못한 것을 한 번은 알린다 (저장 공간이 꽉 찼거나 막혀 있을 때).
@@ -1144,7 +1193,7 @@
     id: 'demo_hana', name: '하늘', x: (VOX + 17.5) * TILE, y: (VOY + 14.3) * TILE, tx: (VOX + 17.5) * TILE, ty: (VOY + 14.3) * TILE,
     fx: -1, fy: -0.2, walk: 0, skin: '#ffe4cc', hair: '#48342e', shirt: '#ee7e86',
     hat: 1, bodyStyle: 1, facePart: 3, backPart: 4, scarfStyle: 2,
-    bubble: { text: '벚꽃 축제 정말 예쁘다! 같이 폭죽 볼래?', t: 12 }, emote: { kind: 'wave', t: 8 }, simulated: true, wait: 5.5,
+    bubble: { text: SEASON_HELLO[seasonIdx][1], t: 12 }, emote: { kind: 'wave', t: 8 }, simulated: true, wait: 5.5,
   });
   remotes.set('demo_minsu', {
     id: 'demo_minsu', name: '민수', x: (VOX + 13.0) * TILE, y: (VOY + 9.4) * TILE, tx: (VOX + 13.0) * TILE, ty: (VOY + 9.4) * TILE,
@@ -1452,8 +1501,8 @@
     chatLogEl.scrollTop = chatLogEl.scrollHeight;
     foldChatArrived();
   }
-  addChat('축제', '봄 벚꽃 축제가 열렸어요! 내 집 꾸미기도 해 보세요!', true);
-  addChat('하늘', '벚꽃 축제 정말 예쁘다! 같이 폭죽 볼래?');
+  addChat('축제', SEASON_HELLO[seasonIdx][0], true);
+  addChat('하늘', SEASON_HELLO[seasonIdx][1]);
   addChat('밤토리', '오늘 바람이 참 포근하네, 도토리!');
 
   function updateStatusHud() {
@@ -1468,7 +1517,7 @@
     document.getElementById('bellsLabel').textContent = `${bells.toLocaleString()} 벨`;
     updateCondChip();
     // 별똥별 밤의 밤 시간에는 하늘이 실제로 밤이므로, '시간' 버튼의 겉모습 시간대 대신 별똥별 밤이라고 적는다.
-    document.getElementById('timeLabel').textContent = advSkyLabel() || TIMES[timeIdx].label;
+    document.getElementById('timeLabel').textContent = advSkyLabel() || weatherSkyLabel() || TIMES[timeIdx].label;
     const reg = regionAt(player.x, player.y);
     const rp = document.getElementById('regionPill');
     if (rp) {
@@ -1539,6 +1588,7 @@
     fishing = null;
     player.walkTarget = null;
     audio.setIndoors(isIndoors);
+    weatherSync();
     audio.playSfx('door');
     if (isIndoors) {
       indoorX = 5.0; indoorY = 6.2; roomPan = null;
@@ -1574,17 +1624,236 @@
     updateStatusHud();
   }
 
-  function setSeason(idx, broadcast = true) {
-    const si = Math.floor(Number(idx));
-    if (!Number.isFinite(si) || si < 0 || si >= SEASONS.length) return;
-    seasonIdx = si;
+  // ---- 계절: 달력대로 · 손으로 고르기 · 방의 계절 (규칙은 seasons.js, 설계는 PLAN_SEASONS.md 4) ----
+  function seasonsDay() { return LY.clampDay(LD.dayNo(advNow(), journalTzMin())); }
+  /** 내 섬의 계절 (방과 상관없이): 손으로 골랐으면 그 계절, 아니면 오늘 날짜의 계절 */
+  function seasonOwn() { return LY.seasonFor(settings.season, seasonsDay()); }
+  /** seasonIdx 가 바뀐 뒤 화면 · 음악 · 잡을 것을 맞춘다. announce 면 예전처럼 축제가 시작됐다고 알린다. */
+  function seasonShow(announce) {
     const s = SEASONS[seasonIdx];
+    netRefresh(seasonIdx);
     audio.setSeason(s.id);
+    weatherSync();
+    updateStatusHud();
+    if (announce) {
+      audio.playSfx('fanfare');
+      showToast(`${s.name}이(가) 시작되었어요!`);
+      addChat('축제', `${s.name} - ${s.desc}`, true);
+    }
+    refreshFestivalModalIfOpen(); refreshQuestModalIfOpen(); refreshJournalModalIfOpen(); settingsRefresh();
+  }
+  /** 계절을 고른다: 0 달력대로 · 1~4 손으로 고른 계절. 기기 설정에 남기고, 방에 있으면 지금처럼 모두에게 알린다. */
+  function seasonPick(mode) {
+    const m = Math.floor(Number(mode));
+    if (!Number.isFinite(m) || m < 0 || m > LY.MODE_MAX) return;
+    settings.season = m;
+    settingsSave();
+    seasonIdx = seasonOwn();
+    // 방에 있으면 예전처럼 모두에게 알린다 (혼자일 때는 받을 사람이 없다).
+    // 손님이 고르면 방의 계절이 되고, 방장이 고르면 방장의 섬 계절이 곧 방의 계절이다 (달력대로면 달력을 따라 넘어간다).
+    roomSeason = mp.role === 'client' ? seasonIdx : -1;
+    mp.broadcast({ type: 'season', seasonIdx });
+    seasonShow(true);
+    addChat(LY.UI.who, (m === 0 ? LY.UI.pickCalendar : LY.UI.pickHand) + SEASONS[seasonIdx].name, true);
+  }
+  /** 예전 이름 그대로: 계절 번호(0~3)를 손으로 고른다. */
+  function setSeason(idx) { seasonPick(Math.floor(Number(idx)) + 1); }
+  /** 방에서 온 계절 소식: 방에 있는 동안만 그 계절을 보여 준다. 내 설정은 건드리지 않는다. */
+  function seasonRoom(si, who) {
+    const now = Date.now();
+    if (!LY.roomSeasonOk(si, roomSeasonAt.get(who) || 0, now)) return;
+    roomSeasonAt.set(who, now);
+    roomSeason = si;
+    if (seasonIdx === si) return;
+    seasonIdx = si;
+    seasonShow(true);
+  }
+  /** 방에서 나왔다: 방의 계절을 잊고 내 섬의 계절로 돌아온다. */
+  function seasonRoomLeave() {
+    roomSeasonAt.clear();
+    const had = roomSeason >= 0;
+    roomSeason = -1;
+    const own = seasonOwn();
+    if (own === seasonIdx) return;
+    seasonIdx = own;
+    seasonShow(false);
+    if (had) addChat(LY.UI.who, LY.UI.roomLeft + SEASONS[own].name, true);
+  }
+  /** 날씨: 날짜로만 정해진다. 별똥별 밤의 밤 시간에는 늘 맑다. */
+  function weatherNow() { return LY.weather(seasonsDay(), seasonIdx, advNightOpen()); }
+  /** 지금 화면에 그릴 날씨: 북쪽 설산에서는 비 오는 날에도 눈이 내린다. */
+  function weatherLook() {
+    const wx = weatherNow();
+    return wx === LY.WX_RAIN && regionAt(player.x, player.y).id === 'north' ? LY.WX_SNOW : wx;
+  }
+  function weatherSync() { audio.setRain(!isIndoors && weatherLook() === LY.WX_RAIN); }
+  /** 비 · 눈이 오는 날에는 위쪽의 시간 글이 '화창한 낮' 대신 날씨를 말한다 (맑은 날에는 빈 글). */
+  function weatherSkyLabel() {
+    const wx = weatherNow();
+    if (wx !== LY.WX_RAIN && wx !== LY.WX_SNOW) return '';
+    const l = TIMES[timeIdx].label;
+    return l.slice(0, l.indexOf(' · ') + 3) + (wx === LY.WX_RAIN ? '비 오는 ' : '눈 오는 ') + l.slice(l.lastIndexOf(' ') + 1);
+  }
+  /** 기기가 움직임을 줄이기를 바라는가 */
+  const deviceReduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  /** 움직임을 줄일 것인가 (설정: 기기 설정대로 · 줄이기 · 그대로) */
+  function motionLow() { return LY.motionReduced(settings.motion, deviceReduceMotion); }
+  function textMul() { return LY.textScale(settings.text) / 100; }
+  function settingsSave() {
+    if (saveDisabled) return;
+    try { if (saveStore) saveStore.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) { /* 적지 못해도 이번에는 그대로 쓴다 */ }
+  }
+  /** 설정을 화면 · 소리에 바로 적용한다. */
+  function settingsApply() {
+    audio.setMuted(settings.mute);
+    audio.setLevels(LY.volume(settings.music, false), LY.volume(settings.sfx, false));
+    showDemoVisitors = settings.demo;
+    const root = document.documentElement;
+    if (root && root.style && typeof root.style.setProperty === 'function') root.style.setProperty('--text-scale', String(textMul()));
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle('text-big', settings.text === 1);
+      document.body.classList.toggle('text-huge', settings.text === 2);
+    }
+    const sb = document.getElementById('btnSound');
+    if (sb) { sb.textContent = settings.mute ? '소리 OFF' : '소리 ON'; sb.classList.toggle('active', !settings.mute); }
+    const chk = document.getElementById('chkDemoVisitors');
+    if (chk) chk.checked = settings.demo;
+    weatherSync();
+  }
+  /** 같은 저장을 쓰는 다른 탭이 받은 기념품 · 도감 보상을 내 쪽에도 옮겨 적는다 (두 번 받지 못하게). */
+  function seasonsSync() {
+    if (saveDisabled) return;
+    try {
+      const raw = JSON.parse(localStorage.getItem('leaf_island_save_v2') || 'null');
+      if (raw && typeof raw === 'object' && raw.seasons) LY.merge(seasons, LY.normalize(raw.seasons));
+    } catch (_) { /* 읽지 못하면 내 것 그대로 */ }
+  }
+  /** 수집품이 가방에 들어왔다: 계절 도감의 것이면 적고, 다 채운 보상을 준다. 알림 끝에 붙일 글을 돌려준다. */
+  function seasonsDiscover(name) {
+    const i = LY.speciesIndex(name);
+    if (i < 0) return '';
+    seasonsSync();
+    const res = LY.discover(seasons, i);
+    if (res.bells > 0) bells += res.bells;
+    if (res.stamps > 0) journal.stamps = LD.addStamps(journal.stamps, res.stamps);
+    if (res.sets.length || res.all) { audio.playSfx('fanfare'); addChat(LY.UI.who, LY.discoverNote(res).replace(/^ · /, ''), true); updateStatusHud(); }
+    return LY.discoverNote(res);
+  }
+  /** 기기에 적어 둔 '그 명절의 벨을 받은 해' */
+  function seasonsDeviceGifts() { return LY.normalizeDeviceGifts(saveDeviceRead().gifts); }
+  /** 수첩의 「기념품 받기」: 그 명절의 기념품을 받는다 (그날부터 엿새 뒤까지, 해마다 한 번). 저장과 기기에 곧바로 적는다. */
+  function seasonsClaim(h) {
+    if (saveDisabled || saveHold || saveNotice) return false;
+    const day = seasonsDay();
+    seasonsSync(); // 다른 탭이 방금 받았으면 여기서는 받지 못한다
+    const dev = seasonsDeviceGifts();
+    const res = LY.claimGift(seasons, day, h, dev[h]);
+    if (!res.ok) { refreshJournalModalIfOpen(); return false; }
+    if (res.bells > 0) {
+      bells += res.bells; dev[h] = res.year;
+      try { const d = saveDeviceRead(); d.gifts = dev; saveStore.setItem(SAVE_DEVICE_KEY, JSON.stringify(d)); } catch (_) { /* 적지 못해도 저장에는 남는다 */ }
+    }
+    const text = LY.giftText(h, res);
+    addChat(LY.UI.who, text, true);
+    showToast(text, 6000);
     audio.playSfx('fanfare');
     updateStatusHud();
-    showToast(`${s.name}이(가) 시작되었어요!`);
-    addChat('축제', `${s.name} - ${s.desc}`, true);
-    if (broadcast) mp.broadcast({ type: 'season', seasonIdx });
+    saveProgress();
+    refreshJournalModalIfOpen();
+    return true;
+  }
+  // ---- 설정 창 (소리 · 글자 크기 · 움직임 · 계절 · 데모 방문객). 기기에 따로 저장한다. ----
+  function settingsModalOpen() { const m = document.getElementById('modalSettings'); return !!m && !m.classList.contains('hidden'); }
+  function openSettings() { audio.playSfx('pop'); openModal('modalSettings'); }
+  function settingsRefresh() { if (settingsModalOpen()) renderSettingsModal(); }
+  function renderSettingsModal() {
+    const U = LY.UI;
+    setText(arenaEl('settingsTitle'), U.setHead);
+    const pills = (key, names, cur) => names.map((n, i) =>
+      `<button class="pill-btn set-pill${cur === i ? ' active' : ''}" data-set="${key}" data-v="${i}" aria-pressed="${cur === i}">${esc(n)}</button>`).join('');
+    const vol = (key, label, v) => `<div class="set-row"><span class="set-label">${esc(label)}</span><span class="set-ctl">`
+      + `<button class="pill-btn set-step" data-set="${key}" data-d="-1" aria-label="${esc(label)} −"${v <= 0 ? ' disabled' : ''}>−</button>`
+      + `<span class="set-bar" role="img" aria-label="${v} / ${LY.VOL_MAX}"><i style="width:${v * 100 / LY.VOL_MAX}%"></i></span><b class="set-num">${v}</b>`
+      + `<button class="pill-btn set-step" data-set="${key}" data-d="1" aria-label="${esc(label)} +"${v >= LY.VOL_MAX ? ' disabled' : ''}>+</button></span></div>`;
+    const html = `<div class="set-row"><span class="set-label">${esc(settings.mute ? U.setMuteOn : U.setMuteOff)}</span><span class="set-ctl">`
+      + `<button class="pill-btn set-pill${settings.mute ? ' active' : ''}" data-set="mute" aria-pressed="${settings.mute}">${esc(U.setMute)}</button></span></div>`
+      + vol('music', U.setMusic, settings.music) + vol('sfx', U.setSfx, settings.sfx)
+      + `<div class="set-row"><span class="set-label">${esc(U.setText)}</span><span class="set-ctl">${pills('text', U.setTextNames, settings.text)}</span></div>`
+      + `<div class="small-note">${esc(U.setTextNote)}</div>`
+      + `<div class="set-row"><span class="set-label">${esc(U.setMotion)}</span><span class="set-ctl">${pills('motion', U.setMotionNames, settings.motion)}</span></div>`
+      + `<div class="small-note">${esc(U.setMotionNote)}</div>`
+      + `<div class="set-row"><span class="set-label">${esc(U.setSeason)}</span><span class="set-ctl">${pills('season', [U.modeCalendar].concat(SEASONS.map(x => x.name)), settings.season)}</span></div>`
+      + `<div class="small-note" id="settingsSeasonLine">${esc(LY.modeLine(settings.season, seasonsDay(), seasonIdx, roomSeason >= 0))}</div>`
+      + `<div class="small-note">${esc(U.modeNote)}</div>`
+      + `<div class="set-row"><span class="set-label">${esc(U.setDemo)}</span><span class="set-ctl">`
+      + `<button class="pill-btn set-pill${settings.demo ? ' active' : ''}" data-set="demo" aria-pressed="${settings.demo}">${esc(settings.demo ? '켜짐' : '꺼짐')}</button></span></div>`
+      + `<div class="small-note">${esc(U.setSaved)}</div>`;
+    setHtml(arenaEl('settingsBody'), html);
+  }
+  function settingsClick(e) {
+    const b = e.target && e.target.closest ? e.target.closest('[data-set]') : null;
+    if (!b || b.disabled) return;
+    const key = b.dataset.set, v = Number(b.dataset.v), d = Number(b.dataset.d);
+    if (key === 'season') { if (v !== settings.season) seasonPick(v); renderSettingsModal(); return; }
+    if (key === 'mute') settings.mute = !settings.mute;
+    else if (key === 'music' || key === 'sfx') settings[key] = Math.max(0, Math.min(LY.VOL_MAX, settings[key] + (d < 0 ? -1 : 1)));
+    else if (key === 'text' && v >= 0 && v < LY.TEXT_SIZES) settings.text = v;
+    else if (key === 'motion' && v >= 0 && v < LY.MOTION_MODES) settings.motion = v;
+    else if (key === 'demo') settings.demo = !settings.demo;
+    else return;
+    settingsSave();
+    settingsApply();
+    audio.playSfx('pop');
+    updateStatusHud();
+    renderSettingsModal();
+  }
+  let seasonsClock = 0, seasonsWx = -1;
+  // 이번에 켠 동안 이미 알린 것 (저장에는 적지 않는다: 안내만으로 저장이 바뀌지 않게)
+  let seasonsHolDay = 0, seasonsGiftDay = 0, seasonsWxTold = -1;
+  // 배치 7 전의 저장(계절 칸이 없다)을 이 기기에서 처음 열었으면, 계절이 달력을 따른다고 한 번 알려 준다.
+  // (첫 저장부터는 계절 칸이 생기므로 다시 나오지 않는다. 다른 알림을 가리지 않게 켜고 몇 초 뒤, 알림이 비었을 때 띄운다.)
+  let seasonsIntroDue = !!saved && !(saved.seasons && typeof saved.seasons === 'object');
+  let seasonsIntroWait = 6;
+  /** 1초에 한 번: 달력이 넘어갔는지, 알릴 소식이 있는지 본다. 저장은 건드리지 않는다. */
+  function seasonsTick(dt) {
+    seasonsClock -= dt;
+    if (seasonsClock > 0) return;
+    seasonsClock = 1;
+    const day = seasonsDay();
+    // 방이 이미 끝났는데 방의 계절이 남아 있으면 내 섬의 계절로 돌아온다.
+    if (roomSeason >= 0 && mp.role === 'solo') seasonRoomLeave();
+    // 달력의 계절이 넘어갔다 (방의 계절을 따르는 중이 아닐 때)
+    if (roomSeason < 0 && seasonOwn() !== seasonIdx) {
+      seasonIdx = seasonOwn();
+      seasonShow(false);
+      const text = LY.UI.turned + SEASONS[seasonIdx].name;
+      addChat(LY.UI.who, text, true); showToast(text, 5200);
+      if (mp.role === 'host') mp.broadcast({ type: 'season', seasonIdx });
+    }
+    const wx = weatherLook();
+    if (wx !== seasonsWx) { seasonsWx = wx; weatherSync(); updateStatusHud(); }
+    if (saveDisabled) return;
+    if (seasonsIntroDue && --seasonsIntroWait <= 0 && toastEl.classList.contains('hidden') && !isModalOpen()) {
+      seasonsIntroDue = false;
+      const text = `${LY.UI.intro} ${LY.UI.introNow}${SEASONS[seasonIdx].name}`;
+      addChat(LY.UI.who, text, true); showToast(text, 8000);
+    }
+    if (LY.clockOk(seasons, day)) LY.touchDay(seasons, day);
+    if (seasonsHolDay !== day) {
+      seasonsHolDay = day;
+      const hol = LY.holidayNotice(day);
+      if (hol) addChat(LY.UI.who, hol, true);
+    }
+    const sky = weatherNow();
+    if (sky !== seasonsWxTold) {
+      seasonsWxTold = sky;
+      const note = LY.weatherNotice(sky);
+      if (note) addChat(LY.UI.who, note, true);
+    }
+    if (seasonsGiftDay !== day) {
+      const note = LY.giftNotice(seasons, day);
+      if (note) { seasonsGiftDay = day; addChat(LY.UI.who, note, true); showToast(note, 7000); }
+    }
   }
 
   function spawnFirework(x, y, color) {
@@ -1648,6 +1917,8 @@
           addChat('방문', `${rname} 님이 나뭇잎 섬에 도착했어요!`, true);
           showToast(`${rname} 님이 섬에 놀러 왔어요!`);
           mp.broadcast(myAppearanceMsg('hello'));
+          // 방장은 새 손님에게 이 방(내 섬)의 계절을 한 번 알려 준다 (기존 season 소식 그대로).
+          if (mp.role === 'host') mp.broadcast({ type: 'season', seasonIdx });
         }
         updateStatusHud();
       } else if (msg.type === 'move' || msg.type === 'heartbeat') {
@@ -1715,8 +1986,8 @@
           furniture.push({ tx, ty, kind: msg.kind, net: true });
         }
       } else if (msg.type === 'season') {
-        const si = Math.floor(Number(msg.seasonIdx));
-        if (Number.isFinite(si) && si >= 0 && si < SEASONS.length) setSeason(si, false);
+        // 방의 계절: 방에 있는 동안만 보인다. 내 설정은 바뀌지 않는다 (seasonRoom 이 0~3 의 정수인지와 잦기를 본다).
+        seasonRoom(msg.seasonIdx, String(msg.senderId || msg.id || ''));
       } else if (msg.type === 'firework') {
         const fx = Number(msg.x), fy = Number(msg.y);
         if (Number.isFinite(fx) && Number.isFinite(fy) && fx >= 0 && fy >= 0 && fx <= MAP_W * TILE && fy <= MAP_H * TILE) {
@@ -1757,6 +2028,7 @@
     addChat(LF.UI.who, text, true);
     updateStatusHud();
     friendsRoomEnded();
+    seasonRoomLeave();
     multiRefresh();
   }
   /** 멀티 창의 나가기 버튼: 방에 있을 때만 보인다. */
@@ -1830,7 +2102,7 @@
       const at = inventory.findIndex(i => i.name === name);
       if (at >= 0) inventory.splice(at, 0, { name, count: 1, price }); else inventory.push({ name, count: 1, price });
     }
-    const note = journalDiscover(name);
+    const note = journalDiscover(name) + seasonsDiscover(name);
     storyGuide(2);
     saveProgress();
     return note;
@@ -1853,7 +2125,9 @@
   function landFish(f) {
     const weights = B.fishWeights(f.spot, growth.artistry, growth.stress);
     // 한 낚시터에서 오래 헛걸음하면 아직 없는 어종이 나온다 (도감의 불운 구제).
-    const fish = B.FISH[f.spot][journalMercyPick(LC.fishGroup(f.spot), weights, Math.random())];
+    // 계절 물고기: 낚아 올릴 때 한 번 더 굴려 그 계절 · 그 낚시터의 것이 대신 낚인다 (그 번은 도감의 헛걸음 수를 건드리지 않는다).
+    const seasonal = LY.fishRoll(seasonIdx, f.spot, weatherNow() !== LY.WX_CLEAR, Math.random());
+    const fish = seasonal >= 0 ? LY.DATA.species[seasonal] : B.FISH[f.spot][journalMercyPick(LC.fishGroup(f.spot), weights, Math.random())];
     const found = addItem(fish.name, fish.price);
     if (fish.rarity >= 3) storyEvent(LT.EV.LEGEND);
     const gain = practice(0);
@@ -2324,7 +2598,6 @@
       const goal = FQ.targetTotal(def);
       const can = farmClaimReady();
       const parts = FQ.partsText(def, filled);
-      const winter = def.kind === FQ.KIND.BUG && SEASONS[seasonIdx].id === 'winter';
       const state = can ? (isDeliver ? U.stateCanDeliver : U.stateReady) : U.stateNow;
       html += `<div class="quest-card${can ? ' ready' : ''}">`
         + `<div class="quest-card-head"><strong>${esc(FQ.chapterHead(q.chapter))}</strong><span class="quest-state${can ? ' ready' : ' now'}">${esc(state)}</span></div>`
@@ -2332,7 +2605,6 @@
         + `<div class="quest-line"><b>${esc(U.goal)}</b>${esc(FQ.objectiveText(def))}</div>`
         + `<div class="quest-progress">${bar(goal > 0 ? cur / goal : 0, can ? GOLD : GREEN)}<span>${cur}/${goal}</span></div>`
         + (parts ? `<div class="small-note">${esc(parts)}</div>` : '')
-        + (winter ? `<div class="small-note warn">${esc(FQ.WINTER_BUG_NOTE)}</div>` : '')
         + `<div class="quest-line gold-text"><b>${esc(U.reward)}</b>${esc(FQ.chapterReward(def))}</div>`
         + `<div class="quest-actions"><button class="pill-btn small accent" data-quest="claim"${can && inFarm ? '' : ' disabled'}>${esc(isDeliver ? U.claimDeliver : U.claim)}</button></div>`
         + '</div>';
@@ -2845,17 +3117,29 @@
     document.getElementById('festivalDesc').textContent = `${season.name} — ${season.desc}`;
     const sp = document.getElementById('seasonPicker');
     sp.innerHTML = '';
-    SEASONS.forEach((item, idx) => {
+    // 달력대로 + 네 계절. 켜진 단추 = 내가 고른 것 (방의 계절을 따르는 중이어도 내 설정을 보여 준다).
+    const pick = (label, mode) => {
       const b = document.createElement('button');
-      b.className = 'pill-btn small' + (seasonIdx === idx ? ' active' : '');
-      b.textContent = item.name;
-      b.onclick = () => { festSay = null; festFlash = null; setSeason(idx, true); renderFestivalModal(); };
+      b.className = 'pill-btn small' + (settings.season === mode ? ' active' : '');
+      b.textContent = label;
+      b.dataset.mode = String(mode);
+      b.onclick = () => { festSay = null; festFlash = null; seasonPick(mode); renderFestivalModal(); };
       sp.appendChild(b);
-    });
+    };
+    pick(LY.UI.modeCalendar, LY.MODE_CALENDAR);
+    SEASONS.forEach((item, idx) => pick(item.name, idx + 1));
+    {
+      const b = document.createElement('button');
+      b.className = 'pill-btn small';
+      b.id = 'btnFestSettings';
+      b.textContent = LY.UI.setOpen;
+      b.onclick = () => openSettings();
+      sp.appendChild(b);
+    }
     const U = FS.UI;
     setText(arenaEl('festTitle'), U.title);
     setText(arenaEl('festSeasonHead'), U.seasonHead);
-    setText(arenaEl('festSeasonInfo'), U.seasonInfo);
+    setText(arenaEl('festSeasonInfo'), `${LY.modeLine(settings.season, seasonsDay(), seasonIdx, roomSeason >= 0)} · ${U.seasonInfo}`);
     setText(arenaEl('btnLaunchFirework'), U.fireworkButton);
     setText(arenaEl('festFireworkInfo'), U.fireworkInfo);
 
@@ -3086,8 +3370,13 @@
   function festOpenAtStart(openWindow, at, seasonParam) {
     const preset = at || '';
     const wanted = parseInt(seasonParam, 10);
+    if (wanted >= 0 && wanted < SEASONS.length) {
+      // 주소로 고른 계절은 이번 화면에서만 손으로 고른 것으로 친다 (기기 설정에는 적지 않는다). 그래야 달력의 계절로 되돌아가지 않는다.
+      settings.season = wanted + 1;
+    }
     if (wanted >= 0 && wanted < SEASONS.length && wanted !== seasonIdx) {
       seasonIdx = wanted;
+      netRefresh(seasonIdx);
       audio.setSeason(SEASONS[seasonIdx].id);
     }
     const s = seasonIdx;
@@ -3479,6 +3768,7 @@
       journalTab === 4 ? advRenderKey() : 0,
       journalTab === 5 ? storyTabKey() : 0,
       journalTab === 6 ? decorTabKey() : 0,
+      journalTab === 1 ? [seasons.found, seasons.sets, seasons.all, seasons.gift, seasons.keeps, seasonsDay(), seasonIdx] : 0,
     ]);
   }
   function journalBarHtml(value, max) {
@@ -3501,10 +3791,6 @@
         + `<span class="jt-goal">${esc(t.goal)}</span>`
         + `<span class="jt-count">${d.prog[slot]}/${t.count}</span>`
         + `<span class="jt-state">${done ? esc(U.stateDone) : journalBarHtml(d.prog[slot], t.count)}</span>`;
-      // 겨울에는 나비가 숨으므로, 끝낼 방법(계절 바꾸기)을 바로 옆에 알려 준다.
-      if (taskId === LD.TASK.BUG && !done && journalWinter()) {
-        html += `<span class="jt-note">${esc(LD.WINTER_BUG_NOTE)} <button class="pill-btn small" data-journal="season">${esc(U.seasonButton)}</button></span>`;
-      }
       html += '</div>';
     });
     html += '</div>'
@@ -3559,6 +3845,8 @@
         + `<span class="jcat-prog">${esc(LC.catProgress(cat, c.state))}</span>`
         + (cat === 1 && journalWinter() ? `<span class="jcat-note">${esc(LC.WINTER_NOTE)}</span>` : '')
         + '</button>';
+      // 겨울에는 예전 나비 여덟 마리가 숨는다: 그 자리에서 계절을 고를 수 있게 한다.
+      if (cat === 1 && journalWinter()) html += `<div class="jcat-season"><span class="small-note">${esc(LY.UI.winterNet)}</span><button class="pill-btn small" data-journal="season">${esc(LD.UI.seasonButton)}</button></div>`;
       if (!open) return;
       html += '<div class="journal-sets">';
       LC.CAT_SETS[cat].forEach(si => { html += journalSetHtml(si); });
@@ -3569,7 +3857,35 @@
     html += `<div class="challenge-title section"><h3>${esc(U.setsHead)}</h3></div>`
       + `<div class="journal-sets">${journalSetHtml(LC.FULL_SET)}</div>`
       + `<div class="small-note">${esc(U.flagInfo)}</div>`;
-    return html;
+    return html + seasonsDexHtml();
+  }
+  /** 수첩 도감 탭의 아래쪽: 계절 도감 14칸과 명절 기념품 (기존 36칸과 따로 센다) */
+  function seasonsDexHtml() {
+    const U = LY.UI, day = seasonsDay();
+    let html = `<div class="challenge-title section"><h3 id="seasonsDexHead">${esc(U.dexHead)}</h3></div>`
+      + `<div class="small-note sdex-line">${esc(LY.dexHeadLine(seasons))}</div>`
+      + `<div class="small-note">${esc(U.dexNote)} ${esc(U.fishRule)}</div><div class="sdex">`;
+    for (const S of LY.dexView(seasons)) {
+      html += `<div class="sdex-season${S.done ? ' got' : ''}${S.season === seasonIdx ? ' now' : ''}">`
+        + `<div class="sdex-head"><b>${esc(S.name)}</b><span class="small-note">${esc(S.months)}</span><span class="sdex-reward">${esc(S.reward)}</span></div>`;
+      for (const r of S.rows) {
+        html += `<div class="sdex-row${r.found ? ' found' : ''}"><span class="sdex-dot" style="background:${r.found ? r.color : '#cfc8b8'}"></span>`
+          + `<span class="sdex-name">${esc(r.name)}</span><span class="sdex-tag">${esc(r.tag)}</span>`
+          + `<span class="sdex-where">${esc(r.where)}</span>`
+          + `<span class="sdex-price">${r.found ? `${esc(r.price)} · ${r.n}${esc(U.dexTimes)}` : ''}</span></div>`;
+      }
+      html += '</div>';
+    }
+    html += `</div><div class="challenge-title section"><h3>${esc(U.holHead)}</h3></div><div class="small-note">${esc(U.holNote)}</div>`;
+    if (!LY.clockOk(seasons, day)) html += `<div class="small-note warn">${esc(U.holPaused)}</div>`;
+    html += '<div class="shol">';
+    LY.holidayView(seasons, day).forEach((H, h) => {
+      html += `<div class="shol-row${H.got ? ' got' : ''}"><span class="sdex-dot" style="background:${H.got ? H.color : '#cfc8b8'}"></span>`
+        + `<span class="shol-name">${esc(H.name)}</span><span class="shol-keep">${esc(H.keep)}</span>`
+        + `<span class="shol-note">${esc(H.note)}</span><span class="shol-when">${esc(H.when)}</span>`
+        + (H.due ? `<button class="pill-btn small accent shol-claim" data-journal="gift" data-h="${h}">${esc(U.holClaim)}</button>` : '') + '</div>';
+    });
+    return html + '</div>';
   }
   function journalShopHtml() {
     const U = LD.UI;
@@ -3627,6 +3943,7 @@
     else if (act === 'visit') journalGoVisit();
     else if (act === 'buy') journalBuy(Number(b.dataset.item));
     else if (act === 'season') festOpenModal();
+    else if (act === 'gift') seasonsClaim(Number(b.dataset.h));
     else if (act === 'albumHold') endingHold();
     else if (act === 'albumLater') endingSnooze();
     else if (act === 'albumView') endingSetView(Number(b.dataset.view));
@@ -5911,7 +6228,6 @@
   const WATCH_SPOT = [ARENA_X + S.WATCH_SPOT[0], ARENA_Y + S.WATCH_SPOT[1]];
   const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   // 움직임을 줄여 달라고 설정한 기기에서는 화면 흔들림·번쩍임·집중선을 쓰지 않는다.
-  const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   // 투기장 밖에서 관전하려고 할 때의 안내 (데스크톱의 arena_app.rs 와 같은 문구)
   const ARENA_AWAY_MSG = '투기장 관전은 서쪽 사막 투기장에 가야 할 수 있어요! 미니맵이나 위쪽의 지역 이름을 눌러 투기장으로 이동해 보세요.';
 
@@ -6506,7 +6822,7 @@
       const v = arena.view;
       const live = !!v && v.kind !== VIEW_REST;
       const fx = live ? v.frame.focus[0] : 0, fy = live ? v.frame.focus[1] : 0;
-      const kick = live && !reduceMotion ? v.frame.zoomKick : 0;
+      const kick = live && !motionLow() ? v.frame.zoomKick : 0;
       // 휴대폰처럼 좁은 화면, 눕힌 휴대폰처럼 낮은 화면에서는 경기장이 다 들어오게 더 멀리서 본다
       const fit = clampNum(Math.min(W * 0.67 / 440, H / 330), 0.95, 2.5);
       let tx, ty, tz, speed;
@@ -6573,7 +6889,7 @@
 
   /** 타격 순간의 화면 흔들림 (관전 중에만) */
   function arenaShake() {
-    if (!arena.spectating || reduceMotion) return [0, 0];
+    if (!arena.spectating || motionLow()) return [0, 0];
     const v = arena.view;
     const amp = (v && v.kind !== VIEW_REST ? v.frame.shake : 0) * 0.55;
     if (amp <= 0.01) return [0, 0];
@@ -6685,7 +7001,7 @@
     scene.flagColors = view.sides.colors;
     scene.hype = fr.hype;
     scene.focus = [ARENA_X + fr.focus[0], ARENA_Y + fr.focus[1]];
-    if (!reduceMotion) {
+    if (!motionLow()) {
       scene.flashScreen = fr.flashScreen;
       if (beat && beat.kind === S.KIND.SPECIAL && fr.u < S.U_HIT) scene.speedLines = fr.zoomKick;
     }
@@ -6952,15 +7268,10 @@
 
   /** 잠자리채: 감성이 높을수록 잘 잡힌다. 놓치면 나비가 잠깐 달아난다. */
   function swingNet(rx, ry) {
-    if (SEASONS[seasonIdx].id === 'winter') {
-      audio.playSfx('pop');
-      showToast('겨울에는 나비가 모두 숨어 있어요. 다른 계절에 채집해 보세요!');
-      return;
-    }
-    const b = butterflies.find(bf => bf.hidden <= 0 && Math.hypot(bf.x - rx, bf.y - ry) < 54);
+    const b = butterflies.find(bf => !bf.off && bf.hidden <= 0 && Math.hypot(bf.x - rx, bf.y - ry) < 54);
     if (!b) {
       audio.playSfx('pop');
-      showToast('잠자리채를 휘둘렀어요! 나비 가까이에서 잡아 보세요.');
+      showToast(SEASONS[seasonIdx].id === 'winter' ? `잠자리채를 휘둘렀어요! ${LY.UI.winterNet} 가까이에서 잡아 보세요.` : '잠자리채를 휘둘렀어요! 나비 가까이에서 잡아 보세요.');
       return;
     }
     const chance = B.bugCatchChance(b.rarity, growth.artistry, growth.stress);
@@ -7130,10 +7441,9 @@
       return `${B.FISH_SPOT_NAMES[spot]} 낚시터 (Space/E) · 희귀 어종 ${pct(B.fishRareChance(spot, growth.artistry, growth.stress))}% · 입질 판정 ${B.biteWindow(spot, growth.grace).toFixed(1)}초`;
     }
     if (activeTool === 2) {
-      if (SEASONS[seasonIdx].id === 'winter') return null;
       let best = null, bestDist = 130;
       for (const b of butterflies) {
-        if (b.hidden > 0) continue;
+        if (b.off || b.hidden > 0) continue;
         const d = Math.hypot(b.x - player.x, b.y - player.y);
         if (d < bestDist) { bestDist = d; best = b; }
       }
@@ -7313,6 +7623,7 @@
       }
       if (e.code === 'KeyQ' && !e.repeat && questModalOpen()) { farmToggleQuestModal(); return; }
       if (e.code === 'KeyF' && !e.repeat && festModalOpen()) { festToggleModal(); return; }
+      if (e.code === 'KeyO' && !e.repeat && settingsModalOpen()) { audio.playSfx('pop'); closeModals(); return; }
       if (e.code === 'KeyM' && !e.repeat && musicModalOpen()) { musicToggleModal(); return; }
       // T·B: 수첩 창이 열려 있으면 같은 탭의 키는 닫고, 다른 탭의 키는 그 탭으로 바꾼다.
       if ((e.code === 'KeyT' || e.code === 'KeyB') && !e.repeat && journalModalOpen()) { journalKey(e.code === 'KeyT' ? 0 : 1); return; }
@@ -7333,6 +7644,8 @@
     if (e.code === 'KeyQ' && !e.repeat) { farmToggleQuestModal(); return; }
     // F: 계절 축제 창 여닫기 (어디서든)
     if (e.code === 'KeyF' && !e.repeat) { festToggleModal(); return; }
+    // O: 설정 창 (어디서든)
+    if (e.code === 'KeyO' && !e.repeat) { openSettings(); return; }
     // T: 수첩의 오늘의 할 일, B: 수첩의 도감 (어디서든)
     if ((e.code === 'KeyT' || e.code === 'KeyB') && !e.repeat) { journalKey(e.code === 'KeyT' ? 0 : 1); return; }
     // L: 수첩의 앨범 (어디서든)
@@ -7728,6 +8041,9 @@
   }
   /** 그 주민이 지금 할 말을 고르고, 했다고 적는다 (우정은 건드리지 않는다). */
   function storyLine(idx) {
+    // 명절 · 비 · 눈 오는 날에는 가끔 그날의 한마디를 한다 (seasons.js).
+    const special = LY.specialLine(seasonsDay(), weatherNow(), idx, Math.random());
+    if (special) return special;
     const pick = LT.pickLine(story, idx, storyCtx(), Math.random());
     if (LT.saidLine(story, idx, pick)) {
       const V = LT.DATA.villagers[idx];
@@ -8537,9 +8853,11 @@
   });
   document.getElementById('btnSound').addEventListener('click', () => {
     const muted = audio.toggleMute();
-    const b = document.getElementById('btnSound');
-    b.textContent = muted ? '소리 OFF' : '소리 ON';
-    b.classList.toggle('active', !muted);
+    // 설정의 '모두 끄기'와 같은 스위치다: 기기에 남기고 화면을 맞춘다.
+    settings.mute = muted;
+    settingsSave();
+    settingsApply();
+    settingsRefresh();
     showToast(muted ? '배경음악과 효과음을 음소거했어요.' : '배경음악과 효과음을 켰어요!');
   });
 
@@ -8566,6 +8884,7 @@
     if (id === 'modalBag') renderBagModal();
     if (id === 'modalShop') renderShopModal();
     if (id === 'modalFestival') renderFestivalModal();
+    if (id === 'modalSettings') renderSettingsModal();
     if (id === 'modalGrowth') renderGrowthModal();
     if (id === 'modalProfile') renderProfileModal();
     if (id === 'modalWorldMap') renderWorldMapModal();
@@ -9817,7 +10136,12 @@
     if (!code) return showToast('친구의 초대 코드를 입력해 주세요!');
     mp.joinIsland(code); closeModals();
   });
-  document.getElementById('chkDemoVisitors').addEventListener('change', (e) => { showDemoVisitors = e.target.checked; updateStatusHud(); });
+  document.getElementById('chkDemoVisitors').addEventListener('change', (e) => { settings.demo = !!e.target.checked; settingsSave(); settingsApply(); updateStatusHud(); });
+  { const sb = document.getElementById('settingsBody'); if (sb) sb.addEventListener('click', settingsClick); }
+  { const ob = document.getElementById('btnSettings'); if (ob) ob.addEventListener('click', openSettings); }
+  // 다른 탭에서 설정을 바꾸면 이 탭도 따라간다 (계절은 다음 1초 점검에서 바뀐다).
+  window.addEventListener('storage', (e) => { if (e && e.key === SETTINGS_KEY) { settings = settingsRead(); settingsApply(); settingsRefresh(); } });
+  settingsApply();
   { const lb = document.getElementById('btnLeaveIsland'); if (lb) lb.addEventListener('click', leaveRoom); }
   { const fb = document.getElementById('friendsBody'); if (fb) fb.addEventListener('click', friendsClick); }
   // 화면이 가려지면(다른 앱 · 다른 탭) 자리를 비웠다고 알리고, 돌아오면 다시 인사한다.
@@ -9867,6 +10191,7 @@
     journalTick(dt);
     decorTick(dt);
     friendsTick(dt);
+    seasonsTick(dt);
     endingTick();
     advTick(dt);
     storyTick(dt);
@@ -9939,7 +10264,8 @@
 
     // Seasonal festival ambient petals / leaves / snow / fireworks + Northern alpine snow
     seasonTick += dt;
-    if (seasonTick > 0.16) {
+    // 움직임을 줄이면 흩날리는 꽃잎 · 눈을 넷에 하나만 띄운다.
+    if (seasonTick > (motionLow() ? 0.64 : 0.16)) {
       seasonTick = 0;
       particles.push({ x: (17 + Math.random() * 34) * TILE, y: (2 + Math.random() * 11) * TILE, vx: (Math.random() - 0.5) * 18, vy: 28, life: 3.3, maxLife: 3.3, color: '#f8fcff' });
       const sid = SEASONS[seasonIdx].id;
@@ -10249,10 +10575,11 @@
 
     // Festival Plaza Bunting & Props
     drawFestivalPlaza(sid);
-    if (sid !== 'winter') {
+    drawHolidayPlaza();
+    {
       for (const b of butterflies) {
-        // 잡혔거나 놀라 달아난 나비는 잠시 보이지 않는다.
-        if (b.hidden > 0) continue;
+        // 잡혔거나 놀라 달아난 나비는 잠시 보이지 않는다. 그 계절의 것이 아닌 자리(off)도 비어 있다.
+        if (b.off || b.hidden > 0) continue;
         const flap = Math.abs(Math.sin(elapsed * 16 + b.phase)) * 5 + 2.5;
         ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x - flap, b.y - 2, 4.5, 0, Math.PI * 2); ctx.arc(b.x + flap, b.y - 2, 4.5, 0, Math.PI * 2); ctx.fill();
       }
@@ -10273,6 +10600,8 @@
     drawFestShow();
     drawMusicNotes();
     drawMusicResult();
+    // 비 · 눈은 말풍선 아래에 그린다 (말이 가려지지 않게).
+    drawWeather();
     // 말풍선: 내 말 → 함께 노는 친구 → 역할 주민의 대답 → 동물 주민 → 데모 방문객 순서로 자리를 잡고, 서로와 내 캐릭터를 가리지 않게 옮겨 그린다.
     const jobs = [];
     const say = (who, lift, bg, own = false) => jobs.push({ x: who.x, y: who.y - lift, name: who.name, text: who.bubble.text, bg, own });
@@ -10476,6 +10805,85 @@
     }
   }
 
+  /** 비 · 눈: 화면에 보이는 범위에만, 시간으로 자리를 정해 그린다 (기억해 둘 것이 없다). 움직임을 줄이면 적게 · 느리게. */
+  function drawWeather() {
+    const wx = weatherLook();
+    if (wx === LY.WX_CLEAR) return;
+    const low = motionLow();
+    const vw = window.innerWidth / viewZoom, vh = window.innerHeight / viewZoom;
+    const l = camX - vw / 2, t = camY - vh / 2;
+    const rain = wx === LY.WX_RAIN;
+    ctx.fillStyle = rain ? 'rgba(92,112,148,0.10)' : 'rgba(232,240,250,0.07)';
+    ctx.fillRect(l, t, vw, vh);
+    const n = low ? 20 : rain ? 70 : 60;
+    const time = low ? elapsed * 0.25 : elapsed;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = (LY.mix(i, 11) % 1000) / 1000, b = (LY.mix(i, 23) % 1000) / 1000;
+      if (rain) {
+        const x = l + (((a * vw - time * 70) % vw) + vw) % vw, y = t + ((b * vh + time * (520 + (i % 5) * 40)) % (vh + 30)) - 15;
+        ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 13);
+      } else {
+        const x = l + (((a * vw + Math.sin(time * 0.8 + i) * 14) % vw) + vw) % vw, y = t + ((b * vh + time * (46 + (i % 4) * 10)) % (vh + 12)) - 6;
+        const r = 1.8 + (i % 3) * 0.6;
+        ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2);
+      }
+    }
+    if (rain) { ctx.strokeStyle = 'rgba(206,228,250,0.62)'; ctx.lineWidth = 1.4; ctx.stroke(); }
+    else { ctx.fillStyle = 'rgba(255,255,255,0.86)'; ctx.fill(); }
+  }
+  /** 명절 · 기념일의 광장 꾸밈: 인사 현수막과 그날의 소품 두 개 (날짜로만 정해진다). */
+  function drawHolidayPlaza() {
+    const h = LY.holidayOn(seasonsDay());
+    if (h < 0) return;
+    const H = LY.DATA.holidays[h];
+    const lx = (VOX + 11.5) * TILE, rx = (VOX + 15.5) * TILE, y0 = (VOY + 9.75) * TILE, cx = (lx + rx) / 2;
+    const fs = 12 * textMul();
+    ctx.font = `700 ${fs}px "Noto Sans KR", sans-serif`;
+    const w = Math.max(150, ctx.measureText(H.greet).width + 28), bh = fs + 14;
+    ctx.fillStyle = 'rgba(255,252,240,0.95)'; roundRect(cx - w / 2, y0 - 22 - bh, w, bh, 10); ctx.fill();
+    ctx.strokeStyle = H.color; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.fillStyle = '#4a3626'; ctx.textAlign = 'center'; ctx.fillText(H.greet, cx, y0 - 22 - bh / 2 + fs * 0.36);
+    drawHolidayProp(H.shape, lx - 20, y0 + 6, H.color);
+    drawHolidayProp(H.shape, rx + 20, y0 + 6, H.color);
+  }
+  function drawHolidayProp(shape, x, y, color) {
+    const dot = (dx, dy, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2); ctx.fill(); };
+    if (shape === 0) { // 해돋이
+      ctx.strokeStyle = '#f8c860'; ctx.lineWidth = 2;
+      for (let i = 0; i < 7; i++) { const a = Math.PI + i * Math.PI / 6; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 13, y + Math.sin(a) * 13); ctx.lineTo(x + Math.cos(a) * 19, y + Math.sin(a) * 19); ctx.stroke(); }
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, 11, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#7fb8dc'; ctx.fillRect(x - 17, y, 34, 3);
+    } else if (shape === 1) { // 복주머니
+      dot(0, 2, 10, color);
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x - 7, y - 8); ctx.lineTo(x + 7, y - 8); ctx.lineTo(x + 4, y - 3); ctx.lineTo(x - 4, y - 3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f6cf5a'; ctx.fillRect(x - 5, y - 5, 10, 2.4); dot(0, 3, 3, '#f6cf5a');
+    } else if (shape === 2) { // 바람개비
+      const spin = motionLow() ? 0.4 : elapsed * 2.2;
+      const pal = ['#ff8a9e', '#ffd75a', '#7fd8a0', color];
+      ctx.strokeStyle = '#8e6848'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 20); ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const a = spin + i * Math.PI / 2;
+        ctx.fillStyle = pal[i]; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12); ctx.lineTo(x + Math.cos(a + 0.9) * 8, y + Math.sin(a + 0.9) * 8); ctx.closePath(); ctx.fill();
+      }
+      dot(0, 0, 2, '#fff');
+    } else if (shape === 3) { // 보름달
+      dot(0, 0, 14, 'rgba(250,236,170,0.35)'); dot(0, 0, 10, '#fbeeb0'); dot(-3, -2, 2, '#ecd98c'); dot(3, 3, 1.6, '#ecd98c');
+    } else if (shape === 4) { // 글자 조각
+      const ch = ['ㄱ', 'ㄴ', 'ㄷ'];
+      ctx.font = '700 10px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i === 1 ? '#fff6dc' : color; roundRect(x - 20 + i * 14, y - 7, 12, 14, 3); ctx.fill();
+        ctx.fillStyle = '#4a3626'; ctx.fillText(ch[i], x - 14 + i * 14, y + 4);
+      }
+    } else { // 꼬마전구 나무
+      ctx.fillStyle = '#8e6848'; ctx.fillRect(x - 2, y + 8, 4, 6);
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 11, y + 9); ctx.lineTo(x - 11, y + 9); ctx.closePath(); ctx.fill();
+      const on = motionLow() ? 0 : Math.floor(elapsed * 2) % 2;
+      [[-4, 4, '#ffd75a'], [3, 0, '#ff8a9e'], [-1, -6, '#8fd8ff'], [5, 6, '#ffffff']].forEach(([dx, dy, c], i) => dot(dx, dy, i % 2 === on ? 2.2 : 1.6, c));
+      dot(0, -15, 2.4, '#ffe680');
+    }
+  }
   function drawFestivalPlaza(sid) {
     const flags = sid === 'spring' ? ['#ffb2cc', '#fff6ea', '#9ae0b0', '#ffe080'] : sid === 'summer' ? ['#ff6e7a', '#62cef4', '#ffd648', '#70de94'] : sid === 'autumn' ? ['#ec7636', '#f6bc40', '#c64c38', '#f6e2b0'] : ['#8ac6f8', '#fcfeff', '#ffe074', '#ec6c7a'];
     const lx = (VOX + 11.5) * TILE, rx = (VOX + 15.5) * TILE, y0 = (VOY + 9.75) * TILE;
@@ -10848,18 +11256,21 @@
   }
 
   function drawNameplate(x, y, name, isOnline) {
-    const w = Math.max(52, name.length * 11 + 22);
+    // 글자 크기 설정을 따른다 (보통이면 예전 그대로).
+    const k = textMul(), grow = (k - 1) * 11;
+    const w = Math.max(52, name.length * 11 * k + 22);
     ctx.fillStyle = isOnline ? 'rgba(46,132,118,0.88)' : 'rgba(72,56,44,0.82)';
-    roundRect(x - w / 2, y - 9, w, 18, 9); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = '600 11px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name, x, y + 4);
+    roundRect(x - w / 2, y - 9 - grow, w, 18 + grow, 9); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `600 ${11 * k}px "Noto Sans KR", sans-serif`; ctx.textAlign = 'center'; ctx.fillText(name, x, y + 4 - grow * 0.2);
   }
 
   /** 말풍선. 긴 말은 여러 줄로 나눠서 글이 풍선 밖으로 넘치지 않게 한다 (줄이 늘면 풍선이 위로 자란다). */
   /** 말풍선 하나의 글 줄과 네모를 잰다 (그리지는 않는다). 네모는 화면에 보이는 범위 안으로 옮긴 자리다. */
   function bubbleMeasure(x, y, speaker, text) {
     const label = `${speaker}: ${text}`;
-    ctx.font = '600 11.5px "Noto Sans KR", sans-serif';
-    const MAX = 256, LINE = 15;
+    const k = textMul(), grow = Math.round((k - 1) * 15);
+    ctx.font = `600 ${11.5 * k}px "Noto Sans KR", sans-serif`;
+    const MAX = 256, LINE = 15 + grow;
     const wide = (t) => ctx.measureText(t).width > MAX;
     const lines = [];
     let line = '';
@@ -10883,7 +11294,7 @@
     const halfView = window.innerWidth / (2 * viewZoom);
     const lo = camX - halfView + w / 2 + 6, hi = camX + halfView - w / 2 - 6;
     if (lo <= hi && Math.abs(x - camX) <= halfView) x = Math.min(hi, Math.max(lo, x));
-    return { x, y, w, extra, lines, l: x - w / 2, r: x + w / 2, t: y - 14 - extra, b: y + 12 };
+    return { x, y, w, extra, grow, lines, l: x - w / 2, r: x + w / 2, t: y - 14 - grow - extra, b: y + 12 };
   }
   /** 말풍선들을 자리 잡아 그린다. jobs 는 앞의 것이 먼저 자리를 잡는다 (내 말이 맨 앞). avoid 는 가리지 않을 네모들(내 캐릭터). */
   function drawBubbles(jobs, avoid) {
@@ -10893,9 +11304,9 @@
     bubbleRects.avoid = avoid;
     // 겹쳐도 내 말이 맨 위에 오도록 뒤에서부터 그린다.
     for (let i = jobs.length - 1; i >= 0; i--) {
-      const m = boxes[i], y = m.y + shift[i], LINE = 15;
-      ctx.font = '600 11.5px "Noto Sans KR", sans-serif';
-      ctx.fillStyle = jobs[i].bg; roundRect(m.x - m.w / 2, y - 14 - m.extra, m.w, 26 + m.extra, 12); ctx.fill();
+      const m = boxes[i], y = m.y + shift[i], LINE = 15 + m.grow;
+      ctx.font = `600 ${11.5 * textMul()}px "Noto Sans KR", sans-serif`;
+      ctx.fillStyle = jobs[i].bg; roundRect(m.x - m.w / 2, y - 14 - m.grow - m.extra, m.w, 26 + m.grow + m.extra, 12); ctx.fill();
       ctx.strokeStyle = '#ba9a6e'; ctx.lineWidth = 1.6; ctx.stroke();
       ctx.fillStyle = '#483426'; ctx.textAlign = 'center';
       m.lines.forEach((l, k) => ctx.fillText(l, m.x, y + 3 - m.extra + k * LINE));
@@ -11049,7 +11460,7 @@
       state: () => ({ growth, bells, inventory, ownedFurn, ownedIndoor, house, profile, fishing, activeTool, schedActiveSlot, isIndoors, seasonIdx, growthTab, farmReadyAt }),
       setBells: (v) => { bells = v; },
       patchGrowth: (patch) => { Object.assign(growth, patch); },
-      setSeasonIdx: (i) => { seasonIdx = i; },
+      setSeasonIdx: (i) => { settings.season = i + 1; seasonIdx = i; netRefresh(i); },
       setGrowthTab: (i) => { growthTab = i; },
       performAction, selectTool, update, render, openModal, closeModals, toggleHouse, isBlocked, isOutdoorTileOccupied, talkTarget, hintForDevice,
       normalizeHouse, normalizeOwnedFurn, normalizeOwnedIndoor, normalizeProfile,
@@ -11156,6 +11567,14 @@
       },
       // 좁은 화면의 접는 메뉴 · 채팅 · 감정표현
       fold: { menu: foldMenu, chat: foldChat, emote: foldEmote, closeAll: foldCloseAll, isOpen: foldOpen, dots: foldDots, unread: () => chatUnread, compact: compactUi, device: foldDevice, touchUi, addChat, showToast, FINGER_RULES },
+      // 계절 · 날씨 · 명절 · 설정
+      LY,
+      seasons: {
+        state: () => seasons, settings: () => settings, day: seasonsDay, own: seasonOwn, pick: seasonPick, room: seasonRoom, roomLeave: seasonRoomLeave,
+        roomSeason: () => roomSeason, weather: weatherNow, look: weatherLook, tick: (dt) => { seasonsClock = 0; seasonsTick(dt); }, claim: seasonsClaim,
+        discover: seasonsDiscover, dexHtml: seasonsDexHtml, netRefresh, butterflies: () => butterflies, landFish: (typeof landFish === 'function' ? landFish : null),
+        openSettings, settingsClick, settingsApply, settingsSave, settingsRead, render: renderSettingsModal, motionLow, textMul, KEY: SETTINGS_KEY,
+      },
       // 말풍선 차례와 자리 잡기
       bubbles: { MAX: NPC_BUBBLE_MAX, WAIT: BUBBLE_WAIT_SECS, count: npcBubbleCount, speakers: npcSpeakers, ambient: sayAmbient, reply: sayReply, turns: bubbleTurns, place: bubblePlace, rects: () => bubbleRects },
       // 투기장 관전 모드

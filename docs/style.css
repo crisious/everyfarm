@@ -4042,3 +4042,49 @@ body.music-playing .museum-teaser {
     font-size: 12px;
   }
 }
+
+/* ---- 배치 7: 설정 창 · 계절 도감 · 글자 크기 ---- */
+.set-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-top: 10px; }
+.set-label { font-weight: 700; color: var(--brown); font-size: 14px; }
+.set-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.set-pill, .set-step { min-height: 40px; min-width: 44px; }
+.set-step { font-size: 18px; line-height: 1; padding: 4px 10px; }
+.set-bar { display: inline-block; width: 96px; height: 10px; border-radius: 6px; background: #e6dcc6; overflow: hidden; }
+.set-bar i { display: block; height: 100%; background: #54b27a; }
+.set-num { min-width: 20px; text-align: center; color: var(--brown); }
+#btnSettings, #btnFestSettings { min-height: 40px; }
+#seasonPicker .pill-btn { min-height: 40px; }
+.jcat-season { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 6px; }
+.jcat-season .pill-btn { min-height: 40px; }
+.sdex { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin-top: 6px; }
+.sdex-season { background: #fbf6e8; border: 1.5px solid #e4d6b4; border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.sdex-season.now { border-color: #54b27a; }
+.sdex-season.got { background: #eefbe6; }
+.sdex-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 4px; }
+.sdex-reward { margin-left: auto; font-size: 11.5px; color: #8a6a3a; font-weight: 700; }
+.sdex-row, .shol-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 3px 0; font-size: 12.5px; color: #8a7e6e; border-top: 1px dashed #eadfc4; overflow-wrap: anywhere; }
+.sdex-row.found, .shol-row.got { color: #4a3a28; }
+.sdex-dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid rgba(90, 70, 50, 0.35); }
+.sdex-name, .shol-name { font-weight: 700; }
+.sdex-tag { font-size: 10.5px; background: #efe6cf; border-radius: 8px; padding: 1px 6px; }
+.sdex-where { flex: 1 1 120px; font-size: 11.5px; }
+.sdex-price { font-size: 11.5px; font-weight: 700; color: #7a4e14; }
+.shol { margin-top: 6px; }
+.shol-keep { font-size: 11.5px; background: #efe6cf; border-radius: 8px; padding: 1px 6px; }
+.shol-note { flex: 1 1 110px; font-size: 11.5px; }
+.shol-when { font-size: 11.5px; font-weight: 700; color: #3f8a5e; }
+/* 글자 크기: 창 안의 내용을 통째로 키운다 (창의 너비는 그대로라 내용이 다시 줄바꿈된다). 알림 · 채팅 · 안내 줄은 글자만 키운다.
+   위쪽 버튼 줄과 도구 줄은 자리를 지키려고 그대로 둔다. */
+body.text-big .modal-card > * { zoom: 1.15; }
+body.text-huge .modal-card > * { zoom: 1.3; }
+/* 키운 글자에서는 코드 칸과 단추가 한 줄에 다 못 서는 좁은 화면(360px)이 있다: 줄을 바꿔 옆으로 넘치지 않게 한다. */
+body.text-big .mp-row, body.text-huge .mp-row { flex-wrap: wrap; }
+body.text-huge .set-bar { width: 64px; }
+body.text-big .mp-row input, body.text-huge .mp-row input { flex: 1 1 120px; min-width: 0; }
+body.text-big .toast { font-size: 16px; }
+body.text-huge .toast { font-size: 18px; }
+body.text-big .chat-log { font-size: 14px; }
+body.text-huge .chat-log { font-size: 15.5px; }
+body.text-big .context-hint { font-size: 14px; }
+body.text-huge .context-hint { font-size: 15.5px; }
+.shol-claim { min-height: 40px; }

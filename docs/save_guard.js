@@ -25,6 +25,7 @@
   const LT = node ? require('./story.js') : root.LeafStory;
   const LG = node ? require('./decor.js') : root.LeafDecor;
   const LF = node ? require('./friends.js') : root.LeafFriends;
+  const LY = node ? require('./seasons.js') : root.LeafSeasons;
 
   const KEY = 'leaf_island_save_v2';
   /** 지난 정상 저장 한 벌: { v, at, text } */
@@ -101,6 +102,8 @@
     if (!keptAsWritten(data.decor, LG.normalize(data.decor))) out.push('꾸미기와 손님 숙소');
     // 친구와 함께: 방명록의 줄은 다른 사람에게서 온 것이라, 정한 모양에서 벗어난 것이 있으면 손상으로 본다.
     if (!keptAsWritten(data.friends, LF.normalize(data.friends))) out.push('섬 자랑과 방명록');
+    // 계절 도감과 명절 기념품 (설정은 저장에 들어 있지 않다: 기기에 따로 있다)
+    if (!keptAsWritten(data.seasons, LY.normalize(data.seasons))) out.push('계절 도감과 기념품');
     const g = data.growth;
     if (isObj(g)) {
       if (!keptAsWritten(g.run, LE.normalizeRun(g.run))) out.push('발표회 진행 상태');
@@ -492,6 +495,7 @@
     if (isObj(save.story) && typeof save.story.ver === 'number' && save.story.ver > 1) return fail('newer');
     if (isObj(save.decor) && typeof save.decor.ver === 'number' && save.decor.ver > 1) return fail('newer');
     if (isObj(save.friends) && typeof save.friends.ver === 'number' && save.friends.ver > 1) return fail('newer');
+    if (isObj(save.seasons) && typeof save.seasons.ver === 'number' && save.seasons.ver > 1) return fail('newer');
     const parts = damagedParts(save);
     if (parts.length) return fail('damaged', `: ${parts.join(' · ')}`);
     const text = JSON.stringify(save);
